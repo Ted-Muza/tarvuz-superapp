@@ -129,11 +129,16 @@ export default function Home() {
           <Text style={{ fontFamily: font.h800, fontSize: 15, color: c.ink }}>{L('Tez kunda', 'Скоро')}</Text>
           <Text style={[{ color: c.muted, fontSize: 13 }, w(600)]}>{L('yangi xizmatlar', 'новые услуги')}</Text>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+        {/* All five at once (three and two): a sideways row hid the last two behind the edge of the screen. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 }}>
           {services.map((sv) => {
             const Icon = serviceIcon[sv.kind];
             return (
-              <Press key={sv.kind} onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })} style={{ width: 112, borderRadius: 20, backgroundColor: c.surface, padding: 14, gap: 18 }}>
+              <Press
+                key={sv.kind}
+                onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
+                style={{ flexBasis: '30%', flexGrow: 1, minHeight: 92, borderRadius: 20, backgroundColor: c.surface, padding: 14, justifyContent: 'space-between', gap: 12 }}
+              >
                 <Icon color={c.muted} size={26} />
                 <Text style={[{ color: c.ink, fontSize: 13.5, lineHeight: 17 }, w(800)]} numberOfLines={2}>
                   {sv.title[i]}
@@ -141,7 +146,7 @@ export default function Home() {
               </Press>
             );
           })}
-        </ScrollView>
+        </View>
       </ScrollView>
       <MainNav active="home" />
     </View>
