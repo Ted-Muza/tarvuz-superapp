@@ -1,7 +1,10 @@
 import { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
-import { colors, radius } from './theme';
+import { ActivityIndicator, ScrollView, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { useTheme } from '@/go/lib/theme-context';
+import { Press } from '@/go/ui/kit';
+import { font, w } from '@/go/ui/theme';
 
+/** The super app's own screens use the Tarvuz Go design tokens (colours, Unbounded + Manrope), light and dark. */
 export function Button({
   title,
   onPress,
@@ -15,64 +18,63 @@ export function Button({
   busy?: boolean;
   style?: ViewStyle;
 }) {
-  const bg = kind === 'primary' ? colors.green : kind === 'danger' ? colors.red : 'transparent';
-  const fg = kind === 'ghost' ? colors.green : colors.white;
+  const { c } = useTheme();
+  const bg = kind === 'primary' ? c.crust : kind === 'danger' ? c.hotBg : c.surface;
+  const fg = kind === 'primary' ? '#fff' : kind === 'danger' ? c.hotInk : c.ink;
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       onPress={busy ? undefined : onPress}
-      style={({ pressed }) => [
-        s.button,
-        { backgroundColor: bg, opacity: pressed ? 0.85 : 1 },
-        kind === 'ghost' && { borderWidth: 1, borderColor: colors.border },
-        style,
-      ]}
+      style={[{ height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: bg }, style]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : <Text style={[s.buttonText, { color: fg }]}>{title}</Text>}
-    </Pressable>
+      {busy ? <ActivityIndicator color={fg} /> : <Text style={[{ color: fg, fontSize: 15.5 }, w(800)]}>{title}</Text>}
+    </Press>
   );
 }
 
 export function Field(props: TextInputProps) {
-  return <TextInput placeholderTextColor={colors.muted} {...props} style={[s.field, props.style]} />;
+  const { c } = useTheme();
+  return (
+    <TextInput
+      placeholderTextColor={c.muted}
+      {...props}
+      style={[{ height: 52, borderRadius: 14, backgroundColor: c.surface, paddingHorizontal: 14, fontSize: 16, color: c.ink }, w(600), props.style]}
+    />
+  );
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
   if (!children) return null;
-  return <Text style={s.error}>{children}</Text>;
+  return <Text style={[{ color: c.hotInk, fontSize: 14 }, w(600)]}>{children}</Text>;
+}
+
+export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const { c } = useTheme();
+  return <View style={[{ backgroundColor: c.surface, borderRadius: 18, padding: 16 }, style]}>{children}</View>;
 }
 
 export function Screen({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  return <View style={[s.card, style]}>{children}</View>;
+/** Small caption above a value ("Qayerdan"). */
+export function Label({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
+  return <Text style={[{ color: c.muted, fontSize: 12.5 }, w(600)]}>{children}</Text>;
 }
 
-export const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  pad: { padding: 16, gap: 12 },
-  h1: { fontSize: 22, fontWeight: '600', color: colors.text },
-  h2: { fontSize: 17, fontWeight: '600', color: colors.text },
-  body: { fontSize: 15, color: colors.text },
-  muted: { fontSize: 13, color: colors.muted },
-  button: { height: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  buttonText: { fontSize: 16, fontWeight: '600' },
-  field: {
-    height: 50,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    paddingHorizontal: 14,
-    fontSize: 16,
-    color: colors.text,
-  },
-  error: { color: colors.red, fontSize: 14 },
-  card: { backgroundColor: colors.white, borderRadius: radius.md, padding: 14, borderWidth: 1, borderColor: colors.border },
-});
+export function Title({ children, size = 18 }: { children: ReactNode; size?: number }) {
+  const { c } = useTheme();
+  return <Text style={{ color: c.ink, fontSize: size, fontFamily: font.h800 }}>{children}</Text>;
+}
+
+export function Body({ children, muted, style }: { children: ReactNode; muted?: boolean; style?: object }) {
+  const { c } = useTheme();
+  return <Text style={[{ color: muted ? c.muted : c.ink, fontSize: 15, lineHeight: 21 }, w(600), style]}>{children}</Text>;
+}

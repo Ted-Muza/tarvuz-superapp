@@ -57,28 +57,26 @@ export const taxiApi = {
 
   status: (token: string, id: number) => requestJson<TaxiOrder>(TAXI_API_URL, `/api/orders/${id}`, { token }),
 
+  /** Erases what the taxi proxy keeps about the client (name, addresses, order list). */
+  deleteMe: (token: string) => requestJson<{ ok: boolean }>(TAXI_API_URL, '/api/me', { method: 'DELETE', token }),
+
   cancel: (token: string, id: number) =>
     requestJson<{ ok: boolean }>(TAXI_API_URL, `/api/orders/${id}/cancel`, { method: 'POST', token }),
 };
 
-/** Taxi Master state kinds as words for the client. */
-export function stateText(kind: string | null): string {
-  switch (kind) {
-    case 'new_order':
-      return 'Haydovchi qidirilmoqda · Ищем водителя';
-    case 'driver_assigned':
-      return 'Haydovchi yo‘lda · Водитель едет';
-    case 'car_at_place':
-      return 'Mashina kutmoqda · Машина на месте';
-    case 'client_inside':
-      return 'Yo‘ldamiz · В пути';
-    case 'finished':
-      return 'Yetib keldik · Поездка завершена';
-    case 'aborted':
-      return 'Bekor qilindi · Отменён';
-    default:
-      return 'Buyurtma qabul qilindi · Заказ принят';
-  }
+/** Taxi Master state kinds as words for the client (the Tarvuz Taxi app's wording). */
+const STATES: Record<string, [uz: string, ru: string]> = {
+  new_order: ['Mashina qidirilmoqda…', 'Ищем машину…'],
+  driver_assigned: ["Haydovchi yo'lda", 'Водитель едет к вам'],
+  car_at_place: ['Mashina yetib keldi', 'Машина на месте'],
+  client_inside: ["Yo'ldasiz", 'Вы в пути'],
+  finished: ['Safar yakunlandi', 'Поездка завершена'],
+  aborted: ['Buyurtma bekor qilindi', 'Заказ отменён'],
+};
+
+export function stateText(kind: string | null, ru: boolean): string {
+  const s = STATES[kind ?? ''] ?? ['Holat yangilanmoqda…', 'Обновляем статус…'];
+  return s[ru ? 1 : 0];
 }
 
 export function isFinal(kind: string | null): boolean {

@@ -10,30 +10,35 @@ import { AuthProvider, useAuth } from '@/go/lib/auth-context';
 import { CartProvider } from '@/go/lib/cart-context';
 import { CityProvider } from '@/go/lib/city';
 import { LocaleProvider } from '@/go/lib/i18n';
-import { ThemeProvider } from '@/go/lib/theme-context';
+import { ThemeProvider, useTheme } from '@/go/lib/theme-context';
 import { hydrateStorage } from '@/go/web/storage';
-import { colors } from '@/theme';
+import { font } from '@/go/ui/theme';
+import { useL } from '@/l';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Shell() {
   const { locked } = useAuth();
+  const { c, effective } = useTheme();
+  const L = useL();
   if (locked) return <Unlock />;
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style={effective === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.green },
-          headerTintColor: colors.white,
-          headerTitleStyle: { fontWeight: '600' },
-          contentStyle: { backgroundColor: colors.bg },
+          headerStyle: { backgroundColor: c.bg },
+          headerTintColor: c.ink,
+          headerTitleStyle: { fontFamily: font.h800, fontSize: 16 },
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+          contentStyle: { backgroundColor: c.bg },
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ title: 'Kirish · Вход', presentation: 'modal' }} />
-        <Stack.Screen name="taxi/index" options={{ title: 'Taksi' }} />
-        <Stack.Screen name="taxi/[id]" options={{ title: 'Buyurtma · Заказ' }} />
+        <Stack.Screen name="login" options={{ title: L('Kirish', 'Вход'), presentation: 'modal' }} />
+        <Stack.Screen name="taxi/index" options={{ title: L('Taksi', 'Такси') }} />
+        <Stack.Screen name="taxi/[id]" options={{ title: L('Buyurtma', 'Заказ') }} />
         <Stack.Screen name="delivery" options={{ headerShown: false }} />
         <Stack.Screen name="service/[kind]" options={{ title: '' }} />
       </Stack>

@@ -54,3 +54,16 @@ export async function withTaxi<T>(fn: (token: string) => Promise<T>): Promise<T>
     throw e;
   }
 }
+
+/**
+ * Account deletion: the taxi proxy's copy of the client goes too (called before the Tarvuz Go account is deleted, while
+ * its session can still be exchanged). Best effort — an unreachable taxi server must not block deleting the account.
+ */
+export async function deleteTaxiData(): Promise<void> {
+  try {
+    await withTaxi((t) => taxiApi.deleteMe(t));
+  } catch {
+    // the taxi side stays; the client can also delete it at mmm.tarvuztaxi.uz/delete-account
+  }
+  await write(null);
+}

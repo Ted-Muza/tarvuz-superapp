@@ -1,13 +1,32 @@
 import { Href, router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ReactNode } from 'react';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/go/lib/auth-context';
-import { services } from '@/services';
-import { colors, radius } from '@/theme';
+import { Locale, useLocale } from '@/go/lib/i18n';
+import { useTheme } from '@/go/lib/theme-context';
+import { ChevronRightIcon, PersonIcon } from '@/go/ui/icons';
+import { Press } from '@/go/ui/kit';
+import { font, w } from '@/go/ui/theme';
+import { CarIcon, CraneIcon, MegaphoneIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
+import { ServiceKind, services } from '@/services';
 
+const serviceIcon: Record<ServiceKind, (p: { color: string; size?: number }) => ReactNode> = {
+  usta: WrenchIcon,
+  yuk: TruckIcon,
+  texnika: CraneIcon,
+  shaharlararo: RoadIcon,
+  elonlar: MegaphoneIcon,
+};
+
+/** The super app's home: taxi and delivery (working) on top, the stage 2 services below. */
 export default function Home() {
   const insets = useSafeAreaInsets();
+  const { c } = useTheme();
   const { client } = useAuth();
+  const { locale, setLocale } = useLocale();
+  const L = (uz: string, ru: string) => (locale === 'ru' ? ru : uz);
+  const i = locale === 'ru' ? 1 : 0;
 
   /** Taxi needs an account; delivery asks for it itself at checkout, the service screens do not. */
   const open = (href: Href, needsLogin = false) => {
@@ -15,89 +34,89 @@ export default function Home() {
     else router.push(href);
   };
 
+  const pill = { height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center' as const, justifyContent: 'center' as const, flexDirection: 'row' as const, gap: 6 };
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
-      <View style={[st.header, { paddingTop: insets.top + 14 }]}>
-        <View style={st.row}>
-          <Text style={st.brand}>Tarvuz</Text>
-          {client ? (
-            <Pressable onPress={() => router.push('/delivery/profile')} hitSlop={10}>
-              <Text style={st.headerLink}>{client.firstName || client.phone || 'Profil'}</Text>
-            </Pressable>
-          ) : (
-            <Pressable onPress={() => router.push('/login')} hitSlop={10}>
-              <Text style={st.headerLink}>Kirish · Войти</Text>
-            </Pressable>
-          )}
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 28, paddingHorizontal: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={{ fontFamily: font.h800, fontSize: 24, letterSpacing: 0.5, color: c.accent }}>TARVUZ</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Press style={pill} onPress={() => setLocale(locale === 'ru' ? 'uz' : ('ru' as Locale))}>
+            <Text style={[{ color: c.ink, fontSize: 13 }, w(800)]}>{locale.toUpperCase()}</Text>
+          </Press>
+          <Press style={pill} onPress={() => (client ? router.push('/delivery/profile') : router.push('/login'))} accessibilityLabel={L('Profil', 'Профиль')}>
+            <PersonIcon color={c.ink} size={18} />
+            <Text style={[{ color: c.ink, fontSize: 13 }, w(800)]} numberOfLines={1}>
+              {client ? client.firstName || L('Profil', 'Профиль') : L('Kirish', 'Войти')}
+            </Text>
+          </Press>
         </View>
-        <Text style={st.headerSub}>Taksi, yetkazib berish va xizmatlar bitta ilovada</Text>
       </View>
 
-      <View style={st.body}>
-        <View style={st.bigRow}>
-          <Pressable style={[st.big, { backgroundColor: colors.green }]} onPress={() => open('/taxi', true)}>
-            <Text style={st.bigGlyph}>🚕</Text>
-            <Text style={st.bigTitle}>Taksi</Text>
-            <Text style={st.bigSub}>Tarvuz Taxi</Text>
-          </Pressable>
-          <Pressable style={[st.big, { backgroundColor: colors.red }]} onPress={() => open('/delivery')}>
-            <Text style={st.bigGlyph}>🛵</Text>
-            <Text style={st.bigTitle}>Yetkazib berish</Text>
-            <Text style={st.bigSub}>Taom va mahsulotlar</Text>
-          </Pressable>
-        </View>
+      <Text style={{ fontFamily: font.h800, fontSize: 22, lineHeight: 29, color: c.ink, marginTop: 22, marginBottom: 14 }}>
+        {L('Bugun nima kerak?', 'Что нужно сегодня?')}
+      </Text>
 
-        <View style={st.grid}>
-          {services.map((sv) => (
-            <Pressable
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <Hero
+          bg={c.crust}
+          title={L('Taksi', 'Такси')}
+          sub={L('Komfort va biznes', 'Комфорт и бизнес')}
+          icon={<CarIcon color="#fff" size={34} />}
+          onPress={() => open('/taxi', true)}
+        />
+        <Hero
+          bg="#e8194b"
+          title={L('Yetkazish', 'Доставка')}
+          sub={L('Taom va mahsulotlar', 'Еда и продукты')}
+          icon={<ScooterIcon color="#fff" size={34} />}
+          onPress={() => open('/delivery')}
+        />
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 26, marginBottom: 10 }}>
+        <Text style={{ fontFamily: font.h800, fontSize: 16, color: c.ink }}>{L('Xizmatlar', 'Услуги')}</Text>
+        <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: c.okBg }}>
+          <Text style={[{ color: c.accent, fontSize: 11.5 }, w(800)]}>{L('Tez kunda', 'Скоро')}</Text>
+        </View>
+      </View>
+
+      <View style={{ borderRadius: 20, backgroundColor: c.surface, overflow: 'hidden' }}>
+        {services.map((sv, n) => {
+          const Icon = serviceIcon[sv.kind];
+          return (
+            <Press
               key={sv.kind}
-              style={st.tile}
+              sink={0.985}
               onPress={() => open({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 14, borderTopWidth: n ? 1 : 0, borderTopColor: c.line }}
             >
-              <Text style={st.tileGlyph}>{sv.glyph}</Text>
-              <Text style={st.tileTitle} numberOfLines={2}>
-                {sv.title}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={st.promo}>
-          <Text style={st.promoTitle}>Bitta hisob — barcha xizmatlar</Text>
-          <Text style={st.promoSub}>Tarvuz Go va Tarvuz Taxi bilan bir xil raqam · Тот же аккаунт, что в Tarvuz Go</Text>
-        </View>
+              <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon color={c.accent} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[{ color: c.ink, fontSize: 15.5 }, w(800)]}>{sv.title[i]}</Text>
+                <Text style={[{ color: c.muted, fontSize: 13, marginTop: 1 }, w(600)]} numberOfLines={1}>
+                  {sv.sub[i]}
+                </Text>
+              </View>
+              <ChevronRightIcon color={c.muted} />
+            </Press>
+          );
+        })}
       </View>
     </ScrollView>
   );
 }
 
-const st = StyleSheet.create({
-  header: { backgroundColor: colors.green, paddingHorizontal: 16, paddingBottom: 20 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  brand: { color: colors.white, fontSize: 26, fontWeight: '700' },
-  headerLink: { color: colors.white, fontSize: 14, opacity: 0.9 },
-  headerSub: { color: colors.white, opacity: 0.85, marginTop: 6, fontSize: 13 },
-  body: { padding: 16, gap: 12 },
-  bigRow: { flexDirection: 'row', gap: 12 },
-  big: { flex: 1, borderRadius: radius.lg, padding: 16, minHeight: 130, justifyContent: 'flex-end' },
-  bigGlyph: { fontSize: 30, marginBottom: 'auto' },
-  bigTitle: { color: colors.white, fontSize: 18, fontWeight: '700' },
-  bigSub: { color: colors.white, opacity: 0.85, fontSize: 12, marginTop: 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: {
-    width: '31%',
-    flexGrow: 1,
-    backgroundColor: colors.white,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 14,
-    alignItems: 'center',
-    gap: 6,
-  },
-  tileGlyph: { fontSize: 26 },
-  tileTitle: { fontSize: 13, color: colors.text, textAlign: 'center' },
-  promo: { backgroundColor: colors.redSoft, borderRadius: radius.md, padding: 14 },
-  promoTitle: { color: '#a11f1f', fontWeight: '600', fontSize: 15 },
-  promoSub: { color: '#a11f1f', fontSize: 12, marginTop: 4 },
-});
+function Hero({ bg, title, sub, icon, onPress }: { bg: string; title: string; sub: string; icon: ReactNode; onPress: () => void }) {
+  return (
+    <Press onPress={onPress} sink={0.96} style={{ flex: 1, minHeight: 150, borderRadius: 24, padding: 16, backgroundColor: bg, justifyContent: 'space-between' }}>
+      <View style={{ width: 54, height: 54, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      <View>
+        <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 17 }}>{title}</Text>
+        <Text style={[{ color: '#fff', opacity: 0.85, fontSize: 12.5, marginTop: 3 }, w(600)]}>{sub}</Text>
+      </View>
+    </Press>
+  );
+}

@@ -1,21 +1,26 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { withTaxi } from '@/taxiSession';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { useTheme } from '@/go/lib/theme-context';
+import { Press } from '@/go/ui/kit';
+import { font, w } from '@/go/ui/theme';
 import { ApiError } from '@/http';
+import { useL } from '@/l';
 import { AddressHint, Point, taxiApi, Tariff } from '@/taxiApi';
-import { colors } from '@/theme';
-import { Button, Card, ErrorText, Field, s } from '@/ui';
+import { withTaxi } from '@/taxiSession';
+import { Body, Button, Card, ErrorText, Field, Label, Screen, Title } from '@/ui';
 
 const money = (n: number | null) => (n == null ? '—' : `${Math.round(n).toLocaleString('ru-RU')} so‘m`);
 
 /**
  * Taxi order through the Tarvuz Taxi proxy: pickup = current location (or a searched address), destination optional
  * ("Ketdik" — the client tells the driver), then a price per tariff from Taxi Master.
- * Stage 1 has no map; the map from the Tarvuz Taxi app is added next.
+ * No map yet; the map of the Tarvuz Taxi app is the next step.
  */
 export default function TaxiOrder() {
+  const { c } = useTheme();
+  const L = useL();
   const [src, setSrc] = useState<Point | null>(null);
   const [dst, setDst] = useState<Point | null>(null);
   const [editing, setEditing] = useState<'src' | 'dst' | null>(null);
@@ -27,15 +32,14 @@ export default function TaxiOrder() {
   const [error, setError] = useState<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Xatolik · Ошибка');
+  const fail = useCallback((e: unknown) => setError(e instanceof ApiError ? e.message : 'Xatolik · Ошибка'), []);
 
   // An order already running (also one taken by the operator by phone) opens straight away.
   useEffect(() => {
     withTaxi((t) => taxiApi.active(t))
       .then((r) => r.order_id && router.replace({ pathname: '/taxi/[id]', params: { id: String(r.order_id) } }))
       .catch(fail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fail]);
 
   // Pickup from the phone's location.
   useEffect(() => {
@@ -50,26 +54,25 @@ export default function TaxiOrder() {
       } catch {
         // no address nearby: the point is enough
       }
-      setSrc({ ...p, text: text || 'Joriy joylashuv · Моё местоположение' });
+      setSrc({ ...p, text });
     })().catch(fail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const refreshQuote = useCallback(async () => {
-    if (!src) return;
-    setTariffs(null);
-    try {
-      const r = await withTaxi((t) => taxiApi.quote(t, src, dst));
-      setTariffs(r.tariffs);
-      setTariffId((cur) => cur ?? r.tariffs[0]?.tariff_id ?? null);
-    } catch (e) {
-      fail(e);
-    }
-  }, [src, dst]);
+  }, [fail]);
 
   useEffect(() => {
-    refreshQuote();
-  }, [refreshQuote]);
+    if (!src) return;
+    let alive = true;
+    setTariffs(null);
+    withTaxi((t) => taxiApi.quote(t, src, dst))
+      .then((r) => {
+        if (!alive) return;
+        setTariffs(r.tariffs);
+        setTariffId((cur) => (r.tariffs.some((x) => x.tariff_id === cur) ? cur : (r.tariffs[0]?.tariff_id ?? null)));
+      })
+      .catch((e) => alive && (setTariffs([]), fail(e)));
+    return () => {
+      alive = false;
+    };
+  }, [src, dst, fail]);
 
   const onSearch = (text: string) => {
     setQuery(text);
@@ -82,13 +85,17 @@ export default function TaxiOrder() {
     }, 350);
   };
 
+  const closeSearch = () => {
+    setEditing(null);
+    setQuery('');
+    setHints([]);
+  };
+
   const pick = (h: AddressHint) => {
     const p = { lat: h.lat, lon: h.lon, text: h.title };
     if (editing === 'src') setSrc(p);
     else setDst(p);
-    setEditing(null);
-    setQuery('');
-    setHints([]);
+    closeSearch();
   };
 
   const order = async () => {
@@ -105,61 +112,71 @@ export default function TaxiOrder() {
     }
   };
 
+  const dot = (color: string) => <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color, marginTop: 5 }} />;
+
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-      <Card style={{ gap: 10 }}>
-        <Pressable onPress={() => setEditing('src')}>
-          <Text style={s.muted}>Qayerdan · Откуда</Text>
-          <Text style={s.body}>{src?.text ?? 'Joylashuv aniqlanmoqda… · Определяем адрес…'}</Text>
-        </Pressable>
-        <View style={{ height: 1, backgroundColor: colors.border }} />
-        <Pressable onPress={() => setEditing('dst')}>
-          <Text style={s.muted}>Qayerga · Куда</Text>
-          <Text style={s.body}>{dst?.text ?? 'Ketdik — haydovchiga aytasiz · Скажете водителю'}</Text>
-        </Pressable>
+    <Screen>
+      <Card style={{ gap: 14 }}>
+        <Press sink={0.99} onPress={() => setEditing('src')} style={{ flexDirection: 'row', gap: 12 }}>
+          {dot(c.accentBright)}
+          <View style={{ flex: 1 }}>
+            <Label>{L('Qayerdan', 'Откуда')}</Label>
+            <Body>{src ? src.text || L('Joriy joylashuv', 'Моё местоположение') : L('Joylashuv aniqlanmoqda…', 'Определяем адрес…')}</Body>
+          </View>
+        </Press>
+        <View style={{ height: 1, backgroundColor: c.line, marginLeft: 22 }} />
+        <Press sink={0.99} onPress={() => setEditing('dst')} style={{ flexDirection: 'row', gap: 12 }}>
+          {dot(c.coral)}
+          <View style={{ flex: 1 }}>
+            <Label>{L('Qayerga', 'Куда')}</Label>
+            <Body muted={!dst}>{dst?.text ?? L('Haydovchiga aytaman (Ketdik)', 'Скажу водителю (Ketdik)')}</Body>
+          </View>
+        </Press>
       </Card>
 
       {editing && (
         <View style={{ gap: 8 }}>
-          <Field autoFocus placeholder="Manzilni kiriting · Введите адрес" value={query} onChangeText={onSearch} />
+          <Field autoFocus placeholder={L('Manzilni kiriting', 'Введите адрес')} value={query} onChangeText={onSearch} />
           {hints.map((h) => (
-            <Pressable key={`${h.lat},${h.lon},${h.title}`} onPress={() => pick(h)}>
-              <Card>
-                <Text style={s.body}>{h.title}</Text>
-                {!!h.sub && <Text style={s.muted}>{h.sub}</Text>}
+            <Press key={`${h.lat},${h.lon},${h.title}`} sink={0.99} onPress={() => pick(h)}>
+              <Card style={{ paddingVertical: 12 }}>
+                <Body>{h.title}</Body>
+                {!!h.sub && <Label>{h.sub}</Label>}
               </Card>
-            </Pressable>
+            </Press>
           ))}
-          {editing === 'dst' && dst && (
-            <Button title="Manzilsiz (Ketdik) · Без адреса" kind="ghost" onPress={() => (setDst(null), setEditing(null))} />
-          )}
+          {editing === 'dst' && dst && <Button title={L('Manzilsiz (Ketdik)', 'Без адреса (Ketdik)')} kind="ghost" onPress={() => (setDst(null), closeSearch())} />}
+          {src && <Button title={L('Yopish', 'Закрыть')} kind="ghost" onPress={closeSearch} />}
         </View>
       )}
 
-      <Text style={s.h2}>Tarif</Text>
+      {!!src && <Title size={15}>{L('Tarif', 'Тариф')}</Title>}
       {!src ? null : tariffs === null ? (
-        <ActivityIndicator color={colors.green} />
+        <ActivityIndicator color={c.accent} />
       ) : tariffs.length === 0 ? (
-        <Text style={s.muted}>Bu yo‘nalish uchun tarif yo‘q · Нет тарифов для этого маршрута</Text>
+        <Body muted>{L('Bu yo‘nalish uchun tarif yo‘q', 'Нет тарифов для этого маршрута')}</Body>
       ) : (
-        tariffs.map((t) => (
-          <Pressable key={t.tariff_id} onPress={() => setTariffId(t.tariff_id)}>
-            <Card style={tariffId === t.tariff_id ? { borderColor: colors.green, borderWidth: 2 } : undefined}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={s.h2}>{t.name}</Text>
-                <Text style={s.h2}>
-                  {t.min ? 'dan ' : ''}
+        tariffs.map((t) => {
+          const on = tariffId === t.tariff_id;
+          return (
+            <Press key={t.tariff_id} sink={0.985} onPress={() => setTariffId(t.tariff_id)}>
+              <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 2, borderColor: on ? c.accent : 'transparent', backgroundColor: on ? c.okBg : c.surface }}>
+                <View>
+                  <Text style={[{ color: c.ink, fontSize: 16 }, w(800)]}>{t.name}</Text>
+                  {t.min && <Label>{L('Taksometr bo‘yicha', 'По таксометру')}</Label>}
+                </View>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15 }}>
+                  {t.min ? L('dan ', 'от ') : ''}
                   {money(t.sum)}
                 </Text>
-              </View>
-              {t.min && <Text style={s.muted}>Narx taksometr bo‘yicha · Цена по таксометру</Text>}
-            </Card>
-          </Pressable>
-        ))
+              </Card>
+            </Press>
+          );
+        })
       )}
 
       <ErrorText>{error}</ErrorText>
-      <Button title="Taksi chaqirish · Вызвать такси" onPress={order} busy={busy} />
-    </ScrollView>
+      {!!src && tariffId != null && <Button title={L('Taksi chaqirish', 'Вызвать такси')} onPress={order} busy={busy} />}
+    </Screen>
   );
 }

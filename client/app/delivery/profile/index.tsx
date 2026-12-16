@@ -1,3 +1,4 @@
+import { deleteTaxiData } from '@/taxiSession';
 import { useCallback, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -218,6 +219,7 @@ function DeleteAccountRow() {
           setBusy(true);
           setError(null);
           try {
+            await deleteTaxiData(); // super app: one account, so the taxi side is erased with it
             await deleteAccount();
             router.replace('/');
           } catch (e) {
