@@ -8,6 +8,8 @@ type Two = [uz: string, ru: string];
 
 export type ServiceInfo = {
   kind: ServiceKind;
+  /** The service works: its tile opens this screen. Without it the tile opens the "coming soon" page. */
+  live?: { pathname: string; params?: Record<string, string> };
   title: Two;
   sub: Two;
   price: Two;
@@ -91,6 +93,7 @@ export const services: ServiceInfo[] = [
   },
   {
     kind: 'elonlar',
+    live: { pathname: '/board', params: { kind: 'LISTING' } },
     title: ['E’lonlar', 'Объявления'],
     sub: ['Sotish, sotib olish, ijara', 'Купить, продать, аренда'],
     price: ['E’lon berish bepul', 'Разместить объявление бесплатно'],
@@ -110,6 +113,7 @@ export const services: ServiceInfo[] = [
   {
     // A moderated town feed, not an open group chat: every post is checked before it is shown (docs/services.md).
     kind: 'yangiliklar',
+    live: { pathname: '/board', params: { kind: 'NEWS' } },
     title: ['Yangiliklar', 'Новости'],
     sub: ['Shahar yangiliklari va e’lonlar', 'Новости и объявления города'],
     price: ['Xabar yuborish bepul, tekshiruvdan keyin chiqadi', 'Отправить новость бесплатно, она выходит после проверки'],

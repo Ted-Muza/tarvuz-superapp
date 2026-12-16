@@ -9,12 +9,15 @@ import { useTheme } from '@/go/lib/theme-context';
 import { BackIcon, PinIcon } from '@/go/ui/icons';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
-import { ScooterIcon } from '@/icons';
+import { PlacesIcon, ScooterIcon } from '@/icons';
 import { useL } from '@/l';
 import { AddressHint, taxiApi } from '@/taxiApi';
 import { withTaxi } from '@/taxiSession';
 
-/** Kinds of places people look for; a tap searches the taxi address base (Taxi Master) by that word. */
+/** A named place of the town from the Tarvuz Go places list (markets, schools, pharmacies…): open to everybody, no sign-in. */
+type Place = { id: string; name: string; note?: string | null; latitude: number; longitude: number };
+
+/** Kinds of places people look for; a tap searches by that word. */
 const PLACES: [uz: string, ru: string][] = [
   ['Dorixona', 'Аптека'],
   ['Bozor', 'Базар'],
@@ -39,6 +42,7 @@ export default function Search() {
   const preset = useLocalSearchParams<{ q?: string }>();
   const [q, setQ] = useState(preset.q ?? '');
   const [places, setPlaces] = useState<AddressHint[]>([]);
+  const [named, setNamed] = useState<Place[]>([]);
   const [found, setFound] = useState<SearchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const run = useRef(0);
@@ -47,6 +51,7 @@ export default function Search() {
     const text = q.trim();
     if (text.length < 2) {
       setPlaces([]);
+      setNamed([]);
       setFound(null);
       setBusy(false);
       return;
@@ -54,22 +59,31 @@ export default function Search() {
     const id = ++run.current;
     setBusy(true);
     const timer = setTimeout(async () => {
-      const [food, taxi] = await Promise.allSettled([
-        api.get<SearchResult>(`/partners/search?q=${encodeURIComponent(text)}${cityId ? `&cityId=${encodeURIComponent(cityId)}` : ''}`),
+      const city = cityId ? `&cityId=${encodeURIComponent(cityId)}` : '';
+      const [food, taxi, town] = await Promise.allSettled([
+        api.get<SearchResult>(`/partners/search?q=${encodeURIComponent(text)}${city}`),
         client ? withTaxi((t) => taxiApi.addresses(t, text)) : Promise.resolve({ items: [] as AddressHint[] }),
+        api.get<Place[]>(`/places/search?q=${encodeURIComponent(text)}${city}&limit=8`),
       ]);
       if (id !== run.current) return;
       setFound(food.status === 'fulfilled' ? food.value : null);
       setPlaces(taxi.status === 'fulfilled' ? taxi.value.items.slice(0, 5) : []);
+      setNamed(town.status === 'fulfilled' && Array.isArray(town.value) ? town.value : []);
       setBusy(false);
     }, 350);
     return () => clearTimeout(timer);
   }, [q, cityId, client]);
 
+  /** A place or an address → a taxi ride there (after signing in, if needed). */
+  const toTaxi = (lat: number, lon: number, text: string) => {
+    if (!client) return router.push({ pathname: '/login', params: { next: '/search' } });
+    router.replace({ pathname: '/taxi', params: { dstLat: String(lat), dstLon: String(lon), dstText: text } });
+  };
+
   const partners = found?.partners.slice(0, 5) ?? [];
   const products = found?.products.slice(0, 8) ?? [];
   const typed = q.trim().length >= 2;
-  const nothing = typed && !busy && !places.length && !partners.length && !products.length;
+  const nothing = typed && !busy && !places.length && !named.length && !partners.length && !products.length;
 
   const title = (text: string) => <Text style={[{ color: c.muted, fontSize: 12.5, marginTop: 18, marginBottom: 6 }, w(800)]}>{text.toUpperCase()}</Text>;
   const row = (key: string, icon: React.ReactNode, main: string, sub: string, onPress: () => void) => (
@@ -123,10 +137,15 @@ export default function Search() {
         )}
         {busy && <ActivityIndicator color={c.accent} style={{ marginTop: 24 }} />}
 
-        {places.length > 0 && title(L('Taksi bilan borish', 'Поехать на такси'))}
+        {named.length > 0 && title(L('Joylar', 'Места'))}
+        {named.map((p) =>
+          row(`n${p.id}`, <PlacesIcon size={24} primary={c.accent} accent={c.coral} detail={c.surface} />, p.name, p.note || L('taksi bilan borish', 'поехать на такси'), () => toTaxi(p.latitude, p.longitude, p.name)),
+        )}
+
+        {places.length > 0 && title(L('Manzillar', 'Адреса'))}
         {places.map((p) =>
           row(`a${p.lat},${p.lon},${p.title}`, <PinIcon color={c.accent} size={18} />, p.title, p.sub, () =>
-            router.replace({ pathname: '/taxi', params: { dstLat: String(p.lat), dstLon: String(p.lon), dstText: p.title } }),
+            toTaxi(p.lat, p.lon, p.title),
           ),
         )}
         {typed && !client && !busy && (

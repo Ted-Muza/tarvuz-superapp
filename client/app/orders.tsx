@@ -9,6 +9,7 @@ import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
 import { CarIcon, ScooterIcon } from '@/icons';
+import { shortDate } from '@/l';
 import MainNav from '@/MainNav';
 import { taxiApi, TaxiTrip } from '@/taxiApi';
 import { withTaxi } from '@/taxiSession';
@@ -70,7 +71,7 @@ export default function Orders() {
     }, [client, locale]),
   );
 
-  const date = (at: number) => (at ? new Date(at).toLocaleDateString(ru ? 'ru-RU' : 'uz-UZ', { day: 'numeric', month: 'short' }) : '');
+  const date = (at: number) => (at ? shortDate(at, ru) : '');
   let body: ReactNode;
   if (!client)
     body = (

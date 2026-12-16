@@ -43,6 +43,10 @@ function Shell() {
         <Stack.Screen name="taxi/[id]" options={{ title: L('Buyurtma', 'Заказ') }} />
         <Stack.Screen name="delivery" options={{ headerShown: false }} />
         <Stack.Screen name="service/[kind]" options={{ title: '' }} />
+        <Stack.Screen name="board/index" options={{ title: '' }} />
+        <Stack.Screen name="board/new" options={{ title: '' }} />
+        <Stack.Screen name="board/mine" options={{ title: '' }} />
+        <Stack.Screen name="board/post/[id]" options={{ title: '' }} />
       </Stack>
     </>
   );

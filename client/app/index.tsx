@@ -41,7 +41,7 @@ function greeting(ru: boolean): string {
  * 1. orders running now — their status without opening a service;
  * 2. the taxi block: "where to?", a ride home / to work in one tap, a ride without an address;
  * 3. delivery and places — the second line;
- * 4. the services that are not launched yet — a quiet grid at the bottom.
+ * 4. the services that work (classifieds, news), then the ones not launched yet — a quiet grid at the bottom.
  */
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -160,28 +160,48 @@ export default function Home() {
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 26, marginBottom: 10, paddingHorizontal: 16 }}>
+        {/* Services that work: two tiles. */}
+        <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, marginTop: 12 }}>
+          {services
+            .filter((sv) => sv.live)
+            .map((sv) => {
+              const Icon = serviceIcon[sv.kind];
+              return (
+                <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flex: 1, borderRadius: 24, backgroundColor: c.surface, padding: 14, gap: 12 }}>
+                  <Icon size={34} {...tones(c.surface)} />
+                  <View>
+                    <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15 }}>{sv.title[i]}</Text>
+                    <Text style={[{ color: c.muted, fontSize: 12.5, marginTop: 2 }, w(700)]} numberOfLines={1}>
+                      {sv.sub[i]}
+                    </Text>
+                  </View>
+                </Press>
+              );
+            })}
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 24, marginBottom: 10, paddingHorizontal: 16 }}>
           <Text style={{ fontFamily: font.h800, fontSize: 15, color: c.ink }}>{L('Tez kunda', 'Скоро')}</Text>
           <Text style={[{ color: c.muted, fontSize: 13 }, w(600)]}>{L('yangi xizmatlar', 'новые услуги')}</Text>
         </View>
-        {/* All five at once (three and two): a sideways row hid the last two behind the edge of the screen. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 }}>
-          {services.map((sv) => {
-            const Icon = serviceIcon[sv.kind];
-            return (
-              <Press
-                key={sv.kind}
-                onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
-                style={{ flexBasis: '30%', flexGrow: 1, minHeight: 92, borderRadius: 20, backgroundColor: c.surface, padding: 11, justifyContent: 'space-between', gap: 12 }}
-              >
-                <Icon size={32} {...tones(c.surface)} />
-                {/* a one-word name never breaks in the middle: it shrinks a little instead */}
-                <Text style={[{ color: c.ink, fontSize: 12.5, lineHeight: 16 }, w(800)]} numberOfLines={sv.title[i].includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                  {sv.title[i]}
-                </Text>
-              </Press>
-            );
-          })}
+          {services
+            .filter((sv) => !sv.live)
+            .map((sv) => {
+              const Icon = serviceIcon[sv.kind];
+              return (
+                <Press
+                  key={sv.kind}
+                  onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
+                  style={{ flexBasis: '45%', flexGrow: 1, borderRadius: 18, backgroundColor: c.surface, paddingVertical: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                >
+                  <Icon size={28} {...tones(c.surface)} />
+                  <Text style={[{ color: c.ink, fontSize: 13.5, flex: 1 }, w(800)]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {sv.title[i]}
+                  </Text>
+                </Press>
+              );
+            })}
         </View>
       </ScrollView>
       <MainNav active="home" />
