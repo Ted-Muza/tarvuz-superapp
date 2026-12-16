@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { useTheme } from '@/go/lib/theme-context';
@@ -22,7 +22,11 @@ export default function TaxiOrder() {
   const { c } = useTheme();
   const L = useL();
   const [src, setSrc] = useState<Point | null>(null);
-  const [dst, setDst] = useState<Point | null>(null);
+  // A destination handed over by the home screen (a saved address, a search result).
+  const preset = useLocalSearchParams<{ dstLat?: string; dstLon?: string; dstText?: string }>();
+  const [dst, setDst] = useState<Point | null>(() =>
+    preset.dstLat && preset.dstLon ? { lat: Number(preset.dstLat), lon: Number(preset.dstLon), text: preset.dstText || '' } : null,
+  );
   const [editing, setEditing] = useState<'src' | 'dst' | null>(null);
   const [query, setQuery] = useState('');
   const [hints, setHints] = useState<AddressHint[]>([]);
@@ -129,7 +133,7 @@ export default function TaxiOrder() {
           {dot(c.coral)}
           <View style={{ flex: 1 }}>
             <Label>{L('Qayerga', 'Куда')}</Label>
-            <Body muted={!dst}>{dst?.text ?? L('Haydovchiga aytaman (Ketdik)', 'Скажу водителю (Ketdik)')}</Body>
+            <Body muted={!dst}>{dst ? dst.text || L('Tanlangan nuqta', 'Выбранная точка') : L('Haydovchiga aytaman (Ketdik)', 'Скажу водителю (Ketdik)')}</Body>
           </View>
         </Press>
       </Card>

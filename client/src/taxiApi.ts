@@ -21,6 +21,8 @@ export type TaxiOrder = {
   sum: number | null;
 };
 
+export type TaxiTrip = { order_id: number; time: string; from: string; to: string; sum: number; finished: boolean };
+
 /**
  * The Tarvuz Taxi proxy (backend of Ted-Muza/taxiapp). The super app does not talk to Taxi Master itself.
  * Sign-in: the Tarvuz Go session is exchanged for a taxi session (POST /api/login/tarvuz, see docs/taxi-bridge.md),
@@ -56,6 +58,9 @@ export const taxiApi = {
   active: (token: string) => requestJson<{ order_id: number | null }>(TAXI_API_URL, '/api/orders/active', { token }),
 
   status: (token: string, id: number) => requestJson<TaxiOrder>(TAXI_API_URL, `/api/orders/${id}`, { token }),
+
+  /** The last 30 trips of 90 days. */
+  history: (token: string) => requestJson<{ items: TaxiTrip[] }>(TAXI_API_URL, '/api/history', { token }),
 
   /** Erases what the taxi proxy keeps about the client (name, addresses, order list). */
   deleteMe: (token: string) => requestJson<{ ok: boolean }>(TAXI_API_URL, '/api/me', { method: 'DELETE', token }),

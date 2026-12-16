@@ -35,7 +35,9 @@ function Shell() {
           contentStyle: { backgroundColor: c.bg },
         }}
       >
-        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="index" options={{ headerShown: false, animation: 'none' }} />
+        <Stack.Screen name="orders" options={{ headerShown: false, animation: 'none' }} />
+        <Stack.Screen name="search" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="login" options={{ title: L('Kirish', 'Вход'), presentation: 'modal' }} />
         <Stack.Screen name="taxi/index" options={{ title: L('Taksi', 'Такси') }} />
         <Stack.Screen name="taxi/[id]" options={{ title: L('Buyurtma', 'Заказ') }} />
