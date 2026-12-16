@@ -31,7 +31,6 @@
     ],
     "extra": {
       "goApiUrl": "https://api.tarvuzgo.uz/api/v1",
-      "goSiteUrl": "https://app.tarvuzgo.uz",
       "taxiApiUrl": "https://mmm.tarvuztaxi.uz"
     }
   }

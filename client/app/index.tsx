@@ -2,6 +2,7 @@ import { Href, router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth';
+import { openTarvuzGo } from '@/openTarvuzGo';
 import { services } from '@/services';
 import { colors, radius } from '@/theme';
 
@@ -9,7 +10,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { client, goToken, signOut } = useAuth();
 
-  /** Taxi needs an account; delivery browsing and the service screens do not. */
+  /** Taxi needs an account; the service screens do not. Delivery opens the Tarvuz Go app. */
   const open = (href: Href, needsLogin = false) => {
     if (needsLogin && !goToken) router.push({ pathname: '/login', params: { next: String(href) } });
     else router.push(href);
@@ -40,10 +41,10 @@ export default function Home() {
             <Text style={st.bigTitle}>Taksi</Text>
             <Text style={st.bigSub}>Tarvuz Taxi</Text>
           </Pressable>
-          <Pressable style={[st.big, { backgroundColor: colors.red }]} onPress={() => open('/delivery')}>
+          <Pressable style={[st.big, { backgroundColor: colors.red }]} onPress={openTarvuzGo}>
             <Text style={st.bigGlyph}>🛵</Text>
             <Text style={st.bigTitle}>Yetkazib berish</Text>
-            <Text style={st.bigSub}>Taom va mahsulotlar</Text>
+            <Text style={st.bigSub}>Tarvuz Go ilovasida</Text>
           </Pressable>
         </View>
 

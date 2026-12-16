@@ -21,7 +21,6 @@ export default function RootLayout() {
           <Stack.Screen name="login" options={{ title: 'Kirish · Вход', presentation: 'modal' }} />
           <Stack.Screen name="taxi/index" options={{ title: 'Taksi' }} />
           <Stack.Screen name="taxi/[id]" options={{ title: 'Buyurtma · Заказ' }} />
-          <Stack.Screen name="delivery/index" options={{ title: 'Yetkazib berish' }} />
           <Stack.Screen name="service/[kind]" options={{ title: '' }} />
         </Stack>
       </AuthProvider>

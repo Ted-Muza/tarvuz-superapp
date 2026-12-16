@@ -5,7 +5,7 @@
 ```
 Суперапп Tarvuz (client/, Expo)
  ├─ вход по СМС, профиль ─────────→ бэкенд Tarvuz Go (api.tarvuzgo.uz)   ← общий аккаунт клиента
- ├─ Yetkazib berish (доставка) ───→ бэкенд Tarvuz Go
+ ├─ Yetkazib berish (доставка) ───→ открывает приложение Tarvuz Go (если нет — его страницу в магазине)
  ├─ Taksi ────────────────────────→ посредник Tarvuz Taxi (mmm.tarvuztaxi.uz) → Такси-Мастер
  └─ Usta, Yuk, Texnika, … ────────→ этап 2 (бэкенд Tarvuz Services)
 ```
@@ -23,15 +23,14 @@
 | Вход | `client/app/login.tsx` | Код из СМС через Tarvuz Go (`/auth/client/otp/*`) |
 | Такси | `client/app/taxi/index.tsx` | Подача по геолокации или поиску, «Куда» необязательно, цены по тарифам, заказ |
 | Заказ такси | `client/app/taxi/[id].tsx` | Статус каждые 5 с, машина и водитель, звонок, отмена |
-| Доставка | `client/app/delivery/index.tsx` | Заведения Tarvuz Go с фильтром; меню и корзина пока открываются на сайте Tarvuz Go |
+| Доставка | `client/src/openTarvuzGo.ts` | Плитка открывает приложение Tarvuz Go (`tarvuzgo://`), а если его нет — Google Play или App Store |
 | Услуги | `client/app/service/[kind].tsx` | Страница «Tez kunda» |
 
 ## Дальше
 
 1. Карта в такси (как в Tarvuz Taxi: OpenStreetMap, машины рядом).
-2. Нативные меню, корзина и оформление доставки (код из `delivery-platform/mobile/client-native`).
-3. Иконка и заставка Tarvuz из брендбука.
-4. Этап 2: бэкенд услуг и приложение исполнителей Tarvuz Pro.
+2. Иконка и заставка Tarvuz из брендбука.
+3. Этап 2: бэкенд услуг и приложение исполнителей Tarvuz Pro.
 
 ## Запуск
 
