@@ -89,3 +89,24 @@ export function MegaphoneIcon(p: P) {
     </Line>
   );
 }
+
+export function NewsIcon(p: P) {
+  return (
+    <Line {...p}>
+      <Rect x="3" y="5" width="14" height="15" rx="2" />
+      <Path d="M17 9h2.5a1.5 1.5 0 0 1 1.5 1.5V18a2 2 0 0 1-4 0" />
+      <Path d="M7 9h6" />
+      <Path d="M7 13h6" />
+      <Path d="M7 16.5h3.5" />
+    </Line>
+  );
+}
+
+export function PlacesIcon(p: P) {
+  return (
+    <Line {...p}>
+      <Path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z" />
+      <Circle cx="12" cy="10.5" r="2.3" />
+    </Line>
+  );
+}

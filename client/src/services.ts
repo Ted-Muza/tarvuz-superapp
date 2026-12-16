@@ -2,7 +2,7 @@
  * Stage 2 services. Each one says how the client orders it and how its price is set — the same wording the service
  * screen shows, so the app never promises a flow the backend will not have (docs/services.md).
  */
-export type ServiceKind = 'usta' | 'yuk' | 'texnika' | 'shaharlararo' | 'elonlar';
+export type ServiceKind = 'usta' | 'yuk' | 'texnika' | 'shaharlararo' | 'elonlar' | 'yangiliklar';
 
 type Two = [uz: string, ru: string];
 
@@ -105,6 +105,26 @@ export const services: ServiceInfo[] = [
       ['Rasm, narx va tavsif qo‘shing', 'Добавьте фото, цену и описание'],
       ['E’lon tekshiruvdan o‘tadi', 'Объявление проходит проверку'],
       ['Xaridorlar ilova ichida yozadi', 'Покупатели пишут в чате приложения'],
+    ],
+  },
+  {
+    // A moderated town feed, not an open group chat: every post is checked before it is shown (docs/services.md).
+    kind: 'yangiliklar',
+    title: ['Yangiliklar', 'Новости'],
+    sub: ['Shahar yangiliklari va e’lonlar', 'Новости и объявления города'],
+    price: ['Xabar yuborish bepul, tekshiruvdan keyin chiqadi', 'Отправить новость бесплатно, она выходит после проверки'],
+    categories: [
+      ['Yo‘llar', 'Дороги'],
+      ['Svet va gaz', 'Свет и газ'],
+      ['Tadbirlar', 'События'],
+      ['Topildi-yo‘qoldi', 'Потеряно-найдено'],
+      ['Ob-havo', 'Погода'],
+    ],
+    steps: [
+      ['Shaharda nima bo‘layotganini o‘qing', 'Читайте, что происходит в городе'],
+      ['O‘zingiz xabar va rasm yuboring', 'Отправьте свою новость и фото'],
+      ['Operator tekshiradi va chiqaradi', 'Оператор проверяет и публикует'],
+      ['Izoh yozing, noto‘g‘ri xabarga shikoyat qiling', 'Комментируйте, жалуйтесь на неверное'],
     ],
   },
 ];

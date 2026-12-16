@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,10 +9,22 @@ import { useTheme } from '@/go/lib/theme-context';
 import { BackIcon, PinIcon } from '@/go/ui/icons';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
-import { CarIcon, ScooterIcon } from '@/icons';
+import { ScooterIcon } from '@/icons';
 import { useL } from '@/l';
 import { AddressHint, taxiApi } from '@/taxiApi';
 import { withTaxi } from '@/taxiSession';
+
+/** Kinds of places people look for; a tap searches the taxi address base (Taxi Master) by that word. */
+const PLACES: [uz: string, ru: string][] = [
+  ['Dorixona', 'Аптека'],
+  ['Bozor', 'Базар'],
+  ['Bank', 'Банк'],
+  ['Shifoxona', 'Больница'],
+  ['Maktab', 'Школа'],
+  ['Masjid', 'Мечеть'],
+  ['Yoqilg‘i', 'Заправка'],
+  ['To‘yxona', 'Тойхона'],
+];
 
 /**
  * One search over the whole app: an address becomes a taxi ride there, a dish or a shop opens in delivery.
@@ -24,7 +36,8 @@ export default function Search() {
   const L = useL();
   const { client } = useAuth();
   const { cityId } = useCity();
-  const [q, setQ] = useState('');
+  const preset = useLocalSearchParams<{ q?: string }>();
+  const [q, setQ] = useState(preset.q ?? '');
   const [places, setPlaces] = useState<AddressHint[]>([]);
   const [found, setFound] = useState<SearchResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,10 +107,18 @@ export default function Search() {
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}>
         {!typed && (
-          <View style={{ marginTop: 28, gap: 14 }}>
-            <Text style={{ fontFamily: font.h800, fontSize: 17, color: c.ink }}>{L('Bitta qidiruv — hammasi', 'Один поиск — всё сразу')}</Text>
-            {row('h1', <CarIcon color={c.accent} size={22} />, L('Manzil yozing', 'Введите адрес'), L('u yerga taksi chaqiramiz', 'вызовем такси туда'), () => {})}
-            {row('h2', <ScooterIcon color={c.coral} size={22} />, L('Taom yoki do‘kon yozing', 'Введите блюдо или магазин'), L('uyingizga yetkazamiz', 'привезём домой'), () => {})}
+          <View style={{ marginTop: 24, gap: 12 }}>
+            <Text style={{ fontFamily: font.h800, fontSize: 17, color: c.ink }}>{L('Qayerga boramiz?', 'Куда едем?')}</Text>
+            <Text style={[{ color: c.muted, fontSize: 14, lineHeight: 20 }, w(600)]}>
+              {L('Manzil yoki joy nomini yozing — taksi chaqiramiz. Taom yoki do‘kon yozsangiz — yetkazamiz.', 'Введите адрес или название места — вызовем такси. Блюдо или магазин — привезём.')}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+              {PLACES.map((p) => (
+                <Press key={p[0]} onPress={() => setQ(L(p[0], p[1]))} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: c.surface }}>
+                  <Text style={[{ color: c.ink, fontSize: 14 }, w(700)]}>{L(p[0], p[1])}</Text>
+                </Press>
+              ))}
+            </View>
           </View>
         )}
         {busy && <ActivityIndicator color={c.accent} style={{ marginTop: 24 }} />}

@@ -6,11 +6,11 @@ import { RindStripes, Seeds } from '@/brand';
 import { useAuth } from '@/go/lib/auth-context';
 import { Locale, TranslationKey, useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
-import { ChevronRightIcon, ClockIcon, HomeIcon, PinIcon, SearchIcon } from '@/go/ui/icons';
+import { ChevronRightIcon, HomeIcon, PinIcon, SearchIcon } from '@/go/ui/icons';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
 import { SavedAddress, useHomeData } from '@/home-data';
-import { CarIcon, CraneIcon, MegaphoneIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
+import { CarIcon, CraneIcon, MegaphoneIcon, NewsIcon, PlacesIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
 import MainNav from '@/MainNav';
 import { ServiceKind, services } from '@/services';
 import { stateText } from '@/taxiApi';
@@ -21,6 +21,7 @@ const serviceIcon: Record<ServiceKind, (p: { color: string; size?: number }) => 
   texnika: CraneIcon,
   shaharlararo: RoadIcon,
   elonlar: MegaphoneIcon,
+  yangiliklar: NewsIcon,
 };
 
 function greeting(ru: boolean): string {
@@ -32,12 +33,12 @@ function greeting(ru: boolean): string {
 }
 
 /**
- * The super app's home. Its order follows what people do in such apps (docs/design.md):
+ * The super app's home, built around the taxi: it is what people here need several times a day, delivery once or twice
+ * (docs/design.md). From the top:
  * 1. orders running now — their status without opening a service;
- * 2. one search over everything, for those who start from "what", not "which service";
- * 3. the two services almost everyone uses, big and always in the same place;
- * 4. personal shortcuts (a ride home, the last order again);
- * 5. the services that are not launched yet — one quiet row, not half of the screen.
+ * 2. the taxi block: "where to?", a ride home / to work in one tap, a ride without an address;
+ * 3. delivery and places — the second line;
+ * 4. the services that are not launched yet — a quiet grid at the bottom.
  */
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -80,14 +81,7 @@ export default function Home() {
             {greeting(ru)}
             {client?.firstName ? `, ${client.firstName}` : ''}
           </Text>
-          <Text style={{ fontFamily: font.h800, fontSize: 24, lineHeight: 31, color: c.ink, marginTop: 2 }}>{L('Nima kerak?', 'Что нужно?')}</Text>
-
-          <Press sink={0.985} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, borderRadius: 18, backgroundColor: c.surface, paddingHorizontal: 16, marginTop: 14 }}>
-            <SearchIcon color={c.muted} />
-            <Text style={[{ color: c.muted, fontSize: 15, flex: 1 }, w(600)]} numberOfLines={1}>
-              {L('Manzil, taom yoki do‘kon', 'Адрес, блюдо или магазин')}
-            </Text>
-          </Press>
+          <Text style={{ fontFamily: font.h800, fontSize: 24, lineHeight: 31, color: c.ink, marginTop: 2 }}>{L('Qayerga boramiz?', 'Куда едем?')}</Text>
 
           {hasActive && (
             <View style={{ gap: 8, marginTop: 14 }}>
@@ -111,19 +105,55 @@ export default function Home() {
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
-            <Hero bg="#0a4f3c" pattern={<RindStripes />} icon={<CarIcon color="#fff" size={30} />} title={L('Taksi', 'Такси')} sub={L('Qayerga boramiz?', 'Куда едем?')} onPress={() => openTaxi()} />
-            <Hero bg="#e8194b" pattern={<Seeds />} icon={<ScooterIcon color="#fff" size={30} />} title={L('Yetkazish', 'Доставка')} sub={L('Taom va mahsulotlar', 'Еда и продукты')} onPress={() => router.push('/delivery')} />
+          {/* Taxi: the main block. */}
+          <View style={{ borderRadius: 30, backgroundColor: '#0a4f3c', padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
+            <RindStripes opacity={0.4} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                <CarIcon color="#fff" size={28} />
+              </View>
+              <View>
+                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 19 }}>{L('Taksi', 'Такси')}</Text>
+                <Text style={[{ color: '#fff', fontSize: 12.5, opacity: 0.9 }, w(700)]}>{L('Komfort va biznes', 'Комфорт и бизнес')}</Text>
+              </View>
+            </View>
+            <Press sink={0.985} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 54, borderRadius: 18, backgroundColor: '#fff', paddingHorizontal: 16 }}>
+              <SearchIcon color="#6b7671" />
+              <Text style={[{ color: '#101413', fontSize: 16, flex: 1 }, w(800)]} numberOfLines={1}>
+                {L('Qayerga?', 'Куда?')}
+              </Text>
+              <ChevronRightIcon color="#6b7671" />
+            </Press>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Quick icon={<HomeIcon color="#fff" size={18} />} title={L('Uyga', 'Домой')} dim={!data.home} onPress={() => shortcut(data.home, 'home')} />
+              <Quick icon={<PinIcon color="#fff" size={16} />} title={L('Ishga', 'На работу')} dim={!data.work} onPress={() => shortcut(data.work, 'work')} />
+              <Quick icon={<CarIcon color="#fff" size={18} />} title="Ketdik" onPress={() => openTaxi()} />
+            </View>
+          </View>
+
+          {/* The second line: delivery (used less often than the taxi) and places. */}
+          <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
+            <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 112, borderRadius: 26, padding: 14, backgroundColor: '#e8194b', justifyContent: 'space-between', overflow: 'hidden' }}>
+              <Seeds />
+              <ScooterIcon color="#fff" size={28} />
+              <View>
+                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 16 }}>{L('Yetkazish', 'Доставка')}</Text>
+                <Text style={[{ color: '#fff', fontSize: 12.5 }, w(700)]} numberOfLines={1}>
+                  {data.lastDelivery ? `${L('Yana', 'Снова')}: ${data.lastDelivery.partner.name}` : L('Taom va mahsulotlar', 'Еда и продукты')}
+                </Text>
+              </View>
+            </Press>
+            <Press onPress={() => router.push('/search')} sink={0.97} style={{ flex: 1, height: 112, borderRadius: 26, padding: 14, backgroundColor: c.surface, justifyContent: 'space-between' }}>
+              <PlacesIcon color={c.accent} size={28} />
+              <View>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 16 }}>{L('Joylar', 'Места')}</Text>
+                <Text style={[{ color: c.muted, fontSize: 12.5 }, w(700)]} numberOfLines={1}>
+                  {L('Dorixona, bozor', 'Аптека, базар')}
+                </Text>
+              </View>
+            </Press>
           </View>
         </View>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }} style={{ marginTop: 14 }}>
-          <Chip icon={<HomeIcon color={c.accent} size={18} />} title={L('Uyga', 'Домой')} sub={data.home ? L('taksi', 'такси') : L('manzil qo‘shish', 'добавить адрес')} onPress={() => shortcut(data.home, 'home')} />
-          <Chip icon={<PinIcon color={c.accent} size={16} />} title={L('Ishga', 'На работу')} sub={data.work ? L('taksi', 'такси') : L('manzil qo‘shish', 'добавить адрес')} onPress={() => shortcut(data.work, 'work')} />
-          {data.lastDelivery && (
-            <Chip icon={<ClockIcon color={c.accent} size={16} />} title={data.lastDelivery.partner.name} sub={L('yana buyurtma', 'заказать снова')} onPress={() => router.push('/delivery/orders')} />
-          )}
-        </ScrollView>
 
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 26, marginBottom: 10, paddingHorizontal: 16 }}>
           <Text style={{ fontFamily: font.h800, fontSize: 15, color: c.ink }}>{L('Tez kunda', 'Скоро')}</Text>
@@ -137,10 +167,11 @@ export default function Home() {
               <Press
                 key={sv.kind}
                 onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
-                style={{ flexBasis: '30%', flexGrow: 1, minHeight: 92, borderRadius: 20, backgroundColor: c.surface, padding: 14, justifyContent: 'space-between', gap: 12 }}
+                style={{ flexBasis: '30%', flexGrow: 1, minHeight: 92, borderRadius: 20, backgroundColor: c.surface, padding: 11, justifyContent: 'space-between', gap: 12 }}
               >
                 <Icon color={c.muted} size={26} />
-                <Text style={[{ color: c.ink, fontSize: 13.5, lineHeight: 17 }, w(800)]} numberOfLines={2}>
+                {/* a one-word name never breaks in the middle: it shrinks a little instead */}
+                <Text style={[{ color: c.ink, fontSize: 12.5, lineHeight: 16 }, w(800)]} numberOfLines={sv.title[i].includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {sv.title[i]}
                 </Text>
               </Press>
@@ -153,15 +184,14 @@ export default function Home() {
   );
 }
 
-function Hero({ bg, pattern, icon, title, sub, onPress }: { bg: string; pattern: ReactNode; icon: ReactNode; title: string; sub: string; onPress: () => void }) {
+/** A one-tap ride inside the taxi block. `dim` = the place is not saved yet (the tap opens the form that saves it). */
+function Quick({ icon, title, dim, onPress }: { icon: ReactNode; title: string; dim?: boolean; onPress: () => void }) {
   return (
-    <Press onPress={onPress} sink={0.96} style={{ flex: 1, height: 168, borderRadius: 28, padding: 16, backgroundColor: bg, justifyContent: 'space-between', overflow: 'hidden' }}>
-      {pattern}
-      <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
-      <View>
-        <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 18 }}>{title}</Text>
-        <Text style={[{ color: '#fff', fontSize: 13, marginTop: 3 }, w(700)]}>{sub}</Text>
-      </View>
+    <Press onPress={onPress} style={{ flex: 1, height: 44, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.16)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, opacity: dim ? 0.7 : 1 }}>
+      {icon}
+      <Text style={[{ color: '#fff', fontSize: 13.5 }, w(800)]} numberOfLines={1}>
+        {dim ? `+ ${title}` : title}
+      </Text>
     </Press>
   );
 }
@@ -181,23 +211,6 @@ function Active({ icon, title, sub, onPress }: { icon: ReactNode; title: string;
         </Text>
       </View>
       <ChevronRightIcon color={c.accent} />
-    </Press>
-  );
-}
-
-function Chip({ icon, title, sub, onPress }: { icon: ReactNode; title: string; sub: string; onPress: () => void }) {
-  const { c } = useTheme();
-  return (
-    <Press onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingLeft: 10, paddingRight: 16, borderRadius: 18, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, maxWidth: 220 }}>
-      <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
-      <View style={{ flexShrink: 1 }}>
-        <Text style={[{ color: c.ink, fontSize: 14 }, w(800)]} numberOfLines={1}>
-          {title}
-        </Text>
-        <Text style={[{ color: c.muted, fontSize: 12 }, w(600)]} numberOfLines={1}>
-          {sub}
-        </Text>
-      </View>
     </Press>
   );
 }
