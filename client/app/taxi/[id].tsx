@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Text } from 'react-native';
-import { useAuth, withTaxi } from '@/auth';
+import { withTaxi } from '@/taxiSession';
 import { ApiError } from '@/http';
 import { isFinal, stateText, taxiApi, TaxiOrder } from '@/taxiApi';
 import { Button, Card, ErrorText, s, Screen } from '@/ui';
@@ -10,7 +10,6 @@ import { Button, Card, ErrorText, s, Screen } from '@/ui';
 export default function TaxiOrderStatus() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = Number(id);
-  const auth = useAuth();
   const [order, setOrder] = useState<TaxiOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,7 +19,7 @@ export default function TaxiOrderStatus() {
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       try {
-        const o = await withTaxi(auth, (t) => taxiApi.status(t, orderId));
+        const o = await withTaxi((t) => taxiApi.status(t, orderId));
         if (!alive) return;
         setOrder(o);
         setError(null);
@@ -41,7 +40,7 @@ export default function TaxiOrderStatus() {
   const cancel = async () => {
     setBusy(true);
     try {
-      await withTaxi(auth, (t) => taxiApi.cancel(t, orderId));
+      await withTaxi((t) => taxiApi.cancel(t, orderId));
       setOrder((o) => (o ? { ...o, state_kind: 'aborted' } : o));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Xatolik · Ошибка');

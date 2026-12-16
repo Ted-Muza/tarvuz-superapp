@@ -1,29 +1,83 @@
+import { Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
+import { Unbounded_400Regular, Unbounded_600SemiBold, Unbounded_800ExtraBold, useFonts } from '@expo-google-fonts/unbounded';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AuthProvider } from '@/auth';
+import Unlock from '@/go/components/Unlock';
+import { AuthProvider, useAuth } from '@/go/lib/auth-context';
+import { CartProvider } from '@/go/lib/cart-context';
+import { CityProvider } from '@/go/lib/city';
+import { LocaleProvider } from '@/go/lib/i18n';
+import { ThemeProvider } from '@/go/lib/theme-context';
+import { hydrateStorage } from '@/go/web/storage';
 import { colors } from '@/theme';
 
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function Shell() {
+  const { locked } = useAuth();
+  if (locked) return <Unlock />;
+  return (
+    <>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.green },
+          headerTintColor: colors.white,
+          headerTitleStyle: { fontWeight: '600' },
+          contentStyle: { backgroundColor: colors.bg },
+        }}
+      >
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="login" options={{ title: 'Kirish · Вход', presentation: 'modal' }} />
+        <Stack.Screen name="taxi/index" options={{ title: 'Taksi' }} />
+        <Stack.Screen name="taxi/[id]" options={{ title: 'Buyurtma · Заказ' }} />
+        <Stack.Screen name="delivery" options={{ headerShown: false }} />
+        <Stack.Screen name="service/[kind]" options={{ title: '' }} />
+      </Stack>
+    </>
+  );
+}
+
+/** One account for everything: the Tarvuz Go session (SMS login) is the super app's session. */
 export default function RootLayout() {
+  const [storageReady, setStorageReady] = useState(false);
+  const [fontsReady] = useFonts({
+    Unbounded_400Regular,
+    Unbounded_600SemiBold,
+    Unbounded_800ExtraBold,
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+  });
+
+  useEffect(() => {
+    hydrateStorage().finally(() => setStorageReady(true));
+  }, []);
+
+  const ready = storageReady && fontsReady;
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+  if (!ready) return null;
+
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.green },
-            headerTintColor: colors.white,
-            headerTitleStyle: { fontWeight: '600' },
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        >
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ title: 'Kirish · Вход', presentation: 'modal' }} />
-          <Stack.Screen name="taxi/index" options={{ title: 'Taksi' }} />
-          <Stack.Screen name="taxi/[id]" options={{ title: 'Buyurtma · Заказ' }} />
-          <Stack.Screen name="service/[kind]" options={{ title: '' }} />
-        </Stack>
-      </AuthProvider>
+      <ThemeProvider>
+        <LocaleProvider>
+          <AuthProvider>
+            <CityProvider>
+              <CartProvider>
+                <Shell />
+              </CartProvider>
+            </CityProvider>
+          </AuthProvider>
+        </LocaleProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

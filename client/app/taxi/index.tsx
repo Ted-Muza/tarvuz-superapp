@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { useAuth, withTaxi } from '@/auth';
+import { withTaxi } from '@/taxiSession';
 import { ApiError } from '@/http';
 import { AddressHint, Point, taxiApi, Tariff } from '@/taxiApi';
 import { colors } from '@/theme';
@@ -16,7 +16,6 @@ const money = (n: number | null) => (n == null ? '—' : `${Math.round(n).toLoca
  * Stage 1 has no map; the map from the Tarvuz Taxi app is added next.
  */
 export default function TaxiOrder() {
-  const auth = useAuth();
   const [src, setSrc] = useState<Point | null>(null);
   const [dst, setDst] = useState<Point | null>(null);
   const [editing, setEditing] = useState<'src' | 'dst' | null>(null);
@@ -32,7 +31,7 @@ export default function TaxiOrder() {
 
   // An order already running (also one taken by the operator by phone) opens straight away.
   useEffect(() => {
-    withTaxi(auth, (t) => taxiApi.active(t))
+    withTaxi((t) => taxiApi.active(t))
       .then((r) => r.order_id && router.replace({ pathname: '/taxi/[id]', params: { id: String(r.order_id) } }))
       .catch(fail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -47,7 +46,7 @@ export default function TaxiOrder() {
       const p = { lat: pos.coords.latitude, lon: pos.coords.longitude };
       let text = '';
       try {
-        text = (await withTaxi(auth, (t) => taxiApi.reverse(t, p.lat, p.lon))).title;
+        text = (await withTaxi((t) => taxiApi.reverse(t, p.lat, p.lon))).title;
       } catch {
         // no address nearby: the point is enough
       }
@@ -60,13 +59,13 @@ export default function TaxiOrder() {
     if (!src) return;
     setTariffs(null);
     try {
-      const r = await withTaxi(auth, (t) => taxiApi.quote(t, src, dst));
+      const r = await withTaxi((t) => taxiApi.quote(t, src, dst));
       setTariffs(r.tariffs);
       setTariffId((cur) => cur ?? r.tariffs[0]?.tariff_id ?? null);
     } catch (e) {
       fail(e);
     }
-  }, [auth, src, dst]);
+  }, [src, dst]);
 
   useEffect(() => {
     refreshQuote();
@@ -77,7 +76,7 @@ export default function TaxiOrder() {
     if (searchTimer.current) clearTimeout(searchTimer.current);
     if (text.trim().length < 2) return setHints([]);
     searchTimer.current = setTimeout(() => {
-      withTaxi(auth, (t) => taxiApi.addresses(t, text.trim()))
+      withTaxi((t) => taxiApi.addresses(t, text.trim()))
         .then((r) => setHints(r.items))
         .catch(fail);
     }, 350);
@@ -97,7 +96,7 @@ export default function TaxiOrder() {
     setBusy(true);
     setError(null);
     try {
-      const r = await withTaxi(auth, (t) => taxiApi.order(t, src, dst, tariffId));
+      const r = await withTaxi((t) => taxiApi.order(t, src, dst, tariffId));
       router.replace({ pathname: '/taxi/[id]', params: { id: String(r.order_id) } });
     } catch (e) {
       fail(e);

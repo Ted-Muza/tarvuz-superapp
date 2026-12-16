@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ScrollView, Text, TextInput, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
+import { api, ApiError } from '@/go/lib/api';
+import { useLocale } from '@/go/lib/i18n';
+import { useTheme } from '@/go/lib/theme-context';
+import { usePolling } from '@/go/lib/use-polling';
+import { PrimaryButton, Txt } from '@/go/ui/kit';
+import { w } from '@/go/ui/theme';
+
+interface ChatMessage {
+  id: string;
+  senderType: 'CLIENT' | 'COURIER';
+  text: string;
+  createdAt: string;
+}
+
+/** components/OrderChat.tsx — the chat with the courier while the order is on its way. */
+export default function OrderChat({ orderId, mySide = 'CLIENT' }: { orderId: string; mySide?: 'CLIENT' | 'COURIER' }) {
+  const { t } = useLocale();
+  const { c } = useTheme();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<ScrollViewInstance>(null);
+
+  const poll = useCallback(() => {
+    api
+      .get<ChatMessage[]>(`/orders/${orderId}/messages`)
+      .then((list) => setMessages((prev) => (prev.length === list.length && prev[prev.length - 1]?.id === list[list.length - 1]?.id ? prev : list)))
+      .catch(() => undefined);
+  }, [orderId]);
+  useEffect(poll, [poll]);
+  usePolling(poll, 5000);
+
+  async function send() {
+    if (!text.trim()) return;
+    setSending(true);
+    setError(null);
+    try {
+      await api.post(`/orders/${orderId}/messages`, { text });
+      setText('');
+      setMessages(await api.get<ChatMessage[]>(`/orders/${orderId}/messages`));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t('chat.sendError'));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <View style={{ borderRadius: 14, marginTop: 14, backgroundColor: c.surface, overflow: 'hidden' }}>
+      <View style={{ paddingVertical: 10, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        <Txt weight={700} style={{ fontSize: 14 }}>💬 {mySide === 'CLIENT' ? t('chat.titleWithCourier') : t('chat.titleWithClient')}</Txt>
+      </View>
+      <ScrollView
+        ref={listRef}
+        style={{ maxHeight: 220 }}
+        nestedScrollEnabled
+        contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14, gap: 6 }}
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+      >
+        {messages.length === 0 && <Txt muted style={{ fontSize: 13 }}>{t('chat.empty')}</Txt>}
+        {messages.map((m) => {
+          const mine = m.senderType === mySide;
+          return (
+            <View
+              key={m.id}
+              style={{
+                alignSelf: mine ? 'flex-end' : 'flex-start',
+                backgroundColor: mine ? c.crust : c.surface,
+                borderWidth: mine ? 0 : 1,
+                borderColor: c.border,
+                borderRadius: 12,
+                paddingVertical: 6,
+                paddingHorizontal: 10,
+                maxWidth: '75%',
+              }}
+            >
+              <Text style={[{ fontSize: 13.5, color: mine ? '#fff' : c.ink }, w(500)]}>{m.text}</Text>
+            </View>
+          );
+        })}
+      </ScrollView>
+      <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: c.border }}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder={t('chat.placeholder')}
+          placeholderTextColor={c.muted}
+          onSubmitEditing={send}
+          style={[{ flex: 1, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: c.border, color: c.ink, backgroundColor: c.bg }, w(500)]}
+        />
+        <PrimaryButton title={t('chat.send')} onPress={send} disabled={sending || !text.trim()} style={{ width: 'auto', paddingHorizontal: 16 }} />
+      </View>
+      {error && <Txt style={{ color: '#c62828', fontSize: 12, paddingHorizontal: 14, paddingBottom: 10 }}>{error}</Txt>}
+    </View>
+  );
+}

@@ -1,5 +1,5 @@
 diff --git a/backend/app/main.py b/backend/app/main.py
-index ecd4463..76267e9 100644
+index ecd4463..c72c8d5 100644
 --- a/backend/app/main.py
 +++ b/backend/app/main.py
 @@ -8,6 +8,7 @@ import logging
@@ -18,7 +18,7 @@ index ecd4463..76267e9 100644
  import jwt
  from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
  from fastapi.responses import HTMLResponse, JSONResponse
-@@ -298,6 +300,42 @@ async def login_verify(body: LoginVerifyIn, request: Request):
+@@ -298,6 +300,45 @@ async def login_verify(body: LoginVerifyIn, request: Request):
      return {"token": make_token(phone), "phone": phone, "name": name}
  
  
@@ -51,7 +51,10 @@ index ecd4463..76267e9 100644
 +        raise HTTPException(status_code=422, detail="В аккаунте нет номера телефона")
 +    if not settings.phone_allowed(phone):
 +        raise HTTPException(status_code=403, detail="Этот номер не допущен к тесту")
-+    name = " ".join(str(profile.get("name") or "").split())[:60]
++    # в Tarvuz Go имя хранится как firstName / lastName
++    raw_name = profile.get("name") or " ".join(
++        str(profile.get(k) or "") for k in ("firstName", "lastName"))
++    name = " ".join(str(raw_name).split())[:60]
 +    if len(name) >= 2:
 +        save_client(phone, name)
 +    request.app.state.cache.pop(f"me:{phone}", None)
@@ -62,10 +65,10 @@ index ecd4463..76267e9 100644
  async def health(client: TMClient = Depends(tm)):
      """Проверка связи с Такси-Мастером. При сбое показывает причину —
 diff --git a/backend/tests/test_api.py b/backend/tests/test_api.py
-index 28a6aa7..68935b1 100644
+index 28a6aa7..b9cfed1 100644
 --- a/backend/tests/test_api.py
 +++ b/backend/tests/test_api.py
-@@ -443,3 +443,43 @@ def test_delete_account_and_pages(client):
+@@ -443,3 +443,44 @@ def test_delete_account_and_pages(client):
      for path in ("/privacy", "/delete-account"):
          r = client.get(path)
          assert r.status_code == 200 and "Tarvuz" in r.text
@@ -90,10 +93,11 @@ index 28a6aa7..68935b1 100644
 +
 +def test_login_tarvuz_gives_taxi_token(client, monkeypatch):
 +    monkeypatch.setattr("app.main.httpx.AsyncClient",
-+                        go_reply(200, {"id": "c1", "phone": "+998901234567", "name": "Muza"}))
++                        go_reply(200, {"id": "c1", "phone": "+998901234567", "firstName": "Muza", "lastName": None}))
 +    r = client.post("/api/login/tarvuz", json={"go_token": "go-session-token-123"})
 +    assert r.status_code == 200, r.text
 +    assert r.json()["phone"] == "998901234567"
++    assert r.json()["name"] == "Muza"
 +    me = client.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"})
 +    assert me.status_code == 200
 +

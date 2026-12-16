@@ -6,32 +6,67 @@
     "scheme": "tarvuz",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "uz.tarvuz.app",
       "supportsTablet": false,
       "buildNumber": "1",
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Taksi va yetkazib berish manzilini aniqlash uchun / \u0427\u0442\u043e\u0431\u044b \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0438\u0442\u044c \u0430\u0434\u0440\u0435\u0441 \u043f\u043e\u0434\u0430\u0447\u0438 \u0438 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438",
+        "NSFaceIDUsageDescription": "Ilovaga tez kirish uchun / \u0414\u043b\u044f \u0431\u044b\u0441\u0442\u0440\u043e\u0433\u043e \u0432\u0445\u043e\u0434\u0430 \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435",
+        "CFBundleAllowMixedLocalizations": true,
+        "NSPhotoLibraryUsageDescription": "Rasm tanlash uchun / \u0427\u0442\u043e\u0431\u044b \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0444\u043e\u0442\u043e",
+        "NSCameraUsageDescription": "Profil yoki buyurtma uchun rasm olish / \u0427\u0442\u043e\u0431\u044b \u0441\u043d\u044f\u0442\u044c \u0444\u043e\u0442\u043e \u0434\u043b\u044f \u043f\u0440\u043e\u0444\u0438\u043b\u044f \u0438\u043b\u0438 \u0437\u0430\u043a\u0430\u0437\u0430",
+        "NSMicrophoneUsageDescription": "Ilova ovoz yozmaydi / \u041f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u043d\u0435 \u0437\u0430\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442 \u0437\u0432\u0443\u043a",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Taksi va yetkazib berish manzilini aniqlash uchun / \u0427\u0442\u043e\u0431\u044b \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0438\u0442\u044c \u0430\u0434\u0440\u0435\u0441 \u043f\u043e\u0434\u0430\u0447\u0438 \u0438 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438",
+        "NSLocationAlwaysUsageDescription": "Taksi va yetkazib berish manzilini aniqlash uchun / \u0427\u0442\u043e\u0431\u044b \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0438\u0442\u044c \u0430\u0434\u0440\u0435\u0441 \u043f\u043e\u0434\u0430\u0447\u0438 \u0438 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438",
+        "NSMotionUsageDescription": "Ilova harakat ma'lumotlarini yig'maydi / \u041f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u043d\u0435 \u0441\u043e\u0431\u0438\u0440\u0430\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0435 \u043e \u0434\u0432\u0438\u0436\u0435\u043d\u0438\u0438"
+      }
     },
     "android": {
       "package": "uz.tarvuz.app",
       "versionCode": 1,
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
-      "blockedPermissions": ["android.permission.ACCESS_BACKGROUND_LOCATION"]
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ]
     },
     "plugins": [
+      "./plugins/ios-permission-texts.js",
       "expo-router",
       "expo-secure-store",
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Taksi va yetkazib berish manzilini aniqlash uchun / Чтобы определить адрес подачи и доставки"
+          "locationWhenInUsePermission": "Taksi va yetkazib berish manzilini aniqlash uchun / \u0427\u0442\u043e\u0431\u044b \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0438\u0442\u044c \u0430\u0434\u0440\u0435\u0441 \u043f\u043e\u0434\u0430\u0447\u0438 \u0438 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438",
+          "locationFullAccuracyPermission": "Taksi va yetkazib berish manzilini aniqlash uchun / \u0427\u0442\u043e\u0431\u044b \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0438\u0442\u044c \u0430\u0434\u0440\u0435\u0441 \u043f\u043e\u0434\u0430\u0447\u0438 \u0438 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0438"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Ilovaga tez kirish uchun / \u0414\u043b\u044f \u0431\u044b\u0441\u0442\u0440\u043e\u0433\u043e \u0432\u0445\u043e\u0434\u0430 \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435"
         }
       ]
     ],
     "extra": {
-      "goApiUrl": "https://api.tarvuzgo.uz/api/v1",
+      "apiUrl": "https://api.tarvuzgo.uz/api/v1",
+      "siteUrl": "https://app.tarvuzgo.uz",
       "taxiApiUrl": "https://mmm.tarvuztaxi.uz"
+    },
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0f4d2c"
     }
   }
 }

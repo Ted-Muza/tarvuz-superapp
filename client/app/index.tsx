@@ -1,18 +1,17 @@
 import { Href, router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '@/auth';
-import { openTarvuzGo } from '@/openTarvuzGo';
+import { useAuth } from '@/go/lib/auth-context';
 import { services } from '@/services';
 import { colors, radius } from '@/theme';
 
 export default function Home() {
   const insets = useSafeAreaInsets();
-  const { client, goToken, signOut } = useAuth();
+  const { client } = useAuth();
 
-  /** Taxi needs an account; the service screens do not. Delivery opens the Tarvuz Go app. */
+  /** Taxi needs an account; delivery asks for it itself at checkout, the service screens do not. */
   const open = (href: Href, needsLogin = false) => {
-    if (needsLogin && !goToken) router.push({ pathname: '/login', params: { next: String(href) } });
+    if (needsLogin && !client) router.push({ pathname: '/login', params: { next: String(href) } });
     else router.push(href);
   };
 
@@ -21,9 +20,9 @@ export default function Home() {
       <View style={[st.header, { paddingTop: insets.top + 14 }]}>
         <View style={st.row}>
           <Text style={st.brand}>Tarvuz</Text>
-          {goToken ? (
-            <Pressable onPress={signOut} hitSlop={10}>
-              <Text style={st.headerLink}>{client?.name || client?.phone || 'Profil'} · Chiqish</Text>
+          {client ? (
+            <Pressable onPress={() => router.push('/delivery/profile')} hitSlop={10}>
+              <Text style={st.headerLink}>{client.firstName || client.phone || 'Profil'}</Text>
             </Pressable>
           ) : (
             <Pressable onPress={() => router.push('/login')} hitSlop={10}>
@@ -41,10 +40,10 @@ export default function Home() {
             <Text style={st.bigTitle}>Taksi</Text>
             <Text style={st.bigSub}>Tarvuz Taxi</Text>
           </Pressable>
-          <Pressable style={[st.big, { backgroundColor: colors.red }]} onPress={openTarvuzGo}>
+          <Pressable style={[st.big, { backgroundColor: colors.red }]} onPress={() => open('/delivery')}>
             <Text style={st.bigGlyph}>🛵</Text>
             <Text style={st.bigTitle}>Yetkazib berish</Text>
-            <Text style={st.bigSub}>Tarvuz Go ilovasida</Text>
+            <Text style={st.bigSub}>Taom va mahsulotlar</Text>
           </Pressable>
         </View>
 

@@ -5,7 +5,7 @@
 ```
 Суперапп Tarvuz (client/, Expo)
  ├─ вход по СМС, профиль ─────────→ бэкенд Tarvuz Go (api.tarvuzgo.uz)   ← общий аккаунт клиента
- ├─ Yetkazib berish (доставка) ───→ открывает приложение Tarvuz Go (если нет — его страницу в магазине)
+ ├─ Yetkazib berish (доставка) ───→ экраны Tarvuz Go внутри суперапп → бэкенд Tarvuz Go
  ├─ Taksi ────────────────────────→ посредник Tarvuz Taxi (mmm.tarvuztaxi.uz) → Такси-Мастер
  └─ Usta, Yuk, Texnika, … ────────→ этап 2 (бэкенд Tarvuz Services)
 ```
@@ -14,23 +14,27 @@
 - Клиент входит один раз, по номеру телефона через Tarvuz Go. Сессию такси приложение получает обменом
   сессии Tarvuz Go: `POST /api/login/tarvuz` у посредника такси (см. `docs/taxi-bridge.md`).
 - Отдельные приложения Tarvuz Go и Tarvuz Taxi продолжают работать как есть.
+- Доставка — это клиент Tarvuz Go (`delivery-platform/mobile/client-native`), перенесённый в суперапп:
+  код в `client/src/go/` (библиотеки, компоненты) и `client/app/delivery/` (экраны). Пути экранов
+  переписаны на `/delivery/...`. Если в Tarvuz Go меняется клиент, те же правки переносятся сюда.
 
 ## Что готово (этап 1, каркас)
 
 | Экран | Файл | Как работает |
 |---|---|---|
 | Главная | `client/app/index.tsx` | Плитки Taksi и Yetkazib berish, сетка услуг |
-| Вход | `client/app/login.tsx` | Код из СМС через Tarvuz Go (`/auth/client/otp/*`) |
+| Вход | `client/app/login.tsx` | Вход Tarvuz Go по коду из СМС — одна сессия на всё приложение |
 | Такси | `client/app/taxi/index.tsx` | Подача по геолокации или поиску, «Куда» необязательно, цены по тарифам, заказ |
 | Заказ такси | `client/app/taxi/[id].tsx` | Статус каждые 5 с, машина и водитель, звонок, отмена |
-| Доставка | `client/src/openTarvuzGo.ts` | Плитка открывает приложение Tarvuz Go (`tarvuzgo://`), а если его нет — Google Play или App Store |
+| Доставка | `client/app/delivery/` | Полный клиент Tarvuz Go: заведения, поиск, меню, корзина, оплата, заказы, профиль, адреса |
 | Услуги | `client/app/service/[kind].tsx` | Страница «Tez kunda» |
 
 ## Дальше
 
 1. Карта в такси (как в Tarvuz Taxi: OpenStreetMap, машины рядом).
 2. Иконка и заставка Tarvuz из брендбука.
-3. Этап 2: бэкенд услуг и приложение исполнителей Tarvuz Pro.
+3. Push-уведомления (нужен свой проект Firebase для `uz.tarvuz.app`).
+4. Этап 2: бэкенд услуг и приложение исполнителей Tarvuz Pro.
 
 ## Запуск
 
