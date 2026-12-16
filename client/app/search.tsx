@@ -137,12 +137,12 @@ export default function Search() {
 
         {partners.length > 0 && title(L('Joylar', 'Заведения'))}
         {partners.map((p) =>
-          row(`p${p.id}`, <ScooterIcon color={c.coral} size={22} />, p.name, p.comingSoon ? L('Tez kunda', 'Скоро') : '', () => router.push({ pathname: '/delivery/partners/[id]', params: { id: p.id } })),
+          row(`p${p.id}`, <ScooterIcon size={24} primary={c.accent} accent={c.coral} detail={c.surface} />, p.name, p.comingSoon ? L('Tez kunda', 'Скоро') : '', () => router.push({ pathname: '/delivery/partners/[id]', params: { id: p.id } })),
         )}
 
         {products.length > 0 && title(L('Taomlar va mahsulotlar', 'Блюда и товары'))}
         {products.map((p) =>
-          row(`d${p.id}${p.branchId}`, <ScooterIcon color={c.coral} size={22} />, p.name, `${p.partnerName} · ${Math.round(Number(p.price)).toLocaleString('ru-RU')} so‘m`, () =>
+          row(`d${p.id}${p.branchId}`, <ScooterIcon size={24} primary={c.accent} accent={c.coral} detail={c.surface} />, p.name, `${p.partnerName} · ${Math.round(Number(p.price)).toLocaleString('ru-RU')} so‘m`, () =>
             router.push({ pathname: '/delivery/branches/[id]', params: { id: p.branchId } }),
           ),
         )}

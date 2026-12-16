@@ -10,12 +10,15 @@ import { ChevronRightIcon, HomeIcon, PinIcon, SearchIcon } from '@/go/ui/icons';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
 import { SavedAddress, useHomeData } from '@/home-data';
-import { CarIcon, CraneIcon, MegaphoneIcon, NewsIcon, PlacesIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
+import { CarIcon, CraneIcon, IconProps, MegaphoneIcon, NewsIcon, onColor, PlacesIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
 import MainNav from '@/MainNav';
 import { ServiceKind, services } from '@/services';
 import { stateText } from '@/taxiApi';
 
-const serviceIcon: Record<ServiceKind, (p: { color: string; size?: number }) => ReactNode> = {
+const GREEN = '#0a4f3c';
+const RED = '#e8194b';
+
+const serviceIcon: Record<ServiceKind, (p: IconProps) => ReactNode> = {
   usta: WrenchIcon,
   yuk: TruckIcon,
   texnika: CraneIcon,
@@ -64,6 +67,8 @@ export default function Home() {
   };
 
   const pill = { height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center' as const, justifyContent: 'center' as const };
+  /** Icon tones on a light tile of the given colour. */
+  const tones = (tile: string) => ({ primary: c.accent, accent: c.coral, detail: tile });
   const hasActive = !!data.taxi || data.delivery.length > 0;
 
   return (
@@ -87,7 +92,7 @@ export default function Home() {
             <View style={{ gap: 8, marginTop: 14 }}>
               {data.taxi && (
                 <Active
-                  icon={<CarIcon color="#fff" size={22} />}
+                  icon={<CarIcon size={24} {...onColor(GREEN)} />}
                   title={stateText(data.taxi.state_kind, ru)}
                   sub={[data.taxi.car, data.taxi.car_number].filter(Boolean).join(' · ') || L('Taksi', 'Такси')}
                   onPress={() => router.push({ pathname: '/taxi/[id]', params: { id: String(data.taxi!.order_id) } })}
@@ -96,7 +101,7 @@ export default function Home() {
               {data.delivery.map((o) => (
                 <Active
                   key={o.id}
-                  icon={<ScooterIcon color="#fff" size={22} />}
+                  icon={<ScooterIcon size={24} {...onColor(GREEN)} />}
                   title={t(`orders.status.${o.status}` as TranslationKey)}
                   sub={o.partner.name}
                   onPress={() => router.push({ pathname: '/delivery/orders/[id]', params: { id: o.id } })}
@@ -106,11 +111,11 @@ export default function Home() {
           )}
 
           {/* Taxi: the main block. */}
-          <View style={{ borderRadius: 30, backgroundColor: '#0a4f3c', padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
+          <View style={{ borderRadius: 30, backgroundColor: GREEN, padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
             <RindStripes opacity={0.4} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
-                <CarIcon color="#fff" size={28} />
+                <CarIcon size={32} {...onColor(GREEN)} />
               </View>
               <View>
                 <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 19 }}>{L('Taksi', 'Такси')}</Text>
@@ -127,15 +132,15 @@ export default function Home() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Quick icon={<HomeIcon color="#fff" size={18} />} title={L('Uyga', 'Домой')} dim={!data.home} onPress={() => shortcut(data.home, 'home')} />
               <Quick icon={<PinIcon color="#fff" size={16} />} title={L('Ishga', 'На работу')} dim={!data.work} onPress={() => shortcut(data.work, 'work')} />
-              <Quick icon={<CarIcon color="#fff" size={18} />} title="Ketdik" onPress={() => openTaxi()} />
+              <Quick icon={<CarIcon size={20} {...onColor(GREEN)} />} title="Ketdik" onPress={() => openTaxi()} />
             </View>
           </View>
 
           {/* The second line: delivery (used less often than the taxi) and places. */}
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
-            <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 112, borderRadius: 26, padding: 14, backgroundColor: '#e8194b', justifyContent: 'space-between', overflow: 'hidden' }}>
+            <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 112, borderRadius: 26, padding: 14, backgroundColor: RED, justifyContent: 'space-between', overflow: 'hidden' }}>
               <Seeds />
-              <ScooterIcon color="#fff" size={28} />
+              <ScooterIcon size={34} {...onColor(RED)} />
               <View>
                 <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 16 }}>{L('Yetkazish', 'Доставка')}</Text>
                 <Text style={[{ color: '#fff', fontSize: 12.5 }, w(700)]} numberOfLines={1}>
@@ -144,7 +149,7 @@ export default function Home() {
               </View>
             </Press>
             <Press onPress={() => router.push('/search')} sink={0.97} style={{ flex: 1, height: 112, borderRadius: 26, padding: 14, backgroundColor: c.surface, justifyContent: 'space-between' }}>
-              <PlacesIcon color={c.accent} size={28} />
+              <PlacesIcon size={34} {...tones(c.surface)} />
               <View>
                 <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 16 }}>{L('Joylar', 'Места')}</Text>
                 <Text style={[{ color: c.muted, fontSize: 12.5 }, w(700)]} numberOfLines={1}>
@@ -169,7 +174,7 @@ export default function Home() {
                 onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
                 style={{ flexBasis: '30%', flexGrow: 1, minHeight: 92, borderRadius: 20, backgroundColor: c.surface, padding: 11, justifyContent: 'space-between', gap: 12 }}
               >
-                <Icon color={c.muted} size={26} />
+                <Icon size={32} {...tones(c.surface)} />
                 {/* a one-word name never breaks in the middle: it shrinks a little instead */}
                 <Text style={[{ color: c.ink, fontSize: 12.5, lineHeight: 16 }, w(800)]} numberOfLines={sv.title[i].includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {sv.title[i]}

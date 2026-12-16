@@ -88,7 +88,7 @@ export default function Orders() {
         {items.map((o) => (
           <Press key={o.key} sink={0.985} onPress={o.open} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line }}>
             <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: o.taxi ? c.okBg : c.hotBg, alignItems: 'center', justifyContent: 'center' }}>
-              {o.taxi ? <CarIcon color={c.accent} size={22} /> : <ScooterIcon color={c.hotInk} size={22} />}
+              {o.taxi ? <CarIcon size={26} primary={c.accent} accent={c.coral} detail={c.okBg} /> : <ScooterIcon size={26} primary={c.accent} accent={c.coral} detail={c.hotBg} />}
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
