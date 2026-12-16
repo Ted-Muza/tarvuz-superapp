@@ -1,0 +1,111 @@
+diff --git a/backend/app/main.py b/backend/app/main.py
+index ecd4463..76267e9 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -8,6 +8,7 @@ import logging
+ import hmac
+ import json
+ import math
++import os
+ import secrets
+ import sqlite3
+ import time
+@@ -17,6 +18,7 @@ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+ from typing import Any
+ 
++import httpx
+ import jwt
+ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+ from fastapi.responses import HTMLResponse, JSONResponse
+@@ -298,6 +300,42 @@ async def login_verify(body: LoginVerifyIn, request: Request):
+     return {"token": make_token(phone), "phone": phone, "name": name}
+ 
+ 
++class TarvuzLoginIn(BaseModel):
++    go_token: str = Field(min_length=10, max_length=4000)
++
++
++# Сессия Tarvuz Go (суперапп Tarvuz) -> сессия такси. Клиент вводит код из СМС один раз,
++# в Tarvuz Go; посредник проверяет его сессию у Tarvuz Go (GET /clients/me) и выдаёт свой токен
++# на тот же номер. Секрет Tarvuz Go посреднику не нужен: решает ответ самого Tarvuz Go.
++TARVUZ_GO_API = os.getenv("TARVUZ_GO_API", "https://api.tarvuzgo.uz/api/v1").rstrip("/")
++
++
++@app.post("/api/login/tarvuz")
++async def login_tarvuz(body: TarvuzLoginIn, request: Request):
++    rate_limit("tarvuz:" + client_ip(request), limit=20, window_sec=60)
++    try:
++        async with httpx.AsyncClient(timeout=10) as http:
++            res = await http.get(f"{TARVUZ_GO_API}/clients/me",
++                                 headers={"Authorization": f"Bearer {body.go_token}"})
++    except httpx.HTTPError as exc:
++        raise HTTPException(status_code=503, detail="Tarvuz Go недоступен, попробуйте позже") from exc
++    if res.status_code in (401, 403):
++        raise HTTPException(status_code=401, detail="Нужно войти заново")
++    if res.status_code != 200:
++        raise HTTPException(status_code=503, detail="Tarvuz Go недоступен, попробуйте позже")
++    profile = res.json()
++    phone = normalize_phone(str(profile.get("phone") or ""))
++    if not 9 <= len(phone) <= 15:
++        raise HTTPException(status_code=422, detail="В аккаунте нет номера телефона")
++    if not settings.phone_allowed(phone):
++        raise HTTPException(status_code=403, detail="Этот номер не допущен к тесту")
++    name = " ".join(str(profile.get("name") or "").split())[:60]
++    if len(name) >= 2:
++        save_client(phone, name)
++    request.app.state.cache.pop(f"me:{phone}", None)
++    return {"token": make_token(phone), "phone": phone, "name": name}
++
++
+ @app.get("/api/health")
+ async def health(client: TMClient = Depends(tm)):
+     """Проверка связи с Такси-Мастером. При сбое показывает причину —
+diff --git a/backend/tests/test_api.py b/backend/tests/test_api.py
+index 28a6aa7..68935b1 100644
+--- a/backend/tests/test_api.py
++++ b/backend/tests/test_api.py
+@@ -443,3 +443,43 @@ def test_delete_account_and_pages(client):
+     for path in ("/privacy", "/delete-account"):
+         r = client.get(path)
+         assert r.status_code == 200 and "Tarvuz" in r.text
++
++
++# ---------- вход через сессию Tarvuz Go (суперапп) ----------
++
++
++def go_reply(status: int, body: dict):
++    """Подменяет ответ Tarvuz Go на GET /clients/me."""
++    real = httpx.AsyncClient
++
++    def factory(*args, **kwargs):
++        def handler(request: httpx.Request) -> httpx.Response:
++            assert request.url.path.endswith("/clients/me")
++            assert request.headers["Authorization"] == "Bearer go-session-token-123"
++            return httpx.Response(status, json=body)
++        kwargs["transport"] = httpx.MockTransport(handler)
++        return real(*args, **kwargs)
++    return factory
++
++
++def test_login_tarvuz_gives_taxi_token(client, monkeypatch):
++    monkeypatch.setattr("app.main.httpx.AsyncClient",
++                        go_reply(200, {"id": "c1", "phone": "+998901234567", "name": "Muza"}))
++    r = client.post("/api/login/tarvuz", json={"go_token": "go-session-token-123"})
++    assert r.status_code == 200, r.text
++    assert r.json()["phone"] == "998901234567"
++    me = client.get("/api/me", headers={"Authorization": f"Bearer {r.json()['token']}"})
++    assert me.status_code == 200
++
++
++def test_login_tarvuz_rejects_dead_session(client, monkeypatch):
++    monkeypatch.setattr("app.main.httpx.AsyncClient", go_reply(401, {"message": "Unauthorized"}))
++    r = client.post("/api/login/tarvuz", json={"go_token": "go-session-token-123"})
++    assert r.status_code == 401
++
++
++def test_login_tarvuz_respects_allow_list(client, monkeypatch):
++    monkeypatch.setattr("app.main.httpx.AsyncClient",
++                        go_reply(200, {"id": "c2", "phone": "+998911111111", "name": "X"}))
++    r = client.post("/api/login/tarvuz", json={"go_token": "go-session-token-123"})
++    assert r.status_code == 403

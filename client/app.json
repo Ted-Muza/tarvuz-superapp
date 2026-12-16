@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Tarvuz",
+    "slug": "tarvuz-superapp",
+    "owner": "tarvuz-team",
+    "scheme": "tarvuz",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "uz.tarvuz.app",
+      "supportsTablet": false,
+      "buildNumber": "1",
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "uz.tarvuz.app",
+      "versionCode": 1,
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "blockedPermissions": ["android.permission.ACCESS_BACKGROUND_LOCATION"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Taksi va yetkazib berish manzilini aniqlash uchun / Чтобы определить адрес подачи и доставки"
+        }
+      ]
+    ],
+    "extra": {
+      "goApiUrl": "https://api.tarvuzgo.uz/api/v1",
+      "goSiteUrl": "https://app.tarvuzgo.uz",
+      "taxiApiUrl": "https://mmm.tarvuztaxi.uz"
+    }
+  }
+}

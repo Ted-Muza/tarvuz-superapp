@@ -1,0 +1,121 @@
+name: Android Tarvuz superapp
+
+# Builds the new React Native (Expo) client app in client into an installable APK for testing.
+# The native project is generated here by `expo prebuild`; nothing native is stored in git.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - '.github/workflows/android-superapp.yml'
+  # Pull requests do not build the APK on every commit (saves Actions minutes): run this workflow by hand on the branch you want to test (Actions -> Run workflow).
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Downloads are kept between runs (GitHub keeps the cache on its own servers, not on a computer of ours): the build no longer fetches everything from zero.
+      - name: Cache npm downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-superapp-${{ hashFiles('client/package.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-superapp-
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-superapp-${{ hashFiles('client/package.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-superapp-
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      # Google Play wants a version code that only grows: the run number does that (Play has 2 for the client app and 9 for the courier app).
+      - name: Version for Google Play
+        run: |
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('app.json','utf8'));const e=j.expo||j;e.android=e.android||{};e.android.versionCode=${{ github.run_number }};e.version='0.1.${{ github.run_number }}';fs.writeFileSync('app.json',JSON.stringify(j,null,2));console.log(JSON.stringify(e.android),e.version)"
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install --clean
+
+      # The generated project signs the release build with a debug key. When KEYSTORE_PATH is set (only for the Play bundle below)
+      # the release build is signed with the Play upload key instead; without it nothing changes (the test APK stays as it was).
+      - name: Prepare signing with the Play upload key
+        run: |
+          cat > "$RUNNER_TEMP/play-signing.js" <<'EOF'
+          const fs = require('fs');
+          const p = 'android/app/build.gradle';
+          let s = fs.readFileSync(p, 'utf8');
+          if (!s.includes('PLAY_RELEASE_SIGNING')) {
+            const rel = [
+              '        // PLAY_RELEASE_SIGNING',
+              '        release {',
+              "            if (System.getenv('KEYSTORE_PATH')) {",
+              "                storeFile file(System.getenv('KEYSTORE_PATH'))",
+              "                storePassword System.getenv('KEYSTORE_PASSWORD')",
+              "                keyAlias System.getenv('KEY_ALIAS')",
+              "                keyPassword System.getenv('KEY_PASSWORD')",
+              '            }',
+              '        }',
+            ].join('\n');
+            s = s.replace(/signingConfigs\s*\{/, (m) => m + '\n' + rel);
+            s = s.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s*=?\s*signingConfigs\.debug/, "$1signingConfig System.getenv('KEYSTORE_PATH') ? signingConfigs.release : signingConfigs.debug");
+            fs.writeFileSync(p, s);
+          }
+          console.log(/signingConfigs\.release/.test(s) ? 'signing patched' : 'WARNING: signing NOT patched');
+          EOF
+          node "$RUNNER_TEMP/play-signing.js"
+
+      - name: Build the APK
+        working-directory: client/android
+        run: ./gradlew assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      # The Google Play bundle (AAB), signed with the same upload key as the other Tarvuz apps (repository secrets).
+      - name: Build the Google Play bundle
+        working-directory: client/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "No Play upload key in the secrets - skipping the bundle"; exit 0; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          export KEYSTORE_PATH="$RUNNER_TEMP/upload.keystore"
+          ./gradlew bundleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          # the signer of the bundle: compare with the upload key certificate in Play Console (App signing)
+          keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -E "SHA1|SHA256" || true
+
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarvuz-superapp-apk
+          path: |
+            client/android/app/build/outputs/apk/release/*.apk
+            client/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
