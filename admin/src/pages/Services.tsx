@@ -19,7 +19,7 @@ const NAMES: Record<string, [string, string]> = {
 
 /**
  * What the app's home screen shows, per city: works / "coming soon" / hidden. A city's own setting wins over the one
- * for every city. The app shows "coming soon" for a service it cannot run yet even when it is switched on here.
+ * for every city.
  */
 export default function Services() {
   const t = useT();

@@ -14,12 +14,14 @@ import MainNav from '@/MainNav';
 import { taxiApi, TaxiTrip } from '@/taxiApi';
 import { withTaxi } from '@/taxiSession';
 import { Button } from '@/ui';
+import { BOOKING_STATUS, cat, JOB_STATUS, kindName, marketApi } from '@/market';
+import { WrenchIcon } from '@/icons';
 
-type Item = { key: string; at: number; taxi: boolean; title: string; sub: string; sum: string; open: () => void };
+type Item = { key: string; at: number; taxi: boolean; service?: boolean; title: string; sub: string; sum: string; open: () => void };
 
 const sum = (n: number) => `${Math.round(n).toLocaleString('ru-RU')} so‘m`;
 
-/** Every order of the client in one list, newest first: taxi trips (Taxi Master) and delivery orders (Tarvuz Go). */
+/** Every order of the client in one list, newest first: taxi trips (Taxi Master), delivery orders and service requests (Tarvuz Go backend). */
 export default function Orders() {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
@@ -34,7 +36,7 @@ export default function Orders() {
     useCallback(() => {
       if (!client) return;
       let alive = true;
-      Promise.allSettled([api.get<{ items: OrderSummary[] }>('/delivery/orders'), withTaxi((tk) => taxiApi.history(tk))]).then(([d, x]) => {
+      Promise.allSettled([api.get<{ items: OrderSummary[] }>('/delivery/orders'), withTaxi((tk) => taxiApi.history(tk)), marketApi.myJobs(), marketApi.myBookings()]).then(([d, x, mj, mb]) => {
         if (!alive) return;
         const list: Item[] = [];
         if (d.status === 'fulfilled')
@@ -58,6 +60,31 @@ export default function Orders() {
               sub: o.finished ? L('Safar yakunlandi', 'Поездка завершена') : L('Bekor qilingan', 'Отменён'),
               sum: o.finished && o.sum ? sum(o.sum) : '',
               open: () => router.push({ pathname: '/taxi/[id]', params: { id: String(o.order_id) } }),
+            });
+        // The services market: requests (masters, freight) and bookings (machinery, trips).
+        if (mj.status === 'fulfilled')
+          for (const j of mj.value)
+            list.push({
+              key: `j${j.id}`,
+              at: Date.parse(j.createdAt) || 0,
+              taxi: false,
+              service: true,
+              title: `${kindName(j.kind, ru)} · ${cat(j.category, ru)}`,
+              sub: JOB_STATUS[j.status][ru ? 1 : 0],
+              sum: j.price != null ? sum(Number(j.price)) : '',
+              open: () => router.push({ pathname: '/market/job/[id]', params: { id: j.id } }),
+            });
+        if (mb.status === 'fulfilled')
+          for (const b of mb.value)
+            list.push({
+              key: `b${b.id}`,
+              at: Date.parse(b.createdAt) || 0,
+              taxi: false,
+              service: true,
+              title: b.listing.kind === 'TRIP' ? `${b.listing.fromPlace} → ${b.listing.toPlace}` : b.listing.title,
+              sub: BOOKING_STATUS[b.status][ru ? 1 : 0],
+              sum: sum(Number(b.total)),
+              open: () => router.push('/market/bookings'),
             });
         list.sort((a, b) => b.at - a.at);
         setItems(list);
@@ -88,8 +115,8 @@ export default function Orders() {
         {partial && <Text style={[{ color: c.warnInk, backgroundColor: c.warnBg, fontSize: 13, padding: 12, borderRadius: 14, marginBottom: 6 }, w(600)]}>{L('Ro‘yxat to‘liq emas: xizmatlardan biri javob bermadi', 'Список неполный: один из сервисов не ответил')}</Text>}
         {items.map((o) => (
           <Press key={o.key} sink={0.985} onPress={o.open} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line }}>
-            <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: o.taxi ? c.okBg : c.hotBg, alignItems: 'center', justifyContent: 'center' }}>
-              {o.taxi ? <CarIcon size={26} primary={c.accent} accent={c.coral} detail={c.okBg} /> : <ScooterIcon size={26} primary={c.accent} accent={c.coral} detail={c.hotBg} />}
+            <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: o.taxi || o.service ? c.okBg : c.hotBg, alignItems: 'center', justifyContent: 'center' }}>
+              {o.service ? <WrenchIcon size={26} primary={c.accent} accent={c.coral} detail={c.okBg} /> : o.taxi ? <CarIcon size={26} primary={c.accent} accent={c.coral} detail={c.okBg} /> : <ScooterIcon size={26} primary={c.accent} accent={c.coral} detail={c.hotBg} />}
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>

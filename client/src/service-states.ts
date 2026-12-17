@@ -12,10 +12,10 @@ const DEFAULTS: Record<string, ServiceState> = {
   places: 'LIVE',
   elonlar: 'LIVE',
   yangiliklar: 'LIVE',
-  usta: 'SOON',
-  yuk: 'SOON',
-  texnika: 'SOON',
-  shaharlararo: 'SOON',
+  usta: 'LIVE',
+  yuk: 'LIVE',
+  texnika: 'LIVE',
+  shaharlararo: 'LIVE',
 };
 
 let last: Record<string, ServiceState> | null = null;

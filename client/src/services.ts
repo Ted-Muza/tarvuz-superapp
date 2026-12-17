@@ -1,6 +1,6 @@
 /**
- * Stage 2 services. Each one says how the client orders it and how its price is set — the same wording the service
- * screen shows, so the app never promises a flow the backend will not have (docs/services.md).
+ * The services besides taxi and delivery. `live` is the screen that runs the service; the texts describe how it is ordered
+ * and priced, and are shown when staff switched the service to "soon" in a city (docs/services.md).
  */
 export type ServiceKind = 'usta' | 'yuk' | 'texnika' | 'shaharlararo' | 'elonlar' | 'yangiliklar';
 
@@ -20,6 +20,7 @@ export type ServiceInfo = {
 export const services: ServiceInfo[] = [
   {
     kind: 'usta',
+    live: { pathname: '/market', params: { kind: 'USTA' } },
     title: ['Usta', 'Мастер'],
     sub: ['Santexnik, elektrik, ta’mirlash', 'Сантехник, электрик, ремонт'],
     price: ['Narxni usta taklif qiladi, siz tanlaysiz', 'Цену предлагает мастер, вы выбираете'],
@@ -39,6 +40,7 @@ export const services: ServiceInfo[] = [
   },
   {
     kind: 'yuk',
+    live: { pathname: '/market', params: { kind: 'YUK' } },
     title: ['Yuk tashish', 'Грузовые'],
     sub: ['Damas, Labo, Isuzu, evakuator', 'Дамас, Лабо, Исузу, эвакуатор'],
     price: ['Shahar ichida — tarif bo‘yicha aniq narx', 'По городу — точная цена по тарифу'],
@@ -58,6 +60,7 @@ export const services: ServiceInfo[] = [
   },
   {
     kind: 'texnika',
+    live: { pathname: '/market', params: { kind: 'TEXNIKA' } },
     title: ['Maxsus texnika', 'Спецтехника'],
     sub: ['Ekskavator, avtokran, samosval', 'Экскаватор, автокран, самосвал'],
     price: ['Soatbay narx, egasi belgilaydi', 'Цена за час, её назначает владелец'],
@@ -76,13 +79,13 @@ export const services: ServiceInfo[] = [
   },
   {
     kind: 'shaharlararo',
+    live: { pathname: '/market', params: { kind: 'TRIP' } },
     title: ['Shaharlararo', 'Межгород'],
     sub: ['Bo‘ka ↔ Toshkent va boshqalar', 'Бука ↔ Ташкент и другие'],
     price: ['Bir o‘rin uchun qat’iy narx', 'Фиксированная цена за место'],
     categories: [
-      ['Bitta o‘rin', 'Одно место'],
-      ['Butun mashina', 'Машина целиком'],
-      ['Posilka', 'Посылка'],
+      ['O‘rin band qilish', 'Бронь мест'],
+      ['Uydan olib ketish', 'Забирают от дома'],
     ],
     steps: [
       ['Yo‘nalish va sanani tanlang', 'Выберите направление и дату'],
@@ -107,7 +110,7 @@ export const services: ServiceInfo[] = [
     steps: [
       ['Rasm, narx va tavsif qo‘shing', 'Добавьте фото, цену и описание'],
       ['E’lon tekshiruvdan o‘tadi', 'Объявление проходит проверку'],
-      ['Xaridorlar ilova ichida yozadi', 'Покупатели пишут в чате приложения'],
+      ['Xaridorlar sizga qo‘ng‘iroq qiladi', 'Покупатели звонят вам'],
     ],
   },
   {
@@ -128,7 +131,7 @@ export const services: ServiceInfo[] = [
       ['Shaharda nima bo‘layotganini o‘qing', 'Читайте, что происходит в городе'],
       ['O‘zingiz xabar va rasm yuboring', 'Отправьте свою новость и фото'],
       ['Operator tekshiradi va chiqaradi', 'Оператор проверяет и публикует'],
-      ['Izoh yozing, noto‘g‘ri xabarga shikoyat qiling', 'Комментируйте, жалуйтесь на неверное'],
+      ['Noto‘g‘ri xabarga shikoyat qiling', 'На неверную новость можно пожаловаться'],
     ],
   },
 ];

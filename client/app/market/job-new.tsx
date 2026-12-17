@@ -1,0 +1,133 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { ApiError } from '@/go/lib/api';
+import { useAuth } from '@/go/lib/auth-context';
+import { useCity } from '@/go/lib/city';
+import { useLocale } from '@/go/lib/i18n';
+import { useTheme } from '@/go/lib/theme-context';
+import { font } from '@/go/ui/theme';
+import { cat, CATEGORIES, JobKind, kindName, marketApi, sum } from '@/market';
+import { AddressField, Chips, DayHour, PhotoPicker, Spot } from '@/market-ui';
+import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
+
+/**
+ * A request: for a master (kind=USTA — masters answer with their price) or for freight (kind=YUK — when both addresses
+ * are places on the map and the city has a tariff, the price is known at once and the first free driver takes the job;
+ * otherwise drivers offer their price).
+ */
+export default function JobNew() {
+  const kind: JobKind = useLocalSearchParams<{ kind?: string }>().kind === 'YUK' ? 'YUK' : 'USTA';
+  const { c } = useTheme();
+  const { client } = useAuth();
+  const { cityId } = useCity();
+  const { locale } = useLocale();
+  const ru = locale === 'ru';
+  const L = (uz: string, r: string) => (ru ? r : uz);
+  const [category, setCategory] = useState<string | null>(null);
+  const [description, setDescription] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [from, setFrom] = useState<Spot>({ text: '' });
+  const [to, setTo] = useState<Spot>({ text: '' });
+  const [loaders, setLoaders] = useState(0);
+  const [asap, setAsap] = useState(true);
+  const [when, setWhen] = useState<Date | null>(null);
+  const [price, setPrice] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Xatolik · Ошибка');
+
+  // Freight: the tariff price as soon as the class and both points are known.
+  useEffect(() => {
+    setPrice(null);
+    if (kind !== 'YUK' || !category || from.lat == null || from.lng == null || to.lat == null || to.lng == null) return;
+    let alive = true;
+    marketApi
+      .quote({ category, cityId, fromLat: from.lat, fromLng: from.lng, toLat: to.lat, toLng: to.lng, loaders })
+      .then((r) => alive && setPrice(r.price))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [kind, category, cityId, from.lat, from.lng, to.lat, to.lng, loaders]);
+
+  const send = async () => {
+    if (!client) return router.push({ pathname: '/login', params: { next: `/market/job-new?kind=${kind}` } });
+    if (!category) return setError(kind === 'YUK' ? L('Mashina turini tanlang', 'Выберите тип машины') : L('Usta turini tanlang', 'Выберите мастера'));
+    if (description.trim().length < 3) return setError(kind === 'YUK' ? L('Nima tashiladi? Yozing', 'Напишите, что везём') : L('Ishni yozing', 'Опишите задачу'));
+    if (from.text.trim().length < 3) return setError(L('Manzilni kiriting', 'Укажите адрес'));
+    if (kind === 'YUK' && category !== 'loaders' && to.text.trim().length < 3) return setError(L('Qayerga? Manzilni kiriting', 'Укажите, куда везти'));
+    if (!asap && !when) return setError(L('Vaqtni tanlang', 'Выберите время'));
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await marketApi.createJob({
+        kind,
+        category,
+        description: description.trim(),
+        photos,
+        address: from.text.trim(),
+        ...(from.lat != null && from.lng != null ? { latitude: from.lat, longitude: from.lng } : {}),
+        ...(kind === 'YUK' && to.text.trim() ? { toAddress: to.text.trim(), ...(to.lat != null && to.lng != null ? { toLatitude: to.lat, toLongitude: to.lng } : {}) } : {}),
+        ...(kind === 'YUK' ? { loaders } : {}),
+        ...(!asap && when ? { scheduledAt: when.toISOString() } : {}),
+        ...(cityId ? { cityId } : {}),
+      });
+      router.replace({ pathname: '/market/job/[id]', params: { id: res.id } });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: kindName(kind, ru) }} />
+      <Label>{kind === 'YUK' ? L('Mashina turi', 'Тип машины') : L('Qanday usta kerak?', 'Какой мастер нужен?')}</Label>
+      <Chips items={CATEGORIES[kind].map((k): [string, string] => [k, cat(k, ru)])} value={category} onChange={setCategory} />
+
+      <Field
+        placeholder={kind === 'YUK' ? L('Nima tashiladi? Masalan: divan va 6 quti', 'Что везём? Например: диван и 6 коробок') : L('Nima qilish kerak? Masalan: oshxonada kran oqyapti', 'Что нужно сделать? Например: течёт кран на кухне')}
+        value={description}
+        onChangeText={setDescription}
+        maxLength={1500}
+        multiline
+        style={{ height: 110, paddingTop: 14, textAlignVertical: 'top' }}
+      />
+      <PhotoPicker photos={photos} onChange={setPhotos} onError={fail} />
+
+      <AddressField label={kind === 'YUK' ? L('Qayerdan', 'Откуда') : L('Manzil', 'Адрес')} value={from} onChange={setFrom} withLocation />
+      {kind === 'YUK' && category !== 'loaders' && <AddressField label={L('Qayerga', 'Куда')} value={to} onChange={setTo} />}
+
+      {kind === 'YUK' && (
+        <View style={{ gap: 6 }}>
+          <Label>{L('Yukchilar', 'Грузчики')}</Label>
+          <Chips items={[0, 1, 2, 3, 4].map((n): [number, string] => [n, n === 0 ? L('Kerak emas', 'Не нужны') : String(n)])} value={loaders} onChange={setLoaders} />
+        </View>
+      )}
+
+      <Label>{L('Qachon', 'Когда')}</Label>
+      <Chips items={[['asap', L('Iloji boricha tezroq', 'Как можно скорее')], ['later', L('Vaqtni tanlash', 'Выбрать время')]]} value={asap ? 'asap' : 'later'} onChange={(v) => setAsap(v === 'asap')} />
+      {!asap && <DayHour value={when} onChange={setWhen} />}
+
+      {kind === 'YUK' && (
+        <Card style={{ backgroundColor: c.okBg }}>
+          {price != null ? (
+            <>
+              <Text style={{ color: c.accent, fontFamily: font.h800, fontSize: 20 }}>{sum(price)}</Text>
+              <Body style={{ color: c.accent }}>{L('Tarif bo‘yicha narx. Buyurtmani birinchi bo‘sh haydovchi oladi.', 'Цена по тарифу. Заказ возьмёт первый свободный водитель.')}</Body>
+            </>
+          ) : (
+            <Body style={{ color: c.accent }}>{L('Narxni haydovchilar taklif qiladi, siz tanlaysiz. Aniq narx uchun ikkala manzilni ro‘yxatdan tanlang.', 'Цену предложат водители, вы выберете. Для точной цены выберите оба адреса из списка.')}</Body>
+          )}
+        </Card>
+      )}
+      {kind === 'USTA' && <Body muted>{L('Ustalar narx taklif qiladi, siz reyting va narx bo‘yicha tanlaysiz. To‘lov — ish tugagach ustaga.', 'Мастера предложат цену, вы выберете по рейтингу и цене. Оплата — мастеру после работы.')}</Body>}
+
+      <ErrorText>{error}</ErrorText>
+      <Button title={L('Yuborish', 'Отправить')} onPress={send} busy={busy} />
+    </Screen>
+  );
+}

@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { can, currentUser, setSignedOutHandler, signIn, signOut, Staff } from './api';
 import { useLang, useT } from './i18n';
 import Board from './pages/Board';
+import Executors from './pages/Executors';
 import Places from './pages/Places';
 import Services from './pages/Services';
 import Summary from './pages/Summary';
+import Tariffs from './pages/Tariffs';
 
-type Page = 'summary' | 'board' | 'places' | 'services';
+type Page = 'summary' | 'board' | 'executors' | 'tariffs' | 'places' | 'services';
 const pageFromHash = (): Page => {
   const h = location.hash.replace('#/', '');
-  return h === 'board' || h === 'places' || h === 'services' ? h : 'summary';
+  return h === 'board' || h === 'places' || h === 'services' || h === 'executors' || h === 'tariffs' ? h : 'summary';
 };
 
 export default function App() {
@@ -30,6 +32,8 @@ export default function App() {
   const nav: [Page, string, string][] = [
     ['summary', t('Сводка', 'Umumiy'), 'superapp.manage'],
     ['board', t('Объявления и новости', 'E’lon va yangiliklar'), 'board.manage'],
+    ['executors', t('Исполнители', 'Ijrochilar'), 'superapp.manage'],
+    ['tariffs', t('Тарифы на грузовые', 'Yuk tariflari'), 'superapp.manage'],
     ['places', t('Места', 'Joylar'), 'places.manage'],
     ['services', t('Услуги на главной', 'Bosh sahifa xizmatlari'), 'superapp.manage'],
   ];
@@ -63,6 +67,8 @@ export default function App() {
       <main>
         {current === 'summary' && <Summary />}
         {current === 'board' && <Board />}
+        {current === 'executors' && <Executors />}
+        {current === 'tariffs' && <Tariffs />}
         {current === 'places' && <Places />}
         {current === 'services' && <Services />}
         {!current && <p className="muted">{t('У этого логина нет разделов.', 'Bu login uchun bo‘limlar yo‘q.')}</p>}

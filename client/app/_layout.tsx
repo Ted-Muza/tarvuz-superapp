@@ -47,6 +47,14 @@ function Shell() {
         <Stack.Screen name="board/new" options={{ title: '' }} />
         <Stack.Screen name="board/mine" options={{ title: '' }} />
         <Stack.Screen name="board/post/[id]" options={{ title: '' }} />
+        <Stack.Screen name="market/index" options={{ title: '' }} />
+        <Stack.Screen name="market/job-new" options={{ title: '' }} />
+        <Stack.Screen name="market/job/[id]" options={{ title: '' }} />
+        <Stack.Screen name="market/listing/[id]" options={{ title: '' }} />
+        <Stack.Screen name="market/bookings" options={{ title: '' }} />
+        <Stack.Screen name="pro/index" options={{ title: '' }} />
+        <Stack.Screen name="pro/apply" options={{ title: '' }} />
+        <Stack.Screen name="pro/listing-new" options={{ title: '' }} />
       </Stack>
     </>
   );

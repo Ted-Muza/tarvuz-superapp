@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { IS_PRO } from '@/config';
 import { ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,7 +45,11 @@ function greeting(ru: boolean): string {
  * 3. delivery and places — the second line;
  * 4. the services that work (classifieds, news), then the ones not launched yet — a quiet grid at the bottom.
  */
-export default function Home() {
+export default function Root() {
+  return IS_PRO ? <Redirect href="/pro" /> : <Home />;
+}
+
+function Home() {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
   const { client } = useAuth();
@@ -175,12 +180,12 @@ export default function Home() {
           </View>
         </View>
 
-        {/* Services that work: two tiles. */}
-        <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, marginTop: 12 }}>
+        {/* Services that work: tiles, two in a row. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 12 }}>
           {liveServices.map((sv) => {
               const Icon = serviceIcon[sv.kind];
               return (
-                <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flex: 1, borderRadius: 24, backgroundColor: c.surface, padding: 14, gap: 12 }}>
+                <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flexBasis: '45%', flexGrow: 1, borderRadius: 24, backgroundColor: c.surface, padding: 14, gap: 12 }}>
                   <Icon size={34} {...tones(c.surface)} />
                   <View>
                     <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15 }}>{sv.title[i]}</Text>
@@ -216,6 +221,11 @@ export default function Home() {
               );
             })}
         </View>
+        {/* For the people who do the work: masters, drivers, machinery owners. */}
+        <Press onPress={() => router.push('/pro')} sink={0.98} style={{ marginHorizontal: 16, marginTop: 18, borderRadius: 20, borderWidth: 1, borderColor: c.line, padding: 14 }}>
+          <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 14.5 }}>{L('Tarvuz bilan ishlang', 'Работайте с Tarvuz')}</Text>
+          <Text style={[{ color: c.muted, fontSize: 13, marginTop: 3 }, w(600)]}>{L('Usta, haydovchi yoki texnika egasimisiz? Buyurtma oling', 'Мастер, водитель или владелец техники? Получайте заказы')}</Text>
+        </Press>
       </ScrollView>
       <MainNav active="home" />
     </View>

@@ -4,6 +4,12 @@ name: Android Tarvuz superapp
 # The native project is generated here by `expo prebuild`; nothing native is stored in git.
 on:
   workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Which app: tarvuz (clients) or pro (Tarvuz Pro, executors)'
+        type: choice
+        options: [tarvuz, pro]
+        default: tarvuz
   push:
     branches: [main]
     paths:
@@ -15,6 +21,9 @@ jobs:
   build:
     name: Build APK
     runs-on: ubuntu-latest
+    # app.config.js turns the same code into Tarvuz Pro when this is 'pro'
+    env:
+      APP_VARIANT: ${{ inputs.variant || 'tarvuz' }}
     defaults:
       run:
         working-directory: client
@@ -114,7 +123,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tarvuz-superapp-apk
+          name: ${{ inputs.variant == 'pro' && 'tarvuz-pro-apk' || 'tarvuz-superapp-apk' }}
           path: |
             client/android/app/build/outputs/apk/release/*.apk
             client/android/app/build/outputs/bundle/release/*.aab

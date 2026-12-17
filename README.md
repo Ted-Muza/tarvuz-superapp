@@ -30,11 +30,11 @@
 | Объявления и новости | `client/app/board/` | Лента, запись, форма с фото, «Мои»; сервер: `delivery-platform` модуль `board` |
 | Услуги | `client/app/service/[kind].tsx` | Что будет в услуге, шаги заказа и как считается цена; заказать пока нельзя |
 
-## Дальше
+## Услуги и Tarvuz Pro
 
-1. Карта в такси (как в Tarvuz Taxi: OpenStreetMap, машины рядом).
-2. Push-уведомления (нужен свой проект Firebase для `uz.tarvuz.app`).
-3. Этап 2 по `docs/services.md`: модуль услуг и приложение исполнителей Tarvuz Pro.
+Usta, Yuk tashish, Maxsus texnika, Shaharlararo, E’lonlar, Yangiliklar работают: экраны в `client/app/market`, `client/app/pro`, `client/app/board`, сервер — модули `market`, `board`, `superapp` в `delivery-platform`. Как устроена каждая услуга и чего пока нет — `docs/services.md` (разделы 6 и 7).
+
+Из одного кода собираются два приложения: **Tarvuz** (клиенты) и **Tarvuz Pro** (исполнители, `APP_VARIANT=pro`).
 
 ## Админка
 

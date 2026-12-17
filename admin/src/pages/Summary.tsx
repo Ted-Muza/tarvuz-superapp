@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useT } from '../i18n';
 
-type Numbers = { pendingPosts: number; openReports: number; publishedListings: number; publishedNews: number; places: number; clients: number };
+type Numbers = { pendingPosts: number; openReports: number; publishedListings: number; publishedNews: number; places: number; clients: number; pendingExecutors?: number; executors?: number; unansweredJobs?: number };
 
 /** The first page: what waits for staff right now, and how much there is in the app. */
 export default function Summary() {
@@ -20,6 +20,9 @@ export default function Summary() {
   const tiles: [string, number | undefined, boolean, string?][] = [
     [t('Ждут проверки', 'Tekshiruvni kutmoqda'), n?.pendingPosts, (n?.pendingPosts ?? 0) > 0, '#/board'],
     [t('Жалобы на опубликованное', 'Chiqarilganlarga shikoyatlar'), n?.openReports, (n?.openReports ?? 0) > 0, '#/board'],
+    [t('Исполнители ждут проверки', 'Tekshiruvdagi ijrochilar'), n?.pendingExecutors, (n?.pendingExecutors ?? 0) > 0, '#/executors'],
+    [t('Заявки без ответа', 'Javobsiz buyurtmalar'), n?.unansweredJobs, (n?.unansweredJobs ?? 0) > 0, '#/executors'],
+    [t('Исполнителей работает', 'Ishlayotgan ijrochilar'), n?.executors, false, '#/executors'],
     [t('Объявлений в ленте', 'Lentadagi e’lonlar'), n?.publishedListings, false],
     [t('Новостей в ленте', 'Lentadagi yangiliklar'), n?.publishedNews, false],
     [t('Мест в справочнике', 'Ma’lumotnomadagi joylar'), n?.places, false, '#/places'],
