@@ -1,5 +1,5 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Text, View } from 'react-native';
 import { ApiError } from '@/go/lib/api';
 import { IS_PRO } from '@/config';
@@ -74,19 +74,22 @@ export default function Pro() {
     }
   };
 
-  const header = (
-    <Stack.Screen
-      options={{
-        title: IS_PRO ? 'Tarvuz Pro' : L('Ijrochi', 'Исполнитель'),
-        headerBackVisible: !IS_PRO,
-        headerRight: () => (
-          <Press onPress={() => setLocale(ru ? 'uz' : 'ru')} hitSlop={10}>
-            <Text style={[{ color: c.accent, fontSize: 14 }, w(800)]}>{ru ? 'UZ' : 'RU'}</Text>
-          </Press>
-        ),
-      }}
-    />
+  // The options are kept between renders: a new `headerRight` function on every render would make the navigator
+  // update its header, which renders this screen again — without end.
+  const accent = c.accent;
+  const options = useMemo(
+    () => ({
+      title: IS_PRO ? 'Tarvuz Pro' : ru ? 'Исполнитель' : 'Ijrochi',
+      headerBackVisible: !IS_PRO,
+      headerRight: () => (
+        <Press onPress={() => setLocale(ru ? 'uz' : 'ru')} hitSlop={10}>
+          <Text style={[{ color: accent, fontSize: 14 }, w(800)]}>{ru ? 'UZ' : 'RU'}</Text>
+        </Press>
+      ),
+    }),
+    [ru, accent, setLocale],
   );
+  const header = <Stack.Screen options={options} />;
 
   if (!client)
     return (
