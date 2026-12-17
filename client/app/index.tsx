@@ -12,6 +12,7 @@ import { font, w } from '@/go/ui/theme';
 import { SavedAddress, useHomeData } from '@/home-data';
 import { CarIcon, CraneIcon, IconProps, MegaphoneIcon, NewsIcon, onColor, PlacesIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
 import MainNav from '@/MainNav';
+import { useServiceStates } from '@/service-states';
 import { ServiceKind, services } from '@/services';
 import { stateText } from '@/taxiApi';
 
@@ -52,6 +53,14 @@ export default function Home() {
   const L = (uz: string, r: string) => (ru ? r : uz);
   const i = ru ? 1 : 0;
   const data = useHomeData();
+  // Staff switch services per city in the admin site. Taxi, delivery and places are shown only when they work there;
+  // the other services are a working tile (if this app can run them), a "coming soon" tile, or nothing.
+  const stateOf = useServiceStates();
+  const taxiOn = stateOf('taxi') === 'LIVE';
+  const deliveryOn = stateOf('delivery') === 'LIVE';
+  const placesOn = stateOf('places') === 'LIVE';
+  const liveServices = services.filter((sv) => sv.live && stateOf(sv.kind) === 'LIVE');
+  const soonServices = services.filter((sv) => stateOf(sv.kind) !== 'HIDDEN' && !(sv.live && stateOf(sv.kind) === 'LIVE'));
 
   const needLogin = (next: string) => router.push({ pathname: '/login', params: { next } });
   const openTaxi = (to?: SavedAddress | null) => {
@@ -86,7 +95,7 @@ export default function Home() {
             {greeting(ru)}
             {client?.firstName ? `, ${client.firstName}` : ''}
           </Text>
-          <Text style={{ fontFamily: font.h800, fontSize: 24, lineHeight: 31, color: c.ink, marginTop: 2 }}>{L('Qayerga boramiz?', 'Куда едем?')}</Text>
+          <Text style={{ fontFamily: font.h800, fontSize: 24, lineHeight: 31, color: c.ink, marginTop: 2 }}>{taxiOn ? L('Qayerga boramiz?', 'Куда едем?') : L('Nima kerak?', 'Что нужно?')}</Text>
 
           {hasActive && (
             <View style={{ gap: 8, marginTop: 14 }}>
@@ -111,6 +120,7 @@ export default function Home() {
           )}
 
           {/* Taxi: the main block. */}
+          {taxiOn && (
           <View style={{ borderRadius: 30, backgroundColor: GREEN, padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
             <RindStripes opacity={0.4} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -135,9 +145,11 @@ export default function Home() {
               <Quick icon={<CarIcon size={20} {...onColor(GREEN)} />} title="Ketdik" onPress={() => openTaxi()} />
             </View>
           </View>
+          )}
 
           {/* The second line: delivery (used less often than the taxi) and places. */}
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
+            {deliveryOn && (
             <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 112, borderRadius: 26, padding: 14, backgroundColor: RED, justifyContent: 'space-between', overflow: 'hidden' }}>
               <Seeds />
               <ScooterIcon size={34} {...onColor(RED)} />
@@ -148,6 +160,8 @@ export default function Home() {
                 </Text>
               </View>
             </Press>
+            )}
+            {placesOn && (
             <Press onPress={() => router.push('/search')} sink={0.97} style={{ flex: 1, height: 112, borderRadius: 26, padding: 14, backgroundColor: c.surface, justifyContent: 'space-between' }}>
               <PlacesIcon size={34} {...tones(c.surface)} />
               <View>
@@ -157,14 +171,13 @@ export default function Home() {
                 </Text>
               </View>
             </Press>
+            )}
           </View>
         </View>
 
         {/* Services that work: two tiles. */}
         <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, marginTop: 12 }}>
-          {services
-            .filter((sv) => sv.live)
-            .map((sv) => {
+          {liveServices.map((sv) => {
               const Icon = serviceIcon[sv.kind];
               return (
                 <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flex: 1, borderRadius: 24, backgroundColor: c.surface, padding: 14, gap: 12 }}>
@@ -180,14 +193,14 @@ export default function Home() {
             })}
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 24, marginBottom: 10, paddingHorizontal: 16 }}>
-          <Text style={{ fontFamily: font.h800, fontSize: 15, color: c.ink }}>{L('Tez kunda', 'Скоро')}</Text>
-          <Text style={[{ color: c.muted, fontSize: 13 }, w(600)]}>{L('yangi xizmatlar', 'новые услуги')}</Text>
-        </View>
+        {soonServices.length > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 24, marginBottom: 10, paddingHorizontal: 16 }}>
+            <Text style={{ fontFamily: font.h800, fontSize: 15, color: c.ink }}>{L('Tez kunda', 'Скоро')}</Text>
+            <Text style={[{ color: c.muted, fontSize: 13 }, w(600)]}>{L('yangi xizmatlar', 'новые услуги')}</Text>
+          </View>
+        )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 }}>
-          {services
-            .filter((sv) => !sv.live)
-            .map((sv) => {
+          {soonServices.map((sv) => {
               const Icon = serviceIcon[sv.kind];
               return (
                 <Press
