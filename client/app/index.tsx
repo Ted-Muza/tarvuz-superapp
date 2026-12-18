@@ -124,9 +124,9 @@ function Home() {
             </View>
           )}
 
-          {/* Taxi: the main block. */}
+          {/* Taxi: the main block. A tap anywhere on it opens the taxi; the buttons inside take their own taps. */}
           {taxiOn && (
-          <View style={{ borderRadius: 30, backgroundColor: GREEN, padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
+          <Press sink={0.99} onPress={() => openTaxi()} style={{ borderRadius: 30, backgroundColor: GREEN, padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
             <RindStripes opacity={0.4} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
@@ -149,7 +149,7 @@ function Home() {
               <Quick icon={<PinIcon color="#fff" size={16} />} title={L('Ishga', 'На работу')} dim={!data.work} onPress={() => shortcut(data.work, 'work')} />
               <Quick icon={<CarIcon size={20} {...onColor(GREEN)} />} title="Ketdik" onPress={() => openTaxi()} />
             </View>
-          </View>
+          </Press>
           )}
 
           {/* The second line: delivery (used less often than the taxi) and places. */}

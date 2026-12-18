@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Switch, Text, View } from 'react-native';
@@ -10,6 +9,7 @@ import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { w } from '@/go/ui/theme';
+import { PhotoPicker } from '@/market-ui';
 import { Body, Button, ErrorText, Field, Label, Screen } from '@/ui';
 
 const MAX_PHOTOS = 6;
@@ -28,29 +28,11 @@ export default function BoardNew() {
   const [price, setPrice] = useState('');
   const [showPhone, setShowPhone] = useState(true);
   const [photos, setPhotos] = useState<string[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : 'Xatolik · Ошибка');
-
-  const addPhotos = async () => {
-    setError(null);
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: true, selectionLimit: MAX_PHOTOS - photos.length });
-    if (picked.canceled) return;
-    setUploading(true);
-    try {
-      for (const a of picked.assets.slice(0, MAX_PHOTOS - photos.length)) {
-        const { imageUrl } = await boardApi.upload(a.uri, a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg');
-        setPhotos((p) => [...p, imageUrl]);
-      }
-    } catch (e) {
-      fail(e);
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const send = async () => {
     if (!category) return setError(L('Ruknni tanlang', 'Выберите рубрику'));
@@ -112,21 +94,7 @@ export default function BoardNew() {
       <Field placeholder={kind === 'NEWS' ? L('Nima bo‘ldi?', 'Что произошло?') : L('Tavsif', 'Описание')} value={body} onChangeText={setBody} maxLength={3000} multiline style={{ height: 130, paddingTop: 14, textAlignVertical: 'top' }} />
       {kind === 'LISTING' && <Field placeholder={L('Narx, so‘m (bo‘sh — kelishilgan)', 'Цена, сум (пусто — договорная)')} value={price} onChangeText={setPrice} keyboardType="number-pad" maxLength={14} />}
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {photos.map((src) => (
-          <Press key={src} onPress={() => setPhotos((p) => p.filter((x) => x !== src))} accessibilityLabel={L('Rasmni olib tashlash', 'Убрать фото')}>
-            <Image source={{ uri: assetUrl(src) }} style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: c.surface }} contentFit="cover" />
-            <View style={{ position: 'absolute', right: 4, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#fff', fontSize: 13, lineHeight: 15 }}>×</Text>
-            </View>
-          </Press>
-        ))}
-        {photos.length < MAX_PHOTOS && (
-          <Press onPress={uploading ? undefined : addPhotos} style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={L('Rasm qo‘shish', 'Добавить фото')}>
-            {uploading ? <ActivityIndicator color={c.accent} /> : <Text style={{ color: c.accent, fontSize: 28 }}>+</Text>}
-          </Press>
-        )}
-      </View>
+      <PhotoPicker photos={photos} onChange={setPhotos} max={MAX_PHOTOS} onError={fail} />
 
       {kind === 'LISTING' && (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

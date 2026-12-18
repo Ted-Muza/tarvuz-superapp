@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { boardApi } from '@/board';
-import { api, assetUrl } from '@/go/lib/api';
+import { api, ApiError, assetUrl } from '@/go/lib/api';
 import { useCity } from '@/go/lib/city';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
@@ -138,46 +138,76 @@ export function DayHour({ value, onChange }: { value: Date | null; onChange: (d:
   );
 }
 
-/** Up to `max` photos from the gallery, uploaded as they are picked. A tap on a photo removes it. */
+/**
+ * Up to `max` photos, from the gallery or straight from the camera, uploaded as they are picked. A tap on a photo
+ * removes it. Whatever goes wrong — no permission, the picker failing, the upload refused — is reported through
+ * `onError`, never swallowed: a photo that silently does not attach looks like a feature that is not there.
+ */
 export function PhotoPicker({ photos, onChange, max = 6, onError }: { photos: string[]; onChange: (p: string[]) => void; max?: number; onError: (e: unknown) => void }) {
   const { c } = useTheme();
+  const L = useL();
   const [busy, setBusy] = useState(false);
   const latest = useRef(photos);
   useEffect(() => {
     latest.current = photos;
   }, [photos]);
 
-  const add = async () => {
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: true, selectionLimit: max - photos.length });
-    if (picked.canceled) return;
+  const add = async (camera: boolean) => {
+    if (busy) return;
     setBusy(true);
     try {
+      if (camera) {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) throw new ApiError(0, L('Kameraga ruxsat berilmagan', 'Нет доступа к камере'));
+      }
+      const picked = camera
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsMultipleSelection: true, selectionLimit: max - latest.current.length });
+      if (picked.canceled) return;
       for (const a of picked.assets.slice(0, max - latest.current.length)) {
         const { imageUrl } = await boardApi.upload(a.uri, a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg');
         latest.current = [...latest.current, imageUrl];
         onChange(latest.current);
       }
     } catch (e) {
-      onError(e);
+      onError(e instanceof ApiError ? new ApiError(e.status, `${L('Rasm yuklanmadi', 'Фото не загрузилось')}: ${e.message}${e.status ? ` (${e.status})` : ''}`) : new ApiError(0, `${L('Rasm yuklanmadi', 'Фото не загрузилось')}: ${String((e as Error)?.message ?? e)}`));
     } finally {
       setBusy(false);
     }
   };
 
+  const button = (title: string, camera: boolean) => (
+    <Press onPress={() => add(camera)} style={{ flex: 1, height: 48, borderRadius: 14, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={[{ color: c.accent, fontSize: 14 }, w(800)]}>{title}</Text>
+    </Press>
+  );
+
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {photos.map((src) => (
-        <Press key={src} onPress={() => onChange(photos.filter((x) => x !== src))}>
-          <Image source={{ uri: assetUrl(src) }} style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: c.surface }} contentFit="cover" />
-          <View style={{ position: 'absolute', right: 4, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#fff', fontSize: 13, lineHeight: 15 }}>×</Text>
+    <View style={{ gap: 8 }}>
+      <Label>{`${L('Rasmlar', 'Фото')} · ${photos.length}/${max}`}</Label>
+      {photos.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {photos.map((src) => (
+            <Press key={src} onPress={() => onChange(photos.filter((x) => x !== src))}>
+              <Image source={{ uri: assetUrl(src) }} style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: c.surface }} contentFit="cover" />
+              <View style={{ position: 'absolute', right: 4, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: 13, lineHeight: 15 }}>×</Text>
+              </View>
+            </Press>
+          ))}
+        </View>
+      )}
+      {busy ? (
+        <View style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color={c.accent} />
+        </View>
+      ) : (
+        photos.length < max && (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {button(L('+ Galereyadan', '+ Из галереи'), false)}
+            {button(L('+ Suratga olish', '+ Сфотографировать'), true)}
           </View>
-        </Press>
-      ))}
-      {photos.length < max && (
-        <Press onPress={busy ? undefined : add} style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-          {busy ? <ActivityIndicator color={c.accent} /> : <Text style={{ color: c.accent, fontSize: 28 }}>+</Text>}
-        </Press>
+        )
       )}
     </View>
   );
