@@ -139,7 +139,7 @@ export default function Search() {
 
         {named.length > 0 && title(L('Joylar', 'Места'))}
         {named.map((p) =>
-          row(`n${p.id}`, <PlacesIcon size={24} primary={c.accent} accent={c.coral} detail={c.surface} />, p.name, p.note || L('taksi bilan borish', 'поехать на такси'), () => toTaxi(p.latitude, p.longitude, p.name)),
+          row(`n${p.id}`, <PlacesIcon size={24} primary={c.accent} accent={c.coral} detail={c.surface} />, p.name, p.note || L('fotosurat, fikrlar, taksi', 'фото, отзывы, такси'), () => router.push({ pathname: '/place/[id]', params: { id: p.id } })),
         )}
 
         {places.length > 0 && title(L('Manzillar', 'Адреса'))}

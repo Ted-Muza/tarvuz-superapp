@@ -1,13 +1,14 @@
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
-import { api, cities, City } from '../api';
+import { api, assetUrl, cities, City, uploadImage } from '../api';
 import { useT } from '../i18n';
 
-type Place = { id: string; name: string; note: string | null; latitude: number; longitude: number; cityId: string | null; isActive: boolean; source: string | null; city?: { name: string } | null };
+type Place = { id: string; name: string; note: string | null; latitude: number; longitude: number; cityId: string | null; isActive: boolean; source: string | null; photos?: string[]; city?: { name: string } | null };
 type Job = { state: 'idle' | 'running' | 'done' | 'failed'; result?: unknown; error?: string };
 
 /** The places of the town that the app's search finds ("Joylar"): add, switch off, delete, load the public ones from OpenStreetMap. */
 export default function Places() {
+  const [photosOf, setPhotosOf] = useState<string | null>(null);
   const t = useT();
   const [cityList, setCityList] = useState<City[]>([]);
   const [cityId, setCityId] = useState('');
@@ -98,7 +99,7 @@ export default function Places() {
         </div>
       </div>
       <p className="muted">
-        {t('Эти места находит поиск в приложении; нажатие вызывает такси туда. «Загрузить из карты» добавляет школы, аптеки, банки и мечети города из OpenStreetMap.', 'Bu joylarni ilovadagi qidiruv topadi; bosilganda o‘sha yerga taksi chaqiriladi. «Xaritadan yuklash» shaharning maktab, dorixona, bank va masjidlarini OpenStreetMap’dan qo‘shadi.')}
+        {t('Эти места находит поиск в приложении; у каждого места в приложении своя страница: фото, отзывы и такси туда. «Загрузить из карты» добавляет школы, аптеки, банки и мечети города из OpenStreetMap.', 'Bu joylarni ilovadagi qidiruv topadi; ilovada har bir joyning o‘z sahifasi bor: rasm, fikrlar va o‘sha yerga taksi. «Xaritadan yuklash» shaharning maktab, dorixona, bank va masjidlarini OpenStreetMap’dan qo‘shadi.')}
       </p>
       {job?.state === 'failed' && <p className="error">{t('Загрузка не удалась', 'Yuklash amalga oshmadi')}: {job.error}</p>}
       {job?.state === 'done' && <p className="ok">{t('Загрузка из карты завершена', 'Xaritadan yuklash tugadi')}</p>}
@@ -148,13 +149,29 @@ export default function Places() {
                 <td className="muted">{p.note}</td>
                 <td className="muted">{p.city?.name}</td>
                 <td className="right">
+                  <button onClick={() => setPhotosOf(photosOf === p.id ? null : p.id)}>
+                    {t('Фото', 'Rasm')}
+                    {p.photos?.length ? ` · ${p.photos.length}` : ''}
+                  </button>
                   <button onClick={() => toggle(p)}>{p.isActive ? t('Выключить', 'O‘chirib qo‘yish') : t('Включить', 'Yoqish')}</button>
                   <button className="danger" onClick={() => remove(p)}>
                     {t('Удалить', 'O‘chirish')}
                   </button>
                 </td>
               </tr>
-            ))}
+            )).flatMap((row, i) => {
+              const p = places[i];
+              return photosOf === p.id
+                ? [
+                    row,
+                    <tr key={`${p.id}-photos`}>
+                      <td colSpan={4}>
+                        <PlacePhotos place={p} onChange={load} onError={fail} />
+                      </td>
+                    </tr>,
+                  ]
+                : [row];
+            })}
           </tbody>
         </table>
       )}
@@ -212,5 +229,66 @@ function AddPlace({ city, onDone, onError }: { city?: City; onDone: () => void; 
       <p className="muted small">{point ? `${point[0].toFixed(5)}, ${point[1].toFixed(5)}` : t('Нажмите на карту, чтобы указать точку', 'Nuqtani ko‘rsatish uchun xaritani bosing')}</p>
       <button className="primary">{t('Сохранить', 'Saqlash')}</button>
     </form>
+  );
+}
+
+const MAX_PHOTOS = 6;
+
+/** Photos of a place: the first one is the cover in the app. Added one by one; a click on × removes one. */
+function PlacePhotos({ place, onChange, onError }: { place: Place; onChange: () => void; onError: (e: unknown) => void }) {
+  const t = useT();
+  const [photos, setPhotos] = useState<string[]>(place.photos ?? []);
+  const [busy, setBusy] = useState(false);
+
+  async function save(next: string[]) {
+    setBusy(true);
+    try {
+      await api.put(`/places/${place.id}/photos`, { photos: next });
+      setPhotos(next);
+      onChange();
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function add(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      const next = [...photos];
+      for (const file of Array.from(files).slice(0, MAX_PHOTOS - photos.length)) next.push(await uploadImage('/places/photo-upload', file));
+      await save(next);
+    } catch (e) {
+      onError(e);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '6px 0' }}>
+      {photos.map((src) => (
+        <div key={src} style={{ position: 'relative' }}>
+          <img src={assetUrl(src)} alt="" style={{ width: 120, height: 90, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
+          <button
+            className="danger"
+            disabled={busy}
+            onClick={() => save(photos.filter((x) => x !== src))}
+            style={{ position: 'absolute', top: 4, right: 4, padding: '0 8px', minHeight: 0, lineHeight: '22px' }}
+            title={t('Убрать фото', 'Rasmni olib tashlash')}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      {photos.length < MAX_PHOTOS && (
+        <label className="muted" style={{ cursor: 'pointer' }}>
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={(e) => add(e.target.files)} style={{ display: 'none' }} />
+          <span className="badge green">{busy ? t('Загружается…', 'Yuklanmoqda…') : t('+ Добавить фото', '+ Rasm qo‘shish')}</span>
+        </label>
+      )}
+      {photos.length === 0 && !busy && <span className="muted">{t('Фото пока нет. Первое фото станет обложкой.', 'Hali rasm yo‘q. Birinchi rasm muqova bo‘ladi.')}</span>}
+    </div>
   );
 }

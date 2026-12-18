@@ -3,15 +3,16 @@ import { can, currentUser, setSignedOutHandler, signIn, signOut, Staff } from '.
 import { useLang, useT } from './i18n';
 import Board from './pages/Board';
 import Executors from './pages/Executors';
+import PlaceComments from './pages/PlaceComments';
 import Places from './pages/Places';
 import Services from './pages/Services';
 import Summary from './pages/Summary';
 import Tariffs from './pages/Tariffs';
 
-type Page = 'summary' | 'board' | 'executors' | 'tariffs' | 'places' | 'services';
+type Page = 'summary' | 'board' | 'executors' | 'tariffs' | 'places' | 'comments' | 'services';
 const pageFromHash = (): Page => {
   const h = location.hash.replace('#/', '');
-  return h === 'board' || h === 'places' || h === 'services' || h === 'executors' || h === 'tariffs' ? h : 'summary';
+  return h === 'board' || h === 'places' || h === 'services' || h === 'executors' || h === 'tariffs' || h === 'comments' ? h : 'summary';
 };
 
 export default function App() {
@@ -35,6 +36,7 @@ export default function App() {
     ['executors', t('Исполнители', 'Ijrochilar'), 'superapp.manage'],
     ['tariffs', t('Тарифы на грузовые', 'Yuk tariflari'), 'superapp.manage'],
     ['places', t('Места', 'Joylar'), 'places.manage'],
+    ['comments', t('Отзывы о местах', 'Joylar haqida fikrlar'), 'places.manage'],
     ['services', t('Услуги на главной', 'Bosh sahifa xizmatlari'), 'superapp.manage'],
   ];
   const allowed = nav.filter(([, , permission]) => can(permission));
@@ -70,6 +72,7 @@ export default function App() {
         {current === 'executors' && <Executors />}
         {current === 'tariffs' && <Tariffs />}
         {current === 'places' && <Places />}
+        {current === 'comments' && <PlaceComments />}
         {current === 'services' && <Services />}
         {!current && <p className="muted">{t('У этого логина нет разделов.', 'Bu login uchun bo‘limlar yo‘q.')}</p>}
       </main>

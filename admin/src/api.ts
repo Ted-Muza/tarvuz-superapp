@@ -97,6 +97,24 @@ export const api = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
 
+/** Uploads one picture (multipart) as the signed-in staff member and returns its URL on the server. */
+export async function uploadImage(path: string, file: File): Promise<string> {
+  if (!session) throw new ApiError(401, 'Войдите заново');
+  // make sure the access token is fresh first: a cheap signed request renews it when needed
+  await request('/auth/me').catch(() => undefined);
+  const form = new FormData();
+  form.append('file', file);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { method: 'POST', headers: { Accept: 'application/json', Authorization: `Bearer ${session.accessToken}` }, body: form });
+  } catch {
+    throw new ApiError(0, 'Нет связи с сервером · Server bilan aloqa yo‘q');
+  }
+  const body = await parse(res);
+  if (!res.ok || !body?.imageUrl) throw new ApiError(res.status, String(body?.message ?? res.statusText));
+  return body.imageUrl as string;
+}
+
 /** Sign in. Only a workplace with the right `superapp.manage` gets in — a Tarvuz Go workplace without it does not. */
 export async function signIn(login: string, password: string): Promise<Staff> {
   const res = await raw('/auth/login', { method: 'POST', body: JSON.stringify({ login, password }) });

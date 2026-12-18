@@ -2,6 +2,9 @@ name: Android Tarvuz superapp
 
 # Builds the new React Native (Expo) client app in client into an installable APK for testing.
 # The native project is generated here by `expo prebuild`; nothing native is stored in git.
+# shown in the list of runs, so the two apps are told apart at a glance
+run-name: ${{ inputs.variant == 'pro' && 'Tarvuz Pro (исполнители) APK' || 'Tarvuz (клиенты) APK' }}
+
 on:
   workflow_dispatch:
     inputs:

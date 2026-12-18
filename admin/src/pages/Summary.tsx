@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useT } from '../i18n';
 
-type Numbers = { pendingPosts: number; openReports: number; publishedListings: number; publishedNews: number; places: number; clients: number; pendingExecutors?: number; executors?: number; unansweredJobs?: number };
+type Numbers = { pendingPosts: number; openReports: number; publishedListings: number; publishedNews: number; places: number; clients: number; pendingExecutors?: number; executors?: number; unansweredJobs?: number; pendingComments?: number };
 
 /** The first page: what waits for staff right now, and how much there is in the app. */
 export default function Summary() {
@@ -22,6 +22,7 @@ export default function Summary() {
     [t('Жалобы на опубликованное', 'Chiqarilganlarga shikoyatlar'), n?.openReports, (n?.openReports ?? 0) > 0, '#/board'],
     [t('Исполнители ждут проверки', 'Tekshiruvdagi ijrochilar'), n?.pendingExecutors, (n?.pendingExecutors ?? 0) > 0, '#/executors'],
     [t('Заявки без ответа', 'Javobsiz buyurtmalar'), n?.unansweredJobs, (n?.unansweredJobs ?? 0) > 0, '#/executors'],
+    [t('Отзывы о местах на проверке', 'Tekshiruvdagi fikrlar'), n?.pendingComments, (n?.pendingComments ?? 0) > 0, '#/comments'],
     [t('Исполнителей работает', 'Ishlayotgan ijrochilar'), n?.executors, false, '#/executors'],
     [t('Объявлений в ленте', 'Lentadagi e’lonlar'), n?.publishedListings, false],
     [t('Новостей в ленте', 'Lentadagi yangiliklar'), n?.publishedNews, false],

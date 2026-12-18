@@ -47,6 +47,7 @@ function Shell() {
         <Stack.Screen name="board/new" options={{ title: '' }} />
         <Stack.Screen name="board/mine" options={{ title: '' }} />
         <Stack.Screen name="board/post/[id]" options={{ title: '' }} />
+        <Stack.Screen name="place/[id]" options={{ title: '' }} />
         <Stack.Screen name="market/index" options={{ title: '' }} />
         <Stack.Screen name="market/job-new" options={{ title: '' }} />
         <Stack.Screen name="market/job/[id]" options={{ title: '' }} />
