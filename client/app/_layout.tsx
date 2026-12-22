@@ -14,6 +14,8 @@ import { ThemeProvider, useTheme } from '@/go/lib/theme-context';
 import { hydrateStorage } from '@/go/web/storage';
 import { font } from '@/go/ui/theme';
 import { useL } from '@/l';
+// Defines the taximeter's background task: it has to exist before Android delivers GPS fixes to a freshly started app.
+import '@/taxi-meter/task';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -56,6 +58,7 @@ function Shell() {
         <Stack.Screen name="pro/index" options={{ title: '' }} />
         <Stack.Screen name="pro/apply" options={{ title: '' }} />
         <Stack.Screen name="pro/listing-new" options={{ title: '' }} />
+        <Stack.Screen name="pro/meter" options={{ title: '' }} />
       </Stack>
     </>
   );
