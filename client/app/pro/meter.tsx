@@ -5,13 +5,13 @@ import { useTheme } from '@/go/lib/theme-context';
 import { font, w } from '@/go/ui/theme';
 import { useL } from '@/l';
 import { BOKA, calculate, Fix, measure, MeterResult, Receipt } from '@/taxi-meter/core';
-import { isMeterRunning, MeterMeta, readFixes, readMeta, startMeter, stopMeter } from '@/taxi-meter/task';
+import { isMeterRunning, MeterMeta, readFixes, readMeta, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
 import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
 
 const money = (n: number) => `${Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ')} so‘m`;
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-type View_ = { meter: MeterResult; receipt: Receipt; fixes: number; last?: Fix; seconds: number };
+type View_ = { meter: MeterResult; receipt: Receipt; fixes: number; last?: Fix; seconds: number; stopS: number };
 
 /**
  * Trial taximeter: the driver starts it together with TMDriver, drives the order, stops it and types in the sum
@@ -26,6 +26,7 @@ export default function Meter() {
   const [tmSum, setTmSum] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [night, setNight] = useState(false);
 
   const refresh = useCallback(async () => {
     const [on, fixes, m] = await Promise.all([isMeterRunning(), readFixes(), readMeta()]);
@@ -33,10 +34,15 @@ export default function Meter() {
     setMeta(m);
     if (!m) return setView(null);
     const meter = measure(fixes, { idleSpeedKmh: BOKA.idleSpeedKmh ?? 5 });
-    const receipt = calculate(BOKA, { cityKm: meter.cityKm, countryKm: meter.countryKm, idleMin: meter.idleS / 60 });
+    const stopS = stopSeconds(m);
+    const receipt = calculate(
+      BOKA,
+      { segments: meter.segments, idleMin: meter.idleS / 60, stopMin: stopS / 60 },
+      night ? [{ name: 'tungi', amount: 1000 }] : [],
+    );
     const end = m.stoppedAt ?? Date.now();
-    setView({ meter, receipt, fixes: fixes.length, last: fixes[fixes.length - 1], seconds: Math.max(0, (end - m.startedAt) / 1000) });
-  }, []);
+    setView({ meter, receipt, fixes: fixes.length, last: fixes[fixes.length - 1], seconds: Math.max(0, (end - m.startedAt) / 1000), stopS });
+  }, [night]);
 
   useFocusEffect(
     useCallback(() => {
@@ -87,7 +93,7 @@ export default function Meter() {
       `Tarvuz: ${view.receipt.total} · ${view.meter.totalKm.toFixed(2)} km · ${clock(view.seconds)}`,
       `TMDriver: ${tm || '—'}${diff == null ? '' : ` · farq ${diff.toFixed(1)}%`}`,
       `GPS nuqtalar: ${view.fixes} · noaniq ${view.meter.droppedAccuracy} · sakrash ${view.meter.droppedJump} · uzilish ${view.meter.gaps} (${view.meter.gapKm.toFixed(2)} km)`,
-      `Turish: ${clock(view.meter.idleS)}`,
+      `Turish: ${clock(view.meter.idleS)} · to‘xtash: ${clock(view.stopS)}${night ? ' · tungi +1000' : ''}`,
     ];
     Share.share({ message: lines.join('\n') }).catch(() => undefined);
   };
@@ -105,7 +111,7 @@ export default function Meter() {
       <Body muted>
         {L(
           'TMDriver bilan birga ishga tushiring: buyurtma boshida «Boshlash», oxirida «Tugatish». Keyin TMDriver summasini yozing.',
-          'Запускайте вместе с TMDriver: «Начать» в начале заказа, «Завершить» в конце. Потом впишите сумму из TMDriver.',
+          'Запускайте вместе с TMDriver: «Начать» в начале заказа, «Завершить» в конце. Остановку отмечайте здесь тогда же, когда в TMDriver. Потом впишите сумму из TMDriver.',
         )}
       </Body>
       <ErrorText>{error}</ErrorText>
@@ -118,7 +124,7 @@ export default function Meter() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {cell(L('Masofa', 'Расстояние'), `${(view?.meter.totalKm ?? 0).toFixed(2)} km`)}
         {cell(L('Vaqt', 'Время'), clock(view?.seconds ?? 0))}
-        {cell(L('Turish', 'Простой'), clock(view?.meter.idleS ?? 0))}
+        {cell(L('To‘xtash', 'Остановки'), clock(view?.stopS ?? 0))}
       </View>
 
       <Card style={{ gap: 6 }}>
@@ -127,6 +133,18 @@ export default function Meter() {
         {view?.meter.mockDetected && <ErrorText>{L('Soxta GPS aniqlandi', 'Обнаружена подмена GPS')}</ErrorText>}
       </Card>
 
+      <Button
+        title={night ? L('Tungi qo‘shimcha +1000: yoqilgan', 'Ночная надбавка +1000: включена') : L('Tungi qo‘shimcha +1000: o‘chiq', 'Ночная надбавка +1000: выключена')}
+        kind="ghost"
+        onPress={() => setNight((v) => !v)}
+      />
+      {running && (
+        <Button
+          title={meta?.stopSince ? L('To‘xtash tugadi, yuramiz', 'Остановка закончилась, едем') : L('To‘xtash (mijoz kutishni so‘radi)', 'Остановка (клиент попросил подождать)')}
+          kind="ghost"
+          onPress={() => toggleStop().then(refresh)}
+        />
+      )}
       {running ? (
         <Button title={L('Tugatish', 'Завершить')} kind="danger" busy={busy} onPress={stop} />
       ) : (

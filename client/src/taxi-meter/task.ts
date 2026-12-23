@@ -13,7 +13,8 @@ export const METER_TASK = 'tarvuz-taxi-meter';
 const FIXES = 'taxiMeter.fixes.v1';
 const META = 'taxiMeter.meta.v1';
 
-export type MeterMeta = { startedAt: number; stoppedAt?: number };
+/** stopS: finished stops in seconds; stopSince: when the stop running now began. */
+export type MeterMeta = { startedAt: number; stoppedAt?: number; stopS?: number; stopSince?: number };
 
 // Writes go one after another: two batches arriving together must not lose each other's fixes.
 let chain: Promise<unknown> = Promise.resolve();
@@ -92,4 +93,23 @@ export async function readFixes(): Promise<Fix[]> {
 export async function readMeta(): Promise<MeterMeta | null> {
   const raw = await AsyncStorage.getItem(META);
   return raw ? (JSON.parse(raw) as MeterMeta) : null;
+}
+
+/** Seconds of stops so far, the one running now included. */
+export function stopSeconds(meta: MeterMeta | null, now = Date.now()): number {
+  if (!meta) return 0;
+  const open = meta.stopSince ? Math.max(0, ((meta.stoppedAt ?? now) - meta.stopSince) / 1000) : 0;
+  return (meta.stopS ?? 0) + open;
+}
+
+/** The driver marks a stop on the way (the client asked to wait): press once to begin it, once more to end it. */
+export async function toggleStop(): Promise<void> {
+  await queue(async () => {
+    const meta = await readMeta();
+    if (!meta || meta.stoppedAt) return;
+    const next: MeterMeta = meta.stopSince
+      ? { ...meta, stopS: stopSeconds(meta), stopSince: undefined }
+      : { ...meta, stopSince: Date.now() };
+    await AsyncStorage.setItem(META, JSON.stringify(next));
+  });
 }

@@ -10,7 +10,7 @@
  * ожидание, остановки, простой, доплаты суммой или процентом, округление.
  */
 export interface KmStep {
-  /** порог расстояния от начала поездки в этой зоне, км */
+  /** порог расстояния от начала поездки (общего, по всем зонам), км */
   upToKm: number;
   price: number;
 }
@@ -38,6 +38,25 @@ export interface Tariff {
   roundTo?: number;
   roundUp?: boolean;
   currency?: string;
+  /** надбавки по времени суток, например ночная */
+  timeSurcharges?: TimeSurcharge[];
+}
+
+/**
+ * Надбавка по времени суток: фиксированная сумма к заказу, созданному в окне [from, to).
+ * Окно может переходить через полночь (22:00–08:00). Время и даты местные.
+ */
+export interface TimeSurcharge {
+  name: string;
+  /** 'HH:MM', включительно */
+  from: string;
+  /** 'HH:MM', не включая */
+  to: string;
+  amount: number;
+  /** 'YYYY-MM-DD', с этой даты включительно */
+  validFrom?: string;
+  /** 'YYYY-MM-DD', до этой даты, не включая её */
+  validUntil?: string;
 }
 
 /** Доплата (атрибут заказа): фиксированная сумма и/или процент от суммы. */
@@ -47,10 +66,21 @@ export interface Surcharge {
   percent?: number;
 }
 
+/** Участок поездки в одной зоне. */
+export interface TripSegment {
+  zone: 'city' | 'country';
+  km: number;
+}
+
 /** Показания таксометра по завершении поездки. */
 export interface TripMeter {
   cityKm?: number;
   countryKm?: number;
+  /**
+   * Участки в порядке проезда. Нужны для смешанных поездок: цена километра зависит от того,
+   * сколько уже проехано с начала поездки. Если не заданы, считается, что город был первым.
+   */
+  segments?: TripSegment[];
   waitMin?: number;
   stopMin?: number;
   idleMin?: number;
@@ -67,23 +97,46 @@ export interface Receipt {
   total: number;
 }
 
-export function distanceCost(zone: ZoneRate, km: number): number {
-  const included = zone.includedKm ?? 0;
-  if (km <= included) return 0;
+const rateAt = (zone: ZoneRate, km: number): { price: number; until: number } => {
+  const steps = [...(zone.steps ?? [])].sort((x, y) => x.upToKm - y.upToKm);
+  for (const step of steps) if (km < step.upToKm - 1e-9) return { price: step.price, until: step.upToKm };
+  return { price: zone.priceAfter, until: Infinity };
+};
+
+/**
+ * Стоимость расстояния по участкам. Пороги ступеней отсчитываются от начала всей поездки,
+ * а цена берётся из таблицы той зоны, где машина едет сейчас. Так считает Такси Мастер:
+ * проверено на чеках смешанных поездок за 22.12.2026.
+ */
+export function segmentsCost(tariff: Tariff, segments: TripSegment[]): number {
+  const list = segments.filter((x) => x.km > 0);
+  if (!list.length) return 0;
+  let pos = 0;
   let cost = 0;
-  let start = included;
-  const steps = [...(zone.steps ?? [])].sort((a, b) => a.upToKm - b.upToKm);
-  for (const step of steps) {
-    if (step.upToKm <= start) continue;
-    const end = Math.min(km, step.upToKm);
-    if (end > start) {
-      cost += (end - start) * step.price;
-      start = end;
+  let free = tariff[list[0].zone].includedKm ?? 0; // бесплатные метры в начале поездки
+  for (const seg of list) {
+    const zone = tariff[seg.zone];
+    const end = pos + seg.km;
+    while (pos < end - 1e-12) {
+      if (free > 0) {
+        const skip = Math.min(free, end - pos);
+        free -= skip;
+        pos += skip;
+        continue;
+      }
+      const { price, until } = rateAt(zone, pos);
+      const next = Math.min(end, until);
+      cost += (next - pos) * price;
+      pos = next;
     }
-    if (start >= km) return cost;
   }
-  if (km > start) cost += (km - start) * zone.priceAfter;
   return cost;
+}
+
+/** Стоимость расстояния для поездки в одной зоне. */
+export function distanceCost(zone: ZoneRate, km: number): number {
+  const t = { city: zone, country: zone } as Tariff;
+  return segmentsCost(t, [{ zone: 'city', km }]);
 }
 
 export function roundMoney(value: number, step = 100, up = true): number {
@@ -95,13 +148,13 @@ export function roundMoney(value: number, step = 100, up = true): number {
 
 /** Поездка, задевшая загород, берёт посадку и минимум загородной зоны. */
 export function calculate(tariff: Tariff, trip: TripMeter, surcharges: Surcharge[] = []): Receipt {
-  const cityKm = trip.cityKm ?? 0;
-  const countryKm = trip.countryKm ?? 0;
-  const outOfTown = countryKm > 0;
+  const segments: TripSegment[] = trip.segments ?? [
+    { zone: 'city', km: trip.cityKm ?? 0 },
+    { zone: 'country', km: trip.countryKm ?? 0 },
+  ];
+  const outOfTown = segments.some((x) => x.zone === 'country' && x.km > 0);
   const base = outOfTown ? tariff.country : tariff.city;
-
-  let distance = distanceCost(tariff.city, cityKm);
-  if (outOfTown) distance += distanceCost(tariff.country, countryKm);
+  const distance = segmentsCost(tariff, segments);
 
   const paidWait = Math.max(0, (trip.waitMin ?? 0) - (tariff.freeWaitMin ?? 0));
   const waiting = paidWait * (tariff.waitPriceMin ?? 0);
@@ -135,6 +188,30 @@ export function calculate(tariff: Tariff, trip: TripMeter, surcharges: Surcharge
   };
 }
 
+const minutesOf = (hhmm: string): number => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + (m || 0);
+};
+
+/**
+ * Какие надбавки по времени действуют для заказа, созданного в момент `at`.
+ * `utcOffsetMin` — смещение местного времени от UTC в минутах (Ташкент: +300, без перевода часов).
+ */
+export function activeTimeSurcharges(tariff: Tariff, at: Date, utcOffsetMin = 300): Surcharge[] {
+  const local = new Date(at.getTime() + utcOffsetMin * 60_000);
+  const day = local.toISOString().slice(0, 10);
+  const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const out: Surcharge[] = [];
+  for (const r of tariff.timeSurcharges ?? []) {
+    if (r.validFrom && day < r.validFrom) continue;
+    if (r.validUntil && day >= r.validUntil) continue;
+    const from = minutesOf(r.from);
+    const to = minutesOf(r.to);
+    const inside = from <= to ? minute >= from && minute < to : minute >= from || minute < to;
+    if (inside) out.push({ name: r.name, amount: r.amount });
+  }
+  return out;
+}
 
 /**
  * Таксометр: превращает точки GPS в километры и минуты.
@@ -171,6 +248,8 @@ export const DEFAULT_METER: MeterConfig = {
 export interface MeterResult {
   cityKm: number;
   countryKm: number;
+  /** участки по зонам в порядке проезда: нужны для расчёта смешанных поездок */
+  segments: { zone: 'city' | 'country'; km: number }[];
   totalKm: number;
   movingS: number;
   idleS: number;
@@ -216,7 +295,7 @@ export function measure(
 ): MeterResult {
   const cfg = { ...DEFAULT_METER, ...config };
   const res = {
-    cityKm: 0, countryKm: 0, movingS: 0, idleS: 0,
+    cityKm: 0, countryKm: 0, segments: [] as { zone: 'city' | 'country'; km: number }[], movingS: 0, idleS: 0,
     droppedAccuracy: 0, droppedJump: 0, gaps: 0, gapKm: 0, mockDetected: false,
   };
   let anchor: Fix | null = null; // последняя принятая точка, от которой меряем путь
@@ -248,8 +327,12 @@ export function measure(
       continue;
     }
     const km = dist / 1000;
-    if (inCity ? inCity(f.lat, f.lon) : true) res.cityKm += km;
+    const zone = (inCity ? inCity(f.lat, f.lon) : true) ? 'city' : 'country';
+    if (zone === 'city') res.cityKm += km;
     else res.countryKm += km;
+    const last = res.segments[res.segments.length - 1];
+    if (last && last.zone === zone) last.km += km;
+    else res.segments.push({ zone, km });
     if (dtAnchor > cfg.gapS && dt > cfg.gapS) {
       res.gaps++;
       res.gapKm += km;
@@ -266,6 +349,7 @@ export function measure(
     needsReview: res.mockDetected || (totalKm > 0 && res.gapKm / totalKm > 0.15),
   };
 }
+
 
 /** The "Bo'ka" tariff as it stands in Taxi Master (December 2026). Later the tariff comes from the server. */
 export const BOKA: Tariff = {
