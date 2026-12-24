@@ -18,13 +18,23 @@ export type DriverOrder = {
   total: number | null;
   payMethod: string;
   createdAt: string;
+  pickupAt?: string | null;
+  arrivedAt?: string | null;
+  startedAt?: string | null;
+  continuesOrderId?: number | null;
+  receipt?: { boarding: number; distance: number; waiting: number; stops: number; idle: number; surcharges: { name: string; amount: number }[] } | null;
   meter?: { totalKm?: number } | null;
   needsReview?: boolean;
 };
 export type AirOrder = { id: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null };
 export type DriverState = {
   id: number; name: string; callsign: string | null; car: string | null; online: boolean; balance: number; group: string | null;
-  commissionPercent: number; commissionFixed: number; order: DriverOrder | null; offerLeftS: number | null; air: AirOrder[];
+  commissionPercent: number; commissionFixed: number; minBalance?: number; order: DriverOrder | null; offerLeftS: number | null; refuseLeftS?: number | null; air: AirOrder[];
+  /** the tariff of the order (or of the driver's group) exactly as the server keeps it: the phone counts with the same numbers */
+  tariff?: unknown;
+  canContinue?: { id: number; total: number; finishedAt: string } | null;
+  continuesSegments?: { zone: 'city' | 'country'; km: number }[] | null;
+  today?: { orders: number; total: number };
 };
 
 export class TaxiError extends Error {
@@ -82,7 +92,11 @@ export const taxiDriver = {
   online: (id: number, online: boolean) => call(`drivers/${id}/online`, 'POST', { online }),
   position: (id: number, lat: number, lon: number) => call(`drivers/${id}/position`, 'POST', { lat, lon, t: Math.round(Date.now() / 1000) }),
   accept: (orderId: number) => call(`orders/${orderId}/accept`, 'POST', {}),
-  refuse: (orderId: number) => call(`orders/${orderId}/refuse`, 'POST', { reason: 'Отказ водителя' }),
+  refuse: (orderId: number, reason = 'Отказ водителя') => call(`orders/${orderId}/refuse`, 'POST', { reason }),
+  /** A client picked up on the street, or the continuation of an order closed by mistake. */
+  street: (body: { lat?: number; lon?: number; continueOf?: number }) => call<DriverOrder>('orders/street', 'POST', body),
+  reasons: () => call<{ driver: string[] }>('cancel-reasons'),
+  ledger: (id: number) => call<{ at: string; amount: number; kind: string; orderId: number | null; note: string | null }[]>(`drivers/${id}/ledger`),
   arrived: (orderId: number) => call(`orders/${orderId}/arrived`, 'POST', {}),
   start: (orderId: number) => call(`orders/${orderId}/start`, 'POST', {}),
   noShow: (orderId: number) => call(`orders/${orderId}/no-show`, 'POST', {}),

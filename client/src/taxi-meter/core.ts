@@ -27,6 +27,8 @@ export interface Tariff {
   name: string;
   city: ZoneRate;
   country: ZoneRate;
+  /** граница города: точки [широта, долгота]. Внутри действует городская зона, снаружи загородная. */
+  cityPolygon?: [number, number][];
   /** бесплатное ожидание клиента, мин */
   freeWaitMin?: number;
   waitPriceMin?: number;
@@ -192,6 +194,76 @@ const minutesOf = (hhmm: string): number => {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + (m || 0);
 };
+
+/**
+ * Продолжение поездки: водитель по ошибке закрыл заказ и везёт того же клиента дальше.
+ * Посадка и минимальная стоимость второй раз не берутся, а цена километра продолжается с того места,
+ * где закончился закрытый заказ (prevSegments), как если бы поездку не прерывали.
+ * Из доплат повторяются только процентные (например «5 kishi +25%»): суммы уже взяты в первом заказе.
+ */
+export function calculateContinuation(tariff: Tariff, prevSegments: TripSegment[], trip: TripMeter, surcharges: Surcharge[] = []): Receipt {
+  const now: TripSegment[] = trip.segments ?? [
+    { zone: 'city', km: trip.cityKm ?? 0 },
+    { zone: 'country', km: trip.countryKm ?? 0 },
+  ];
+  const distance = Math.max(0, segmentsCost(tariff, [...prevSegments, ...now]) - segmentsCost(tariff, prevSegments));
+  const stops = (trip.stopMin ?? 0) * (tariff.stopPriceMin ?? 0);
+  const idle = (trip.idleMin ?? 0) * (tariff.idlePriceMin ?? 0);
+  const subtotal = distance + stops + idle;
+  const lines: { name: string; amount: number }[] = [];
+  let extra = 0;
+  for (const s of surcharges) {
+    if (!s.percent) continue;
+    const value = (subtotal * s.percent) / 100;
+    extra += value;
+    lines.push({ name: s.name, amount: Math.round(value) });
+  }
+  return {
+    boarding: 0,
+    distance: Math.round(distance),
+    waiting: 0,
+    stops: Math.round(stops),
+    idle: Math.round(idle),
+    surcharges: lines,
+    minimumApplied: false,
+    total: subtotal + extra > 0 ? roundMoney(subtotal + extra, tariff.roundTo ?? 100, tariff.roundUp ?? true) : 0,
+  };
+}
+
+
+/** Тариф в том виде, в каком он хранится в базе (seed/tariff_boka.json). */
+export function tariffFromJson(d: any): Tariff {
+  const zone = (z: any): ZoneRate => ({
+    minCost: z.min_cost,
+    boarding: z.boarding,
+    includedKm: z.included_km ?? 0,
+    steps: (z.steps ?? []).map((s: any) => ({ upToKm: s.up_to_km, price: s.price })),
+    priceAfter: z.price_after,
+  });
+  return {
+    name: d.name,
+    city: zone(d.city),
+    country: zone(d.country),
+    freeWaitMin: d.free_wait_min,
+    waitPriceMin: d.wait_price_min,
+    waitInMinimum: d.wait_in_minimum,
+    stopPriceMin: d.stop_price_min,
+    idlePriceMin: d.idle_price_min,
+    idleSpeedKmh: d.idle_speed_kmh,
+    roundTo: d.round_to,
+    roundUp: d.round_up,
+    currency: d.currency,
+    cityPolygon: Array.isArray(d.city_polygon) && d.city_polygon.length >= 3 ? d.city_polygon.map((p: any) => [Number(p[0]), Number(p[1])] as [number, number]) : undefined,
+    timeSurcharges: (d.time_surcharges ?? []).map((r: any) => ({
+      name: r.name,
+      from: r.from,
+      to: r.to,
+      amount: r.amount,
+      validFrom: r.valid_from,
+      validUntil: r.valid_until,
+    })),
+  };
+}
 
 /**
  * Какие надбавки по времени действуют для заказа, созданного в момент `at`.
