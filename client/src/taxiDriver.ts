@@ -1,0 +1,86 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { TAXI_CORE_URL } from '@/config';
+
+/** The driver's side of Tarvuz Taxi's own dispatch server. The driver signs in with the phone and password the administrator gave. */
+const TOKEN = 'taxiDriver.token.v1';
+
+export type DriverOrder = {
+  id: number;
+  state: 'offered' | 'assigned' | 'arrived' | 'in_trip' | 'payment' | 'done' | 'cancelled' | 'no_show' | 'searching';
+  source: string;
+  client: { phone: string; name: string | null };
+  contactPhone: string | null;
+  pickup: { text: string; lat: number | null; lon: number | null };
+  destination: { text: string; lat: number | null; lon: number | null } | null;
+  comment: string | null;
+  surcharges: { name: string; amount?: number; percent?: number }[];
+  estimate: number | null;
+  total: number | null;
+  payMethod: string;
+  createdAt: string;
+  meter?: { totalKm?: number } | null;
+  needsReview?: boolean;
+};
+export type AirOrder = { id: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null };
+export type DriverState = {
+  id: number; name: string; callsign: string | null; car: string | null; online: boolean; balance: number; group: string | null;
+  commissionPercent: number; commissionFixed: number; order: DriverOrder | null; offerLeftS: number | null; air: AirOrder[];
+};
+
+export class TaxiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+let token: string | null | undefined;
+export async function driverToken(): Promise<string | null> {
+  if (token === undefined) token = await AsyncStorage.getItem(TOKEN);
+  return token;
+}
+export async function driverLogout() {
+  token = null;
+  await AsyncStorage.removeItem(TOKEN);
+}
+
+async function call<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown, auth = true): Promise<T> {
+  const t = auth ? await driverToken() : null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(`${TAXI_CORE_URL}/api/v1/${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctl.signal,
+    });
+    const text = await r.text();
+    let j: any = null;
+    try {
+      j = text ? JSON.parse(text) : null;
+    } catch {
+      /* not JSON */
+    }
+    if (!r.ok) throw new TaxiError(String((Array.isArray(j?.message) ? j.message.join(', ') : j?.message) ?? `xato ${r.status}`), r.status);
+    return j as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const taxiDriver = {
+  async login(phone: string, password: string) {
+    const r = await call<{ token: string }>('auth/driver/login', 'POST', { phone, password }, false);
+    token = r.token;
+    await AsyncStorage.setItem(TOKEN, r.token);
+  },
+  me: () => call<DriverState>('drivers/me'),
+  online: (id: number, online: boolean) => call(`drivers/${id}/online`, 'POST', { online }),
+  position: (id: number, lat: number, lon: number) => call(`drivers/${id}/position`, 'POST', { lat, lon, t: Math.round(Date.now() / 1000) }),
+  accept: (orderId: number) => call(`orders/${orderId}/accept`, 'POST', {}),
+  refuse: (orderId: number) => call(`orders/${orderId}/refuse`, 'POST', { reason: 'Отказ водителя' }),
+  arrived: (orderId: number) => call(`orders/${orderId}/arrived`, 'POST', {}),
+  start: (orderId: number) => call(`orders/${orderId}/start`, 'POST', {}),
+  noShow: (orderId: number) => call(`orders/${orderId}/no-show`, 'POST', {}),
+  finish: (orderId: number, body: { fixes: unknown[]; stopMin: number; payMethod: 'cash' | 'card'; appTotal: number }) => call<DriverOrder>(`orders/${orderId}/finish`, 'POST', body),
+};

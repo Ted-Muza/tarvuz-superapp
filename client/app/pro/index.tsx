@@ -98,6 +98,7 @@ export default function Pro() {
         <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 22 }}>{L('Tarvuz bilan ishlang', 'Работайте с Tarvuz')}</Text>
         <Body muted>{L('Usta, yuk tashuvchi, maxsus texnika egasi yoki shaharlararo haydovchi sifatida buyurtma oling. Komissiya hozircha yo‘q — mijoz to‘lovni to‘g‘ridan-to‘g‘ri sizga beradi.', 'Получайте заказы как мастер, грузоперевозчик, владелец спецтехники или водитель на межгороде. Комиссии пока нет — клиент платит напрямую вам.')}</Body>
         <Button title={L('Telefon raqami bilan kirish', 'Войти по номеру телефона')} onPress={() => router.push({ pathname: '/login', params: { next: '/pro' } })} />
+        {IS_PRO && <Button title={L('Taksi haydovchisi', 'Такси: я водитель')} onPress={() => router.push('/pro/taxi')} />}
         {IS_PRO && <Button title={L('Taksometr (sinov)', 'Таксометр (проверка)')} kind="ghost" onPress={() => router.push('/pro/meter')} />}
       </Screen>
     );
@@ -113,6 +114,7 @@ export default function Pro() {
   const footer = (
     <View style={{ gap: 8, marginTop: 8 }}>
       {profile && <Button title={L('Anketani o‘zgartirish', 'Изменить анкету')} kind="ghost" onPress={() => router.push('/pro/apply')} />}
+      {IS_PRO && <Button title={L('Taksi haydovchisi', 'Такси: я водитель')} onPress={() => router.push('/pro/taxi')} />}
       {IS_PRO && <Button title={L('Taksometr (sinov)', 'Таксометр (проверка)')} kind="ghost" onPress={() => router.push('/pro/meter')} />}
       {IS_PRO && <Button title={L('Chiqish', 'Выйти')} kind="ghost" onPress={() => logout()} />}
     </View>
