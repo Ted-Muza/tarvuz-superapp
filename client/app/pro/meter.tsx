@@ -140,7 +140,7 @@ export default function Meter() {
       />
       {running && (
         <Button
-          title={meta?.stopSince ? L('To‘xtash tugadi, yuramiz', 'Остановка закончилась, едем') : L('To‘xtash (mijoz kutishni so‘radi)', 'Остановка (клиент попросил подождать)')}
+          title={meta?.stopSince ? L('To‘xtash davom etmoqda (yursangiz o‘zi tugaydi)', 'Идёт остановка (закончится сама, когда поедете)') : L('To‘xtash (mijoz kutishni so‘radi)', 'Остановка (клиент попросил подождать)')}
           kind="ghost"
           onPress={() => toggleStop().then(refresh)}
         />

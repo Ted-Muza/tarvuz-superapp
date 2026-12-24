@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { PermissionsAndroid, Platform } from 'react-native';
+import { haversineM } from './core';
 import type { Fix } from './core';
 
 /**
@@ -13,8 +14,8 @@ export const METER_TASK = 'tarvuz-taxi-meter';
 const FIXES = 'taxiMeter.fixes.v1';
 const META = 'taxiMeter.meta.v1';
 
-/** stopS: finished stops in seconds; stopSince: when the stop running now began. */
-export type MeterMeta = { startedAt: number; stoppedAt?: number; stopS?: number; stopSince?: number };
+/** stopS: finished stops in seconds; stopSince: when the stop running now began; stopLat/stopLon: where the car stood when it began. */
+export type MeterMeta = { startedAt: number; stoppedAt?: number; stopS?: number; stopSince?: number; stopLat?: number; stopLon?: number };
 
 // Writes go one after another: two batches arriving together must not lose each other's fixes.
 let chain: Promise<unknown> = Promise.resolve();
@@ -31,6 +32,33 @@ async function append(fixes: Fix[]) {
   await AsyncStorage.setItem(FIXES, JSON.stringify(all));
 }
 
+/**
+ * A stop ends by itself once the car has moved 20 m away from where it stood, the same rule TMDriver uses.
+ * It runs here, in the background task, so it works with the screen off; the stop is counted up to the moment of that fix.
+ */
+async function autoEndStop(fixes: Fix[]) {
+  const raw = await AsyncStorage.getItem(META);
+  if (!raw) return;
+  let meta = JSON.parse(raw) as MeterMeta;
+  if (!meta.stopSince || meta.stoppedAt) return;
+  let changed = false;
+  for (const f of fixes) {
+    if (f.t * 1000 < meta.stopSince! || (f.accuracyM ?? 999) > 20) continue;
+    if (meta.stopLat == null || meta.stopLon == null) {
+      meta = { ...meta, stopLat: f.lat, stopLon: f.lon };
+      changed = true;
+      continue;
+    }
+    if (haversineM(meta.stopLat, meta.stopLon, f.lat, f.lon) > 20) {
+      const seconds = Math.max(0, (f.t * 1000 - meta.stopSince!) / 1000);
+      meta = { ...meta, stopS: (meta.stopS ?? 0) + seconds, stopSince: undefined, stopLat: undefined, stopLon: undefined };
+      changed = true;
+      break;
+    }
+  }
+  if (changed) await AsyncStorage.setItem(META, JSON.stringify(meta));
+}
+
 // Must be defined at the top level of a module that the app loads on start (app/_layout.tsx imports this file):
 // Android may start the app only to deliver fixes to this task.
 TaskManager.defineTask(METER_TASK, async ({ data, error }) => {
@@ -43,7 +71,10 @@ TaskManager.defineTask(METER_TASK, async ({ data, error }) => {
     accuracyM: l.coords.accuracy ?? 999,
     mock: l.mocked === true,
   }));
-  if (fixes.length) await queue(() => append(fixes));
+  if (fixes.length) await queue(async () => {
+    await append(fixes);
+    await autoEndStop(fixes);
+  });
 });
 
 export async function isMeterRunning(): Promise<boolean> {
@@ -108,7 +139,7 @@ export async function toggleStop(): Promise<void> {
     const meta = await readMeta();
     if (!meta || meta.stoppedAt) return;
     const next: MeterMeta = meta.stopSince
-      ? { ...meta, stopS: stopSeconds(meta), stopSince: undefined }
+      ? { ...meta, stopS: stopSeconds(meta), stopSince: undefined, stopLat: undefined, stopLon: undefined }
       : { ...meta, stopSince: Date.now() };
     await AsyncStorage.setItem(META, JSON.stringify(next));
   });
