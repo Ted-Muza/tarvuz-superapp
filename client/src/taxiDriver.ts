@@ -68,6 +68,8 @@ async function call<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unkn
   }
 }
 
+export type NavRoute = { km: number; minutes: number; line: [number, number][]; steps: { text: string; m: number; lat: number; lon: number }[]; approx: boolean };
+
 export const taxiDriver = {
   async login(phone: string, password: string) {
     const r = await call<{ token: string }>('auth/driver/login', 'POST', { phone, password }, false);
@@ -75,6 +77,8 @@ export const taxiDriver = {
     await AsyncStorage.setItem(TOKEN, r.token);
   },
   me: () => call<DriverState>('drivers/me'),
+  /** The way by road from one point to another: length, minutes, the line and the turns. */
+  route: (from: { lat: number; lon: number }, to: { lat: number; lon: number }, lang: 'ru' | 'uz') => call<NavRoute>(`route?from=${from.lat},${from.lon}&to=${to.lat},${to.lon}&steps=1&lang=${lang}`),
   online: (id: number, online: boolean) => call(`drivers/${id}/online`, 'POST', { online }),
   position: (id: number, lat: number, lon: number) => call(`drivers/${id}/position`, 'POST', { lat, lon, t: Math.round(Date.now() / 1000) }),
   accept: (orderId: number) => call(`orders/${orderId}/accept`, 'POST', {}),

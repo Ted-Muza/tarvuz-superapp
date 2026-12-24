@@ -31,6 +31,8 @@ export interface MapState {
   fit?: boolean;
   /** change this number to bring the map to the first marker (a point chosen from a search or "my location") */
   focus?: number;
+  /** navigator: keep the marker 'me' in view as it moves, and draw the route as a solid line */
+  follow?: boolean;
 }
 
 /**
@@ -135,12 +137,13 @@ window.applyState=function(s){
   });
   Object.keys(markers).forEach(function(id){if(!seen[id]){map.removeLayer(markers[id]);delete markers[id];}});
   if(line){map.removeLayer(line);line=null;}
-  if(s.route&&s.route.length>1)line=L.polyline(s.route,{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
+  if(s.route&&s.route.length>1)line=L.polyline(s.route,s.follow?{color:'#0F4D2E',weight:6,opacity:.85}:{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
   var pts=(s.markers||[]).map(function(m){return [m.lat,m.lng];});
   var key=(s.markers||[]).map(function(m){return m.id;}).join(',');
   if(s.fit&&pts.length>1&&key!==fitKey){fitKey=key;map.fitBounds(pts,{padding:[40,40],maxZoom:16});}
   else if(pts.length===1&&key!==fitKey){fitKey=key;map.setView(pts[0],Math.max(map.getZoom(),16));}
   else if(!pts.length&&s.center){map.setView(s.center,s.zoom||map.getZoom());}
+  if(s.follow&&markers.me){var mp=markers.me.getLatLng();if(!map.getBounds().pad(-0.25).contains(mp))map.panTo(mp);}
   if(s.focus!=null&&s.focus!==lastFocus){var first=lastFocus!==null;lastFocus=s.focus;if(first&&pts[0])map.setView(pts[0],17);}
 };
 window.flyTo=function(lat,lng,z){map.setView([lat,lng],z||17);};

@@ -1,11 +1,14 @@
 import * as Location from 'expo-location';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Linking, PanResponder, Pressable, ScrollView, Text, Vibration, View } from 'react-native';
+import WebMap from '@/go/components/WebMap';
+import { useLocale } from '@/go/lib/i18n';
+import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { useL } from '@/l';
 import { activeTimeSurcharges, BOKA, calculate, measure, MeterResult, Receipt } from '@/taxi-meter/core';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
-import { DriverOrder, DriverState, driverLogout, driverToken, TaxiError, taxiDriver } from '@/taxiDriver';
+import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiError, taxiDriver } from '@/taxiDriver';
 import { Field } from '@/ui';
 
 // The look follows the agreed mockups (driver: new order, driver: taximeter).
@@ -24,12 +27,54 @@ function Btn({ title, onPress, bg = G, fg = '#fff', border, busy, big }: { title
     </Pressable>
   );
 }
+/**
+ * A step of the order is confirmed by dragging the knob to the right end, not by a tap: a phone in a holder gets touched by
+ * accident, and a trip must not start or end from that.
+ */
+function Slide({ title, onDone, color = G, busy }: { title: string; onDone: () => void; color?: string; busy?: boolean }) {
+  const K = 56;
+  const x = useRef(new Animated.Value(0)).current;
+  const max = useRef(1);
+  const done = useRef(onDone);
+  done.current = onDone;
+  const off = useRef(!!busy);
+  off.current = !!busy;
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => !off.current,
+      onMoveShouldSetPanResponder: () => !off.current,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(max.current, g.dx))),
+      onPanResponderRelease: (_, g) => {
+        if (g.dx >= max.current * 0.85) {
+          Animated.timing(x, { toValue: max.current, duration: 90, useNativeDriver: false }).start(() => {
+            Vibration.vibrate(40);
+            done.current();
+            setTimeout(() => x.setValue(0), 700);
+          });
+        } else Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 0 }).start();
+      },
+    }),
+  ).current;
+  return (
+    <View onLayout={(e) => (max.current = Math.max(1, e.nativeEvent.layout.width - K - 8))} style={{ height: 64, borderRadius: 18, backgroundColor: color, justifyContent: 'center', padding: 4, overflow: 'hidden', opacity: busy ? 0.7 : 1 }}>
+      <Text style={{ position: 'absolute', left: K + 8, right: 12, textAlign: 'center', color: '#fff', fontFamily: B7, fontSize: 16 }}>{title}</Text>
+      <Animated.View {...pan.panHandlers} style={{ width: K, height: K, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ translateX: x }] }}>
+        {busy ? <ActivityIndicator color={color} /> : <Text style={{ color, fontSize: 22, fontFamily: B7 }}>›››</Text>}
+      </Animated.View>
+    </View>
+  );
+}
 const Box = ({ children, style }: { children: React.ReactNode; style?: object }) => <View style={[{ backgroundColor: '#fff', borderRadius: 16, padding: 16 }, style]}>{children}</View>;
 const Small = ({ children, color = MUTE }: { children: React.ReactNode; color?: string }) => <Text style={{ color, fontFamily: B5, fontSize: 12.5 }}>{children}</Text>;
 
 /** The taxi driver's section of Tarvuz Pro: on the line, a new order with the countdown, the way to the client, the taximeter, the end of the trip. */
 export default function TaxiDriver() {
   const L = useL();
+  const { locale } = useLocale();
+  const [nav, setNav] = useState<NavRoute | null>(null);
+  const [here, setHere] = useState<{ lat: number; lon: number } | null>(null);
+  const [bigMap, setBigMap] = useState(false);
   const [signed, setSigned] = useState<boolean | null>(null);
   const [me, setMe] = useState<DriverState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +99,7 @@ export default function TaxiDriver() {
       const m = await taxiDriver.me();
       setMe(m);
       setError(null);
+      if (m.online) startOnline(m.id, 'Tarvuz Pro', L('Siz liniyadasiz', 'Вы на линии')).catch(() => undefined);
       if (m.order?.state === 'offered') {
         setLeft(m.offerLeftS);
         if (lastOffer.current !== m.order.id) {
@@ -93,7 +139,11 @@ export default function TaxiDriver() {
     useCallback(() => {
       load();
       const a = setInterval(load, 2000);
-      const b = setInterval(tick, 1000);
+      const b = setInterval(() => {
+        tick();
+        const p = pos.current;
+        if (p) setHere((h) => (h && Math.abs(h.lat - p.lat) < 0.00005 && Math.abs(h.lon - p.lon) < 0.00005 ? h : { lat: p.lat, lon: p.lon }));
+      }, 1000);
       const c = setInterval(() => {
         const m = meRef.current;
         if (m?.online && pos.current) taxiDriver.position(m.id, pos.current.lat, pos.current.lon).catch(() => undefined);
@@ -152,6 +202,8 @@ export default function TaxiDriver() {
         await taxiDriver.position(m.id, pos.current.lat, pos.current.lon);
       }
       await taxiDriver.online(m.id, !m.online);
+      if (!m.online) await startOnline(m.id, 'Tarvuz Pro', L('Siz liniyadasiz', 'Вы на линии')).catch(() => undefined);
+      else await stopOnline();
     });
 
   const startTrip = (o: DriverOrder) =>
@@ -170,20 +222,32 @@ export default function TaxiDriver() {
     });
 
   const finishTrip = (o: DriverOrder) =>
-    Alert.alert(L('Safarni tugatish', 'Завершить поездку'), `${money(live?.receipt.total)} so‘m`, [
-      { text: L('Yo‘q', 'Нет'), style: 'cancel' },
-      {
-        text: L('Tugatish', 'Завершить'),
-        onPress: () =>
-          act('finish', async () => {
-            const [fixes, m] = await Promise.all([readFixes(), readMeta()]);
-            const stopMin = stopSeconds(m) / 60;
-            const r = await taxiDriver.finish(o.id, { fixes: fixes.slice(-39000), stopMin, payMethod: 'cash', appTotal: live?.receipt.total ?? 0 });
-            await stopMeter();
-            setDone(r);
-          }),
-      },
-    ]);
+    act('finish', async () => {
+      const [fixes, m] = await Promise.all([readFixes(), readMeta()]);
+      const stopMin = stopSeconds(m) / 60;
+      const r = await taxiDriver.finish(o.id, { fixes: fixes.slice(-39000), stopMin, payMethod: 'cash', appTotal: live?.receipt.total ?? 0 });
+      await stopMeter();
+      setDone(r);
+    });
+
+  // The built-in navigator: the way by road from where the driver is to the client (before the trip) or to the destination (in the trip).
+  const target = me?.order ? (me.order.state === 'in_trip' ? me.order.destination : me.order.state === 'assigned' || me.order.state === 'arrived' ? me.order.pickup : null) : null;
+  const tLat = target?.lat ?? null, tLon = target?.lon ?? null;
+  useEffect(() => {
+    if (tLat == null || tLon == null) return setNav(null);
+    let gone = false;
+    const ask = () => {
+      const p = pos.current;
+      if (!p) return;
+      taxiDriver.route({ lat: p.lat, lon: p.lon }, { lat: tLat, lon: tLon }, locale === 'ru' ? 'ru' : 'uz').then((r) => !gone && setNav(r)).catch(() => undefined);
+    };
+    ask();
+    const t = setInterval(ask, 15000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [tLat, tLon, me?.order?.id, me?.order?.state, locale, here == null]);
 
   // If the app was closed in the middle of a trip, the taximeter keeps counting; if it somehow is not running, start it again.
   useEffect(() => {
@@ -266,6 +330,29 @@ export default function TaxiDriver() {
     );
   }
 
+  const navEl = (o2: DriverOrder) => {
+    const tg = o2.state === 'in_trip' ? o2.destination : o2.pickup;
+    if (!tg || tg.lat == null || tg.lon == null) return <Box><Small>{L('Bu manzilning xaritada nuqtasi yo‘q: operator yoki mijozdan so‘rang.', 'У этого адреса нет точки на карте: уточните у оператора или клиента.')}</Small></Box>;
+    const step = nav?.steps?.[0];
+    return (
+      <View style={{ gap: 8 }}>
+        <WebMap
+          style={{ height: bigMap ? 430 : 230 }}
+          state={{ markers: [...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier' as const, label: '🚕' }] : []), { id: 'to', lat: tg.lat, lng: tg.lon, kind: 'pin' as const }], route: nav?.line, fit: true, follow: true }}
+        />
+        <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{nav ? `${String(nav.km).replace('.', ',')} km · ${nav.minutes} ${L('daq', 'мин')}` : '…'}</Text>
+            <Small>{step ? `${step.m >= 1000 ? `${(step.m / 1000).toFixed(1).replace('.', ',')} km` : `${step.m} m`} → ${step.text}` : nav?.approx ? L('Yo‘l xizmati javob bermadi: masofa taxminiy', 'Сервер маршрутов не ответил: расстояние примерное') : ''}</Small>
+          </View>
+          <Pressable onPress={() => setBigMap((v) => !v)} style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: G }}>
+            <Text style={{ color: G, fontFamily: B7, fontSize: 13 }}>{bigMap ? L('Kichik', 'Меньше') : L('Katta xarita', 'Карта больше')}</Text>
+          </Pressable>
+        </Box>
+      </View>
+    );
+  };
+
   const head = (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       <View style={{ flex: 1 }}>
@@ -311,17 +398,18 @@ export default function TaxiDriver() {
     return wrap(
       <>
         <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${o.state === 'assigned' ? L('Mijozga ketyapsiz', 'Едете к клиенту') : L('Mijozni kutyapsiz', 'Ждёте клиента')} · ${L('buyurtma', 'заказ')} ${o.id}`}</Text>
+        {navEl(o)}
         {points(o)}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><Btn title={L('Yo‘l', 'Маршрут')} bg="#fff" fg={G} border={G} onPress={() => route(o.pickup)} /></View>
+          <View style={{ flex: 1 }}><Btn title={L('Tashqi navigator', 'Внешний навигатор')} bg="#fff" fg={G} border={G} onPress={() => route(o.pickup)} /></View>
           <View style={{ flex: 1 }}><Btn title={L('Qo‘ng‘iroq', 'Позвонить')} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => call(o)} /></View>
         </View>
         <View style={{ marginTop: 'auto', gap: 10 }}>
           {o.state === 'assigned' ? (
-            <Btn big title={L('Men joydaman', 'Я на месте')} busy={busy === 'arrived'} onPress={() => act('arrived', () => taxiDriver.arrived(o.id))} />
+            <Slide title={L('Men joydaman', 'Я на месте')} busy={busy === 'arrived'} onDone={() => act('arrived', () => taxiDriver.arrived(o.id))} />
           ) : (
             <>
-              <Btn big title={L('Mijoz mashinada · boshlash', 'Клиент в машине · начать')} busy={busy === 'start'} onPress={() => startTrip(o)} />
+              <Slide title={L('Mijoz mashinada · boshlash', 'Клиент в машине · начать')} busy={busy === 'start'} onDone={() => startTrip(o)} />
               <Btn title={L('Mijoz chiqmadi', 'Клиент не вышел')} bg="#fff" fg={RED} border={RED} busy={busy === 'noshow'} onPress={() => Alert.alert(L('Mijoz chiqmadi', 'Клиент не вышел'), L('Buyurtma yopiladi', 'Заказ будет закрыт'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: () => act('noshow', () => taxiDriver.noShow(o.id)) }])} />
             </>
           )}
@@ -367,17 +455,17 @@ export default function TaxiDriver() {
           </Box>
         )}
         {o.destination && (
-          <Box style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <View style={{ flex: 1 }}><Small>{L('Qayerga', 'Куда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{o.destination.text}</Text></View>
-            <Btn title={L('Yo‘l', 'Маршрут')} bg="#fff" fg={G} border={G} onPress={() => route(o.destination)} />
-          </Box>
+          <>
+            <Box style={{ paddingVertical: 12 }}><Small>{L('Qayerga', 'Куда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{o.destination.text}</Text></Box>
+            {navEl(o)}
+          </>
         )}
         <View style={{ marginTop: 'auto', gap: 10 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}><Btn title={meta?.stopSince ? L('To‘xtash ketmoqda', 'Идёт остановка') : L('To‘xtash', 'Остановка')} bg={meta?.stopSince ? SOFT : '#fff'} fg={INK} border="#C9D3CD" onPress={() => toggleStop().then(tick)} /></View>
             <View style={{ flex: 1 }}><Btn title={L('Mijozga qo‘ng‘iroq', 'Позвонить клиенту')} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => call(o)} /></View>
           </View>
-          <Btn big title={L('Safarni tugatish', 'Завершить поездку')} bg={RED} busy={busy === 'finish'} onPress={() => finishTrip(o)} />
+          <Slide title={`${L('Safarni tugatish', 'Завершить поездку')} · ${money(r?.total)}`} color={RED} busy={busy === 'finish'} onDone={() => finishTrip(o)} />
         </View>
       </ScrollView>
     );
@@ -404,7 +492,7 @@ export default function TaxiDriver() {
         </Box>
       ))}
       <View style={{ marginTop: 'auto' }}>
-        <Btn title={L('Chiqish', 'Выйти из аккаунта водителя')} bg="transparent" fg={MUTE} onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await driverLogout(); setMe(null); setSigned(false); } }])} />
+        <Btn title={L('Chiqish', 'Выйти из аккаунта водителя')} bg="transparent" fg={MUTE} onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])} />
       </View>
     </>,
   );

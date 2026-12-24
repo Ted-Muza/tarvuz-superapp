@@ -16,6 +16,7 @@ import { font } from '@/go/ui/theme';
 import { useL } from '@/l';
 // Defines the taximeter's background task: it has to exist before Android delivers GPS fixes to a freshly started app.
 import '@/taxi-meter/task';
+import '@/taxi-meter/online';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
