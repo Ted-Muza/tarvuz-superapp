@@ -101,6 +101,7 @@ export default function TaxiDriver() {
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const pos = useRef<{ lat: number; lon: number; acc: number | null } | null>(null);
   const lastOffer = useRef<number | null>(null);
+  const wasOnline = useRef<boolean | null>(null);
   const meRef = useRef<DriverState | null>(null);
   meRef.current = me;
   const ruRef = useRef(ru);
@@ -128,7 +129,13 @@ export default function TaxiDriver() {
       const m = await taxiDriver.me();
       setMe(m);
       setError(null);
-      if (m.online) startOnline(m.id, 'Tarvuz Pro', ruRef.current ? 'Вы на линии' : 'Siz liniyadasiz', ruRef.current).catch(() => undefined);
+      // the background service follows the line state the server reports (also after the app is restarted, and when the
+      // server itself took a silent driver off the line)
+      if (wasOnline.current !== m.online) {
+        wasOnline.current = m.online;
+        if (m.online) startOnline(m.id, 'Tarvuz Pro', ruRef.current ? 'Вы на линии' : 'Siz liniyadasiz', ruRef.current).catch(() => undefined);
+        else stopOnline().catch(() => undefined);
+      }
       if (m.order?.state === 'offered') {
         setLeft(m.offerLeftS);
         if (lastOffer.current !== m.order.id) {
@@ -281,6 +288,7 @@ export default function TaxiDriver() {
       await taxiDriver.online(m.id, !m.online);
       if (!m.online) await startOnline(m.id, 'Tarvuz Pro', L('Siz liniyadasiz', 'Вы на линии'), ru).catch(() => undefined);
       else await stopOnline();
+      wasOnline.current = !m.online;
     });
 
   const meterOn = async () => {
