@@ -33,7 +33,7 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null 
     channels: {},
     deleted: [],
     hub: [], // ['start', name, need] | ['stop', name]
-    track: { fixes: 0, points: [], sends: 0, flushes: 0, last: null, forgets: 0, kept: [], speeds: [] },
+    track: { fixes: 0, points: [], sends: 0, flushes: 0, last: null, forgets: 0, kept: [], speeds: [], times: [] },
     handler: null,
     now: 1_800_000_000_000,
   };
@@ -103,6 +103,11 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null 
       './notify': notify,
       // the road itself is checked in courier-track.test.cjs: here only that every fix reaches it
       './track': {
+        // the time of a fix is checked in courier-track.test.cjs: here the receiver's stamp is passed on with the clock
+        fixTime: (stamp, now, offset) => {
+          state.track.times.push([stamp, now, offset]);
+          return stamp;
+        },
         sift: (road, fixes) => {
           state.track.fixes += fixes.length;
           state.track.kept.push(road.kept); // where the road stood when these fixes came
@@ -158,6 +163,7 @@ test('on shift in the background: every fix goes to the road, offers are asked f
   assert.equal(count(state, 'POST /couriers/me/location'), 0, 'no single positions any more');
   assert.equal(count(state, 'GET /couriers/me/offers'), 5);
   assert.deepEqual([...new Set(state.track.speeds)], [7.5], 'with the speed the receiver itself reports');
+  assert.deepEqual(state.track.times.at(-1), [state.now, state.now, 0], 'and its time weighed against the phone\'s clock');
   assert.equal(state.hydrated, true, 'the session is read from the disk before anything is sent');
   assert.equal(state.clockRestored, true);
   assert.deepEqual(state.rings, []);

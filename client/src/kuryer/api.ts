@@ -76,6 +76,9 @@ export function formFetch(url: string, init: { method?: string; body: FormData; 
   });
 }
 
+/** How long an ordinary request may take before it is given up as "no network". */
+const REQUEST_LIMIT_MS = 20_000;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -91,10 +94,19 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     if (isFormData) res = await formFetch(`${API_URL}${path}`, { method: options.method, body: options.body as FormData, headers });
     else {
-      const answer = await fetch(`${API_URL}${path}`, { ...options, headers });
-      // every answer says what time it is on the server: the courier's track is timed by it (clock.ts)
-      noteServerTime(answer.headers?.get?.('date'), sentAt, Date.now());
-      res = answer;
+      // A phone's request has no time limit of its own: on a network that neither answers nor refuses it would hang
+      // for minutes, and with it the button the courier pressed. (With the screen off the phone's timers sleep; there
+      // the background service bounds its requests itself — location-hub.ts: oneAtATime.)
+      const limit = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = limit ? setTimeout(() => limit.abort(), REQUEST_LIMIT_MS) : null;
+      try {
+        const answer = await fetch(`${API_URL}${path}`, { ...options, headers, ...(limit ? { signal: limit.signal } : {}) });
+        // every answer says what time it is on the server: the courier's track is timed by it (clock.ts)
+        noteServerTime(answer.headers?.get?.('date'), sentAt, Date.now());
+        res = answer;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
   } catch {
     throw new ApiError(0, "Internet aloqasi yo'q · Нет интернета");

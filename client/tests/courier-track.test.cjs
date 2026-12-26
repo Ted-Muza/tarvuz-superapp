@@ -23,10 +23,13 @@ function phone({ disk, server } = {}) {
   const api = {
     post: async (path, body) => {
       if (server.mode === 'down') throw new ApiError(0, 'no network');
+      if (server.mode === 'hang') await new Promise(() => undefined); // never answers
       if (path === '/couriers/me/locations') {
         if (server.mode === 'old') throw new ApiError(404, 'Cannot POST');
         if (server.mode === 'refuse') throw new ApiError(400, 'points must be a non-empty list');
         if (server.mode === 'expired') throw new ApiError(401, 'Unauthorized');
+        if (server.mode === 'broken') throw new ApiError(500, 'Internal server error');
+        if (server.mode === 'restarting') throw new ApiError(502, 'Bad gateway');
         server.batches.push(body.points.length);
         for (const p of body.points) if (!server.points.has(p.at)) server.points.set(p.at, p);
         if (server.mode === 'lost') throw new ApiError(0, 'the answer did not come back');
@@ -235,6 +238,29 @@ test('one fix from somewhere else is ignored; a new place the phone insists on i
   assert.ok(Math.abs(metres(points[0], HOME) - 3010) < 10);
 });
 
+test('the time of a fix: the receiver\'s stamp where it can be believed, the arrival where it cannot', () => {
+  const { track } = phone();
+  const now = T0;
+  // the usual: stamped by the phone's clock a moment ago, or handed over late in a batch
+  assert.equal(track.fixTime(now - 300, now), now - 300);
+  assert.equal(track.fixTime(now - 4 * 60_000, now), now - 4 * 60_000);
+  // a chip that stamps years off (the week counter of old receivers), no stamp at all, a stamp from the future
+  assert.equal(track.fixTime(now - 19.6 * 365 * 86_400_000, now), now);
+  assert.equal(track.fixTime(NaN, now), now);
+  assert.equal(track.fixTime(now + 60_000, now), now);
+  // the phone's clock is 7 minutes behind (the server's time = the phone's + 7 min)
+  const offset = 7 * 60_000;
+  assert.equal(track.fixTime(now - 300, now, offset), now - 300 + offset, 'stamped by the phone\'s clock: corrected');
+  assert.equal(track.fixTime(now + offset - 300, now, offset), now + offset - 300, 'stamped by the satellites: already right, not moved twice');
+  // …or 7 minutes ahead
+  assert.equal(track.fixTime(now - 300, now, -offset), now - 300 - offset);
+  assert.equal(track.fixTime(now - offset - 300, now, -offset), now - offset - 300);
+  // either way the result is never later than "now" by the server's clock by more than a few seconds
+  for (const stamp of [now - 300, now + offset - 300, now - offset - 300, now + 3_600_000, 0]) {
+    for (const o of [0, offset, -offset]) assert.ok(track.fixTime(stamp, now, o) <= now + o + 5000);
+  }
+});
+
 test('the times are the server\'s when the phone\'s clock is wrong', () => {
   const { track } = phone();
   const points = track.sift({ kept: null, mocked: 0 }, [fix(0), fix(5)], 300_000);
@@ -282,6 +308,20 @@ test('before "delivered" and at the end of the shift everything that waits is se
   assert.equal(await p.track.waiting(), 0);
   assert.equal(await p.track.flush(), true, 'nothing waiting: nothing sent');
   assert.deepEqual(p.server.batches, [250, 80], 'a full page per request, then what the open page has');
+});
+
+test('a network that neither answers nor refuses: "delivered" is held for the budget and no longer', async () => {
+  const p = phone();
+  const state = { kept: null, mocked: 0 };
+  await rideAndSend(p, 0, 20, state);
+  assert.equal(await p.track.flush(), true);
+  p.server.mode = 'hang';
+  await p.track.add(p.track.sift(state, [fix(20, 400), fix(21, 420)]));
+  const started = Date.now();
+  assert.equal(await p.track.flush(300), false);
+  const took = Date.now() - started;
+  assert.ok(took >= 250 && took < 1500, `gave up after ${took} ms`);
+  assert.equal(await p.track.waiting(), 2, 'and the points wait for a better moment');
 });
 
 test('ten minutes with no network: the whole stretch arrives when it is back', async () => {
@@ -394,6 +434,26 @@ test('a server that refuses every batch: after three the old way, so the courier
   assert.ok(p.server.single.length >= 10, `${p.server.single.length} single positions after the third refusal`);
   assert.ok(metres(p.server.single.at(-1), HOME) > 400, 'and they are where the courier is now');
   assert.ok((await p.track.waiting()) <= 2, 'nothing piles up behind a server that will not take it');
+});
+
+test('the batch request is broken on the server (500 every time): the old way after five; a restarting server is waited for', async () => {
+  const p = phone();
+  p.server.mode = 'broken';
+  const state = { kept: null, mocked: 0 };
+  await rideAndSend(p, 0, 30, state);
+  assert.ok(p.server.single.length >= 8, `${p.server.single.length} single positions once the batches were given up`);
+
+  // 502 while the server restarts (every update of Tarvuz Go): nothing is given up, the road waits and then goes whole
+  const q = phone();
+  q.server.mode = 'restarting';
+  const road2 = { kept: null, mocked: 0 };
+  await rideAndSend(q, 0, 60, road2);
+  assert.equal(q.server.single.length, 0);
+  assert.equal(await q.track.waiting(), 60);
+  q.server.mode = 'ok';
+  await rideAndSend(q, 60, 5, road2);
+  await q.track.flush();
+  assert.equal(q.server.points.size, 65);
 });
 
 test('the session ran out: the points wait for the courier to sign in again', async () => {
