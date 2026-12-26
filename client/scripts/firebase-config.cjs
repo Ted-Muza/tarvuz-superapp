@@ -15,9 +15,15 @@ const target = path.join(__dirname, '..', 'google-services.json');
 const wanted = process.env.APP_VARIANT === 'pro' ? 'uz.tarvuz.pro' : 'uz.tarvuz.app';
 const raw = (process.env.GOOGLE_SERVICES_JSON || '').trim();
 
+/** Said in the log and as a note on the run (GitHub shows notes on the run's page), so it is seen without opening the log. */
+function say(text) {
+  console.log(text);
+  if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Push::${text.replace(/\r?\n/g, ' ')}`);
+}
+
 function without(reason) {
   if (fs.existsSync(target)) fs.unlinkSync(target);
-  console.log(`Push: OFF for this build — ${reason}`);
+  say(`Push: OFF for this build — ${reason}`);
 }
 
 if (!raw) {
@@ -35,6 +41,6 @@ if (!raw) {
   else if (!packages.includes(wanted)) without(`the file has no app ${wanted} (it has: ${packages.join(', ') || 'none'}). Add the Android app ${wanted} in the Firebase console and put the new file into the secret`);
   else {
     fs.writeFileSync(target, JSON.stringify(parsed));
-    console.log(`Push: ON for this build — Firebase project ${parsed.project_info?.project_id ?? '?'}, app ${wanted}`);
+    say(`Push: ON for this build — Firebase project ${parsed.project_info?.project_id ?? '?'}, app ${wanted}`);
   }
 }
