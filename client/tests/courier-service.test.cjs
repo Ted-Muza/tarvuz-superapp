@@ -14,8 +14,8 @@ class ApiError extends Error {
   }
 }
 
-function phone({ token = 'session', offers = [], status = 'ONLINE', push = null } = {}) {
-  const store = storage();
+function phone({ token = 'session', offers = [], status = 'ONLINE', push = null, disk = undefined } = {}) {
+  const store = storage(disk); // the same disk again: the app was restarted (its memory is empty, its storage is not)
   if (push) store.disk.set('kuryer.push.v1', push);
   const state = {
     token,
@@ -281,25 +281,95 @@ test('our own ring in the shade is not taken for a push', async () => {
 
 // ---- what happens to his orders
 
-test('an order the dispatcher gave rings; one the courier took himself does not', async () => {
-  const { state, run } = phone();
+test('an order the dispatcher gave rings at once; one the courier took himself does not', async () => {
+  const { courier, state, run } = phone();
   state.appState = 'active'; // whatever is on the screen, this is watched
   await run(1); // the first look: nothing to compare with
   assert.equal(count(state, 'GET /couriers/me/deliveries'), 1);
+  // he answers "yes" to an offer on the screen: said to the service before the answer goes to the server
+  await courier.willTake('took-myself', 'Gusto');
   state.deliveries = [['took-myself', 'ASSIGNED']];
   await run(15);
   state.deliveries = [['took-myself', 'COURIER_ACCEPTED']]; // accepted a moment later
   await run(15);
   assert.equal(state.rings.length, 0);
-  state.deliveries = [['took-myself', 'COURIER_ACCEPTED'], ['from-dispatcher', 'ASSIGNED']];
+  // the dispatcher puts an order on him: the server accepts it for him at once, so it never waits for his "accept"
+  state.deliveries = [['took-myself', 'COURIER_ACCEPTED'], ['from-dispatcher', 'COURIER_ACCEPTED']];
   await run(15);
-  assert.equal(state.rings.length, 0, 'not on the first sight');
-  await run(15);
-  assert.equal(state.rings.length, 1);
+  assert.equal(state.rings.length, 1, 'on the first sight');
   assert.equal(state.rings[0].title, 'Sizga buyurtma biriktirildi · Вам назначен заказ');
   assert.deepEqual(state.rings[0].data, { type: 'courier', orderId: 'from-dispatcher' });
   await run(60);
   assert.equal(state.rings.length, 1, 'once');
+});
+
+test('another courier\'s order passed to him on the way rings too', async () => {
+  const { state, run } = phone();
+  state.deliveries = [['mine', 'IN_DELIVERY']];
+  await run(16);
+  state.deliveries = [['mine', 'IN_DELIVERY'], ['passed-on', 'PICKED_UP']];
+  await run(15);
+  assert.deepEqual(state.rings.map((r) => [r.title, r.data.orderId]), [['Sizga buyurtma biriktirildi · Вам назначен заказ', 'passed-on']]);
+});
+
+test('an order left waiting for his "accept" rings once, also when it was first seen that way', async () => {
+  const { state, run } = phone();
+  state.deliveries = [['waits', 'ASSIGNED']];
+  await run(2); // the first look of the shift: remembered, not rung for
+  assert.equal(state.rings.length, 0);
+  await run(15); // still waiting at the next look
+  assert.equal(state.rings.length, 1);
+  assert.deepEqual(state.rings[0].data, { type: 'courier', orderId: 'waits' });
+  await run(60);
+  assert.equal(state.rings.length, 1, 'once');
+});
+
+test('an offer he answered and did not get: nothing is said, neither "given" nor "taken away"', async () => {
+  const { courier, state, run } = phone();
+  await run(16); // the service has looked once: there is something to compare with
+  await courier.willTake('lost-race', 'Gusto'); // another courier was first: the order never becomes his
+  state.orders = { 'lost-race': new ApiError(403, 'Forbidden') };
+  await run(200);
+  assert.deepEqual(state.rings, []);
+  assert.equal(count(state, 'GET /orders/lost-race'), 0, 'not even asked about');
+  assert.deepEqual(JSON.parse(state.disk.get('kuryer.deliveries.v1')), {}, 'and forgotten');
+  // the same order given to him by the dispatcher later is news again
+  state.deliveries = [['lost-race', 'COURIER_ACCEPTED']];
+  await run(15);
+  assert.equal(state.rings.length, 1);
+});
+
+test('the service was looking at his deliveries at the very moment he answered: its list written over the mark does not make it ring', async () => {
+  const { courier, state, run } = phone();
+  await run(16);
+  await courier.willTake('raced', 'Gusto');
+  // what a look that had read the list a moment earlier leaves on the disk: the list without the mark
+  state.disk.set('kuryer.deliveries.v1', JSON.stringify({}));
+  state.deliveries = [['raced', 'COURIER_ACCEPTED']];
+  await run(30);
+  assert.deepEqual(state.rings, []);
+});
+
+test('the app was restarted between his answer and the next look: the mark is on the disk, no ring', async () => {
+  const first = phone();
+  await first.run(16);
+  await first.courier.willTake('kept', 'Gusto');
+  const again = phone({ disk: first.state.disk });
+  again.state.deliveries = [['kept', 'COURIER_ACCEPTED']];
+  await again.run(30);
+  assert.deepEqual(again.state.rings, []);
+  // and what the dispatcher gives after it still rings
+  again.state.deliveries = [['kept', 'COURIER_ACCEPTED'], ['given', 'COURIER_ACCEPTED']];
+  await again.run(15);
+  assert.deepEqual(again.state.rings.map((r) => r.data.orderId), ['given']);
+});
+
+test('he takes an offer before the service has looked at his deliveries: still no ring for it', async () => {
+  const { courier, state, run } = phone();
+  await courier.willTake('early', 'Gusto');
+  state.deliveries = [['early', 'COURIER_ACCEPTED']];
+  await run(40);
+  assert.deepEqual(state.rings, []);
 });
 
 test('an order cancelled or taken away rings; one the courier delivered does not', async () => {

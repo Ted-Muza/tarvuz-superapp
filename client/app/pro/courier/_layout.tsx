@@ -40,15 +40,16 @@ function Shell() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       {body}
     </View>
   );
 }
 
 /**
- * The Tarvuz Go courier's section of Tarvuz Pro: the same screens as the separate Tarvuz Kuryer app (shift, offers, deliveries,
- * earnings, profile), with the courier's own sign-in (the login and password the dispatcher gave) and its own dark-green look.
+ * The Tarvuz Go courier's section of Tarvuz Pro, made like the taxi driver's: one working screen (index.tsx) that leads the
+ * courier through the order step by step, and beside it the screens he only reads (deliveries, earnings, history, his work,
+ * profile). The courier signs in separately, with the login and password the dispatcher gave.
  */
 export default function CourierLayout() {
   return (

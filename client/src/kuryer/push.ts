@@ -93,8 +93,9 @@ export function listenCourierTaps(): void {
     if (fromServer) notePushTapped();
     try {
       const orderId = typeof data?.orderId === 'string' && data.orderId ? data.orderId : null;
-      // an offer, a cancelled or a changed order lead to the shift screen (the server says '/courier'); the rest to the order
-      if (orderId && (rungByPhone || data?.url !== '/courier')) router.push({ pathname: '/pro/courier/delivery/[id]', params: { id: orderId } });
+      // Everything leads to the courier's main screen; a notification about one order names it, and the screen shows that
+      // order (an offer, a cancelled or a changed order come without one from the server: '/courier').
+      if (orderId && (rungByPhone || data?.url !== '/courier')) router.navigate({ pathname: '/pro/courier', params: { order: orderId } });
       else router.navigate('/pro/courier');
     } catch {
       /* the screens are not ready yet: the app opens on its home */

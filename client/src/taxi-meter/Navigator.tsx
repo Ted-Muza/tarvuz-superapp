@@ -5,7 +5,7 @@ import { ActivityIndicator, Modal, Pressable, Text, Vibration, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { TAXI_CORE_URL } from '@/config';
-import { taxiDriver } from '@/taxiDriver';
+import { NavRoute, taxiDriver } from '@/taxiDriver';
 import { NavPoint, openExternalNav } from './extnav';
 
 // react-native-webview's class typings do not line up with the React 19 types yet
@@ -15,6 +15,8 @@ const B7 = 'Manrope_700Bold', B5 = 'Manrope_500Medium';
 
 type Pos = { lat: number; lon: number; heading: number; speed: number; acc: number };
 type Voice = 'ru' | 'uz' | 'none';
+/** Who answers with the way by road. */
+type RouteFn = (from: { lat: number; lon: number }, to: { lat: number; lon: number }, lang: 'ru' | 'uz') => Promise<NavRoute>;
 
 /**
  * The navigator built into Tarvuz Pro: the whole screen is our own map that turns with the car, with the next manoeuvre on
@@ -22,8 +24,10 @@ type Voice = 'ru' | 'uz' | 'none';
  * be improved without a new build of the app; this component feeds it the car's position once a second and the route from
  * our own route server, speaks what the page asks to say, and asks for a new route when the driver leaves the old one.
  * `children` is the order panel under the map (the step slider, the fare, the stop): the driver never has to leave the map.
+ * `route` is who answers with the way: the taxi driver's own session by default; a courier of Tarvuz Go passes his
+ * (kuryer/route.ts), because he is signed in to another server.
  */
-export default function Navigator({ target, ru, onClose, children }: { target: NavPoint; ru: boolean; onClose: () => void; children?: ReactNode }) {
+export default function Navigator({ target, ru, onClose, children, route }: { target: NavPoint; ru: boolean; onClose: () => void; children?: ReactNode; route?: RouteFn }) {
   const insets = useSafeAreaInsets();
   const web = useRef<{ injectJavaScript: (js: string) => void; reload: () => void } | null>(null);
   const ready = useRef(false);
@@ -36,6 +40,8 @@ export default function Navigator({ target, ru, onClose, children }: { target: N
   const [attempt, setAttempt] = useState(0);
   const tLat = target.lat, tLon = target.lon, tText = target.text;
   const lang = ru ? 'ru' : 'uz';
+  const routeFn = useRef<RouteFn>(route ?? taxiDriver.route);
+  routeFn.current = route ?? taxiDriver.route;
 
   // Which voice the phone has: Uzbek for the Uzbek interface when it is installed, otherwise Russian, otherwise silence.
   useEffect(() => {
@@ -65,7 +71,7 @@ export default function Navigator({ target, ru, onClose, children }: { target: N
       asking.current = true;
       askedAt.current = Date.now();
       try {
-        const r = await taxiDriver.route({ lat: p.lat, lon: p.lon }, { lat: tLat, lon: tLon }, lang);
+        const r = await routeFn.current({ lat: p.lat, lon: p.lon }, { lat: tLat, lon: tLon }, lang);
         hasRoute.current = true;
         run(`window.nav.route(${JSON.stringify(r)}${why ? `,'${why}'` : ''})`);
       } catch {

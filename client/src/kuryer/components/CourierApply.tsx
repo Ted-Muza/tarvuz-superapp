@@ -238,7 +238,7 @@ export default function CourierApply({ onBack }: { onBack: () => void }) {
               );
             })}
 
-            {error && <Txt style={{ color: '#ff9b9b', fontSize: 13, marginBottom: 10 }}>{error}</Txt>}
+            {error && <Txt style={{ color: c.hotInk, fontSize: 13, marginBottom: 10 }}>{error}</Txt>}
             <PrimaryButton title={busy ? L.sending : L.send} disabled={busy} onPress={submit} />
             <SecondaryButton title={L.back} onPress={goBack} style={{ marginTop: 10 }} />
           </Card>

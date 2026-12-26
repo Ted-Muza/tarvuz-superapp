@@ -2,7 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Linking, PanResponder, Pressable, ScrollView, Switch, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Switch, Text, Vibration, View } from 'react-native';
 import WebMap from '@/go/components/WebMap';
 import { useLocale } from '@/go/lib/i18n';
 import { useL } from '@/l';
@@ -15,12 +15,9 @@ import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
 import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiError, taxiDriver } from '@/taxiDriver';
 import { Field } from '@/ui';
+// the look (colours, letters, the button, the slider) is shared with the courier's section
+import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
 
-// The look follows the agreed mockups (driver: new order, driver: taximeter).
-const G = '#0F4D2E', GD = '#0A3520', RED = '#D62839', BG = '#EEF2EF', INK = '#14211A', MUTE = '#4D5E55', SOFT = '#E7F1EB', LINE = '#E1E7E3';
-// A stop on the way is shown in amber: the driver must see at a glance that the stop is being counted (and must not forget it).
-const AMBER = '#FFC400', AMBER_BG = '#FFF3C4', AMBER_INK = '#231A00', AMBER_LINE = '#E0A800';
-const H = 'Unbounded_600SemiBold', B7 = 'Manrope_700Bold', B6 = 'Manrope_600SemiBold', B5 = 'Manrope_500Medium';
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Shown at the bottom of the driver's screen: tells builds apart when a trip is compared with another taximeter. */
@@ -32,54 +29,6 @@ const hm = (d: string) => new Date(d).toLocaleTimeString('ru-RU', { hour: '2-dig
 type Live = { meter: MeterResult; receipt: Receipt; stopS: number; seconds: number; accuracy: number | null; fixes: number };
 type Ledger = { at: string; amount: number; kind: string; orderId: number | null; note: string | null }[];
 
-function Btn({ title, onPress, bg = G, fg = '#fff', border, busy, big }: { title: string; onPress: () => void; bg?: string; fg?: string; border?: string; busy?: boolean; big?: boolean }) {
-  return (
-    <Pressable onPress={busy ? undefined : onPress} style={({ pressed }) => ({ minHeight: big ? 64 : 52, borderRadius: 16, backgroundColor: bg, borderWidth: border ? 2 : 0, borderColor: border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: pressed ? 0.8 : 1 })}>
-      {busy ? <ActivityIndicator color={fg} /> : <Text style={{ color: fg, fontFamily: B7, fontSize: big ? 19 : 15, textAlign: 'center' }}>{title}</Text>}
-    </Pressable>
-  );
-}
-
-/**
- * A step of the order is confirmed by dragging the knob to the right end, not by a tap: a phone in a holder gets touched by
- * accident, and a trip must not start or end from that.
- */
-function Slide({ title, onDone, color = G, busy }: { title: string; onDone: () => void; color?: string; busy?: boolean }) {
-  const K = 56;
-  const x = useRef(new Animated.Value(0)).current;
-  const max = useRef(1);
-  const done = useRef(onDone);
-  done.current = onDone;
-  const off = useRef(!!busy);
-  off.current = !!busy;
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => !off.current,
-      onMoveShouldSetPanResponder: () => !off.current,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(max.current, g.dx))),
-      onPanResponderRelease: (_, g) => {
-        if (g.dx >= max.current * 0.85) {
-          Animated.timing(x, { toValue: max.current, duration: 90, useNativeDriver: false }).start(() => {
-            Vibration.vibrate(40);
-            done.current();
-            setTimeout(() => x.setValue(0), 700);
-          });
-        } else Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 0 }).start();
-      },
-    }),
-  ).current;
-  return (
-    <View onLayout={(e) => (max.current = Math.max(1, e.nativeEvent.layout.width - K - 8))} style={{ height: 64, borderRadius: 18, backgroundColor: color, justifyContent: 'center', padding: 4, overflow: 'hidden', opacity: busy ? 0.7 : 1 }}>
-      <Text style={{ position: 'absolute', left: K + 8, right: 12, textAlign: 'center', color: '#fff', fontFamily: B7, fontSize: 16 }}>{title}</Text>
-      <Animated.View {...pan.panHandlers} style={{ width: K, height: K, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ translateX: x }] }}>
-        {busy ? <ActivityIndicator color={color} /> : <Text style={{ color, fontSize: 22, fontFamily: B7 }}>›››</Text>}
-      </Animated.View>
-    </View>
-  );
-}
-const Box = ({ children, style }: { children: React.ReactNode; style?: object }) => <View style={[{ backgroundColor: '#fff', borderRadius: 16, padding: 16 }, style]}>{children}</View>;
-const Small = ({ children, color = MUTE }: { children: React.ReactNode; color?: string }) => <Text style={{ color, fontFamily: B5, fontSize: 12.5 }}>{children}</Text>;
 
 /**
  * The taxi driver's section of Tarvuz Pro: on the line, a new order with the countdown, the built-in navigator to the client,

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { CourierBalanceCard } from '@/kuryer/components/CourierBits';
-import CourierShell, { ShellPage } from '@/kuryer/components/CourierShell';
+import { Page } from '@/kuryer/pro-parts';
 import { api, ApiError } from '@/kuryer/api';
 import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
@@ -47,15 +47,13 @@ export default function EarningsScreen() {
   const max = summary ? Math.max(...summary.last7Days.map((d) => d.total), 1) : 1;
 
   return (
-    <CourierShell>
-      <ShellPage>
+    <Page title={t('earnings.title')}>
         {error && !summary ? (
           <Txt>{error}</Txt>
         ) : !summary ? (
           <Txt muted style={{ fontSize: 13 }}>{t('auth.loading')}</Txt>
         ) : (
           <>
-            <H style={{ fontSize: 22, letterSpacing: -0.44, marginTop: 4, marginBottom: 16 }}>{t('earnings.title')}</H>
             <CourierBalanceCard withHistory refreshKey={key} />
 <Press onPress={() => router.push('/pro/courier/history')} style={{ padding: 14, borderRadius: 14, marginBottom: 12, backgroundColor: c.card, borderWidth: 1, borderColor: c.line, alignItems: 'center' }}>
   <Txt weight={800}>📜 {locale === 'uz' ? 'Buyurtmalar tarixi' : 'История заказов'}</Txt>
@@ -117,7 +115,6 @@ export default function EarningsScreen() {
             ))}
           </>
         )}
-      </ShellPage>
-    </CourierShell>
+    </Page>
   );
 }

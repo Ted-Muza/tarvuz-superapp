@@ -1,0 +1,1023 @@
+import { useKeepAwake } from 'expo-keep-awake';
+import * as Location from 'expo-location';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, Vibration, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import WebMap from '@/go/components/WebMap';
+import { useLocale } from '@/go/lib/i18n';
+import { unitOf } from '@/go/lib/money';
+import { usePublicConfig } from '@/go/lib/public-config';
+import { usePolling } from '@/go/lib/use-polling';
+import { PRO_BUILD } from '@/config';
+import { notifyOffer, notifyOrderChange, playAlert } from '@/kuryer/alert';
+import { api, ApiError } from '@/kuryer/api';
+import { useAuth } from '@/kuryer/auth-context';
+import { clockOffset } from '@/kuryer/clock';
+import { leaveCourier } from '@/kuryer/components/BackToPro';
+import { CourierPowerTips } from '@/kuryer/components/CourierBits';
+import OrderChat from '@/kuryer/components/OrderChat';
+import { confirm, sendStep } from '@/kuryer/confirm';
+import { setShiftScreen, willTake } from '@/kuryer/location';
+import { Cant, Items, Meter, NavChoice, Notice, PayBox, Top, useNavChoice } from '@/kuryer/pro-parts';
+import { courierRoute } from '@/kuryer/route';
+import { useShift } from '@/kuryer/shift';
+import {
+  clientOf,
+  clock,
+  CourierOrder,
+  distanceText,
+  dropOf,
+  Goal,
+  isCourierCall,
+  itemCount,
+  metres,
+  money,
+  Offer,
+  payOf,
+  Point,
+  secondsLeft,
+  shopOf,
+  shopState,
+  splitOffers,
+  stageOf,
+  WAIT_HINT_S,
+  waitedS,
+} from '@/kuryer/steps';
+import { useL } from '@/l';
+import { B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
+import { NavPoint, openExternalNav } from '@/taxi-meter/extnav';
+import Navigator from '@/taxi-meter/Navigator';
+import type { NavRoute } from '@/taxiDriver';
+
+/** An order the courier holds, as the list of his open deliveries gives it (the server puts them in the order to do them). */
+type OpenDelivery = { id: string; order: { id: string; orderNumber?: number | null; status: string; partner?: { name?: string | null } | null; branch?: { id?: string; name?: string | null } | null } };
+type Today = { today: number; deliveriesToday: number; hoursOnlineToday: number };
+type Balance = { balance: number; blockBelow: number; blocked: boolean };
+type Settings = { groupPickupByBranch?: boolean; courierSelfReleaseEnabled?: boolean };
+/** What became of an order that is not the courier's job any more, said once on the whole screen. */
+type Ended = { number: string; kind: 'cancelled' | 'failed' | 'taken'; carrying: boolean };
+
+const numberOf = (o: { orderNumber?: number | null } | null | undefined) => (o?.orderNumber ? `№ ${o.orderNumber}` : '');
+/** Hours on the line as h:mm (2:05): the same in Uzbek and Russian. */
+const hoursText = (hours: number) => {
+  const total = Math.max(0, Math.round(hours * 60));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
+function KeepAwake() {
+  useKeepAwake(); // the screen stays on while the courier works: an order must be seen at once
+  return null;
+}
+
+/**
+ * The courier's section of Tarvuz Pro, made the way the taxi driver's section is (app/pro/taxi.tsx): one screen that shows
+ * the one thing to do now, and one slider that confirms it.
+ *
+ *   on the line → a new order with its countdown → to the restaurant → "picked up" → to the client → "I am here" → "delivered"
+ *
+ * What is on it at each step is a courier's, not a driver's: where to take the order from and its number to say at the
+ * counter, what is in the bag, who the client is and how to find the door, what to take from him (cash and the change, or
+ * nothing), the call and the chat. The steps and the words on them follow what courier services do (Yandex Delivery,
+ * Wolt, Glovo): the pick-up and the hand-over are each one confirmation, made at the place.
+ */
+export default function CourierHome() {
+  const L = useL();
+  const { locale, t } = useLocale();
+  const ru = locale === 'ru';
+  const { courier, refreshCourier } = useAuth();
+  const shift = useShift();
+  const nav = useNavChoice();
+  const config = usePublicConfig();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ order?: string }>();
+
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [deliveries, setDeliveries] = useState<OpenDelivery[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [order, setOrder] = useState<CourierOrder | null>(null);
+  const [done, setDone] = useState<CourierOrder | null>(null);
+  const [ended, setEnded] = useState<Ended | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now() + clockOffset());
+  const [here, setHere] = useState<Point | null>(null);
+  const [route, setRoute] = useState<NavRoute | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
+  const [cant, setCant] = useState(false);
+  const [chat, setChat] = useState(false);
+  const [contents, setContents] = useState(false);
+  const [today, setToday] = useState<Today | null>(null);
+  const [balance, setBalance] = useState<Balance | null>(null);
+  const [settings, setSettings] = useState<Settings>({});
+  /** the client moved the point or changed the address while the courier was on the way */
+  const [moved, setMoved] = useState(false);
+  /** how many looks in a row found the order his but not yet accepted (waiting for his "accept", or still being written over to him) */
+  const [waitsAccept, setWaitsAccept] = useState(0);
+  const [locating, setLocating] = useState<'busy' | 'ok' | 'fail' | null>(null);
+
+  const scroller = useRef<ScrollViewInstance>(null);
+  const pos = useRef<(Point & { accuracy: number | null }) | null>(null);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selected;
+  const orderRef = useRef<CourierOrder | null>(null);
+  orderRef.current = order;
+  const busyRef = useRef<string | null>(null);
+  /**
+   * Orders whose end the courier has just been shown, and when: a list of deliveries asked a moment earlier may still name
+   * one, and it must not come back onto the screen. Only for half a minute — the dispatcher can give him the same order again.
+   */
+  const finished = useRef(new Map<string, number>());
+  const justEnded = (id: string) => {
+    const at = finished.current.get(id);
+    return at != null && Date.now() - at < 30000;
+  };
+  const lastStart = useRef(0);
+  const lastAddress = useRef<string | null>(null);
+
+  const say = (e: unknown) => setError(e instanceof ApiError ? e.message : L('Internetni tekshiring', 'Проверьте интернет'));
+  // an error says what has just gone wrong: it does not stay on the screen once that is long past
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 15000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  // ── what the server says ────────────────────────────────────────────────────────────────────────────────────────
+
+  const loadDay = useCallback(() => {
+    api.get<Today>('/couriers/me/earnings').then(setToday).catch(() => undefined);
+    api.get<Balance>('/couriers/me/balance').then(setBalance).catch(() => undefined);
+  }, []);
+
+  /** The order on the screen has reached its end: delivered (the result is shown), or cancelled, stopped or taken away. */
+  const close = useCallback(
+    (o: CourierOrder | null, kind: 'done' | Ended['kind']) => {
+      const was = orderRef.current;
+      const id = o?.id ?? was?.id ?? selectedRef.current;
+      if (id) finished.current.set(id, Date.now());
+      if (kind === 'done' && o) setDone(o);
+      else {
+        Vibration.vibrate([0, 400, 200, 400]);
+        setEnded({ number: numberOf(o ?? was), kind: kind as Ended['kind'], carrying: ['toClient', 'atClient'].includes(stageOf(was?.status)) });
+      }
+      setSelected(null);
+      setOrder(null);
+      setNavOpen(false);
+      setCant(false);
+      setChat(false);
+      loadDay();
+    },
+    [loadDay],
+  );
+
+  /** The order on the screen, asked from the server. Gives the fresh order back (null: no answer, or it is not on the screen any more). */
+  const loadOrder = useCallback(async (): Promise<CourierOrder | null> => {
+    const id = selectedRef.current;
+    if (!id) return null;
+    let o: CourierOrder;
+    try {
+      o = await api.get<CourierOrder>(`/orders/${id}`);
+    } catch (e) {
+      // "not your delivery": the dispatcher gave it to another courier
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404) && selectedRef.current === id) close(null, 'taken');
+      return null;
+    }
+    if (selectedRef.current !== id) return null; // the courier has switched to another order meanwhile
+    const stage = stageOf(o.status);
+    if (stage === 'done') close(o, 'done');
+    else if (stage === 'off') close(o, o.status === 'CANCELLED' ? 'cancelled' : 'failed');
+    else {
+      setOrder(o);
+      setWaitsAccept((n) => (stage === 'assigned' ? n + 1 : 0));
+      // "Picked up" went through but the step after it did not (the network dropped between the two): finished quietly,
+      // so the client is told the courier is on the way.
+      if (o.status === 'PICKED_UP' && !busyRef.current && Date.now() - lastStart.current > 8000) {
+        lastStart.current = Date.now();
+        sendStep(o.id, 'start').catch(() => undefined);
+      }
+    }
+    return o;
+  }, [close]);
+
+  const loadDeliveries = useCallback(async () => {
+    try {
+      setDeliveries(await api.get<OpenDelivery[]>('/couriers/me/deliveries'));
+    } catch {
+      // the last list stays
+    }
+  }, []);
+
+  const loadOffers = useCallback(async () => {
+    try {
+      const fetched = await api.get<Offer[]>('/couriers/me/offers');
+      setOffers((prev) => (prev.length === fetched.length && prev.every((o, i) => o.id === fetched[i].id) ? prev : fetched));
+    } catch {
+      // the last list stays
+    }
+  }, []);
+
+  const isOnline = shift.isOnline;
+  useEffect(() => {
+    if (isOnline) loadOffers();
+    else setOffers([]);
+  }, [isOnline, loadOffers]);
+  // an offer waits about 20 seconds for an answer: it must be on the screen within a couple of them
+  usePolling(loadOffers, 2000, isOnline);
+  usePolling(loadDeliveries, 5000);
+  usePolling(() => void loadOrder(), 4000, !!selected);
+  // the dispatcher can end the shift or block the courier from the office
+  usePolling(() => void refreshCourier().catch(() => undefined), 20000);
+
+  useFocusEffect(
+    useCallback(() => {
+      // while this screen is in front it finds the offers itself; anywhere else the shift's background service does (and rings)
+      setShiftScreen(true);
+      loadDeliveries();
+      loadDay();
+      void loadOrder();
+      const tick = setInterval(() => {
+        setNow(Date.now() + clockOffset());
+        const p = pos.current;
+        if (p) setHere((h) => (h && Math.abs(h.lat - p.lat) < 0.00005 && Math.abs(h.lon - p.lon) < 0.00005 ? h : { lat: p.lat, lon: p.lon }));
+      }, 1000);
+      return () => {
+        setShiftScreen(false);
+        clearInterval(tick);
+      };
+    }, [loadDeliveries, loadDay, loadOrder]),
+  );
+
+  useEffect(() => {
+    api.get<Settings>('/couriers/me/dispatch-settings').then(setSettings).catch(() => undefined);
+  }, []);
+
+  // Where the phone is, for the map, the way and the distance to the restaurant. The permission is asked when the shift
+  // starts (after the courier has read why it is needed), never from here.
+  useFocusEffect(
+    useCallback(() => {
+      let sub: Location.LocationSubscription | undefined;
+      let gone = false;
+      (async () => {
+        const p = await Location.getForegroundPermissionsAsync().catch(() => null);
+        if (!p?.granted || gone) return;
+        sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 5 }, (l) => {
+          pos.current = { lat: l.coords.latitude, lon: l.coords.longitude, accuracy: l.coords.accuracy ?? null };
+        });
+        if (gone) sub.remove();
+      })();
+      return () => {
+        gone = true;
+        sub?.remove();
+      };
+      // asked again when the shift starts: that is when the permission is given
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOnline]),
+  );
+
+  // ── which order is on the screen ────────────────────────────────────────────────────────────────────────────────
+
+  // The first of his open deliveries, unless he chose another; never while the end of the last one is still being shown.
+  useEffect(() => {
+    if (selected || done || ended || !deliveries) return;
+    const next = deliveries.find((d) => !justEnded(d.order.id));
+    if (next) setSelected(next.order.id);
+  }, [deliveries, selected, done, ended]);
+
+  // A notification or the list of deliveries leads to one order: shown here while it is open, on its own page once it is not.
+  const wanted = typeof params.order === 'string' && params.order ? params.order : null;
+  const wantedDone = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wanted) wantedDone.current = null;
+    // once for each time it is asked: the list of deliveries comes again every few seconds, the courier's own choice stays
+    if (!wanted || !deliveries || wantedDone.current === wanted) return;
+    wantedDone.current = wanted;
+    router.setParams({ order: undefined });
+    if (deliveries.some((d) => d.order.id === wanted)) {
+      setDone(null);
+      setEnded(null);
+      setSelected(wanted);
+    } else if (!justEnded(wanted)) router.push({ pathname: '/pro/courier/delivery/[id]', params: { id: wanted } });
+  }, [wanted, deliveries]);
+
+  // another order chosen: its own details, from the start
+  useEffect(() => {
+    setOrder((o) => (o && o.id === selected ? o : null));
+    setRoute(null);
+    setMoved(false);
+    setCant(false);
+    setChat(false);
+    setContents(false);
+    setWaitsAccept(0);
+    setError(null);
+    lastAddress.current = null;
+    if (selected) void loadOrder();
+  }, [selected, loadOrder]);
+
+  // the pay for a delivered order is written a moment after it closes: asked again a few times instead of showing nothing
+  const doneId = done?.id;
+  const doneHasPay = done?.courierPay != null;
+  useEffect(() => {
+    if (!doneId || doneHasPay) return;
+    const timers = [700, 1600, 3000, 5000, 8000].map((ms) =>
+      setTimeout(() => {
+        api
+          .get<CourierOrder>(`/orders/${doneId}`)
+          .then((o) => setDone((d) => (d && d.id === o.id ? o : d)))
+          .catch(() => undefined);
+      }, ms),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [doneId, doneHasPay]);
+
+  // the client moved the point or changed the address on the way: said loudly
+  const addressKey = order ? `${order.deliveryLatitude ?? ''}|${order.deliveryLongitude ?? ''}|${order.deliveryComment ?? ''}|${order.receiverPhone ?? ''}` : null;
+  useEffect(() => {
+    if (addressKey === null) return;
+    if (lastAddress.current !== null && lastAddress.current !== addressKey) {
+      setMoved(true);
+      notifyOrderChange(L('Mijoz manzili yangilandi', 'Адрес клиента обновлён'), orderRef.current?.deliveryComment || '', String(orderRef.current?.id ?? ''));
+      Vibration.vibrate([0, 250, 120, 250]);
+    }
+    lastAddress.current = addressKey;
+  }, [addressKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── offers ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const { mine, open } = splitOffers(offers, now);
+  // a new offer rings: an order for this courier alone every 3 seconds until he answers, an open one once
+  const mineId = mine?.id;
+  useEffect(() => {
+    if (!mine) return;
+    const o = mine.delivery.order;
+    playAlert();
+    notifyOffer(L('Yangi buyurtma', 'Новый заказ'), [shopOf(o).name, `${money(o.total)} ${unitOf(o.currency, t)}`].filter(Boolean).join(' · '), mine.id);
+    const timer = setInterval(playAlert, 3000);
+    return () => clearInterval(timer);
+  }, [mineId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rung = useRef(new Set<string>());
+  const openIds = open.map((o) => o.id).join(',');
+  useEffect(() => {
+    const fresh = open.filter((offer) => !rung.current.has(offer.id));
+    for (const offer of fresh) rung.current.add(offer.id);
+    // several open orders that came together ring once between them
+    const first = fresh[0];
+    if (!first) return;
+    const o = first.delivery.order;
+    playAlert();
+    notifyOffer(L('Bo‘sh buyurtma', 'Свободный заказ'), [shopOf(o).name, `${money(o.total)} ${unitOf(o.currency, t)}`].filter(Boolean).join(' · '), first.id);
+  }, [openIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── the way ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  const stage = order ? stageOf(order.status) : null;
+  const shop = order ? shopOf(order) : null;
+  const drop = order ? dropOf(order, ru) : null;
+  /** where the courier drives now: the restaurant until the order is picked up, then the client */
+  const target: NavPoint | null =
+    !order || !shop || !drop
+      ? null
+      : stage === 'assigned' || stage === 'toShop'
+        ? { lat: shop.point?.lat ?? null, lon: shop.point?.lon ?? null, text: [shop.name, shop.address].filter(Boolean).join(', ') }
+        : stage === 'toClient'
+          ? { lat: drop.point?.lat ?? null, lon: drop.point?.lon ?? null, text: drop.main }
+          : null;
+  const tLat = target?.lat ?? null;
+  const tLon = target?.lon ?? null;
+  const noPos = here == null;
+  useEffect(() => {
+    if (tLat == null || tLon == null) return setRoute(null);
+    let gone = false;
+    const ask = () => {
+      const p = pos.current;
+      if (!p) return;
+      courierRoute({ lat: p.lat, lon: p.lon }, { lat: tLat, lon: tLon }, ru ? 'ru' : 'uz')
+        .then((r) => !gone && setRoute(r))
+        .catch(() => undefined);
+    };
+    ask();
+    const timer = setInterval(ask, 15000);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [tLat, tLon, order?.id, stage, ru, noPos]);
+
+  // He has reached the restaurant: a refusal of "picked up" for being far from it is not true any more.
+  const atCounter = stage === 'toShop' && !!shop && shopState(pos.current, shop.point).near;
+  useEffect(() => {
+    if (atCounter) setError(null);
+  }, [atCounter]);
+
+  /** Opens the way to the point: in our own navigator, or in the outside app the courier chose. */
+  const openNav = (p: NavPoint | null) => {
+    if (!p) return;
+    if (nav.app === 'tarvuz' && p.lat != null && p.lon != null) return setNavOpen(true);
+    openExternalNav(nav.app, p, pos.current).then((ok) => {
+      if (!ok) Alert.alert(L('Navigator', 'Навигатор'), L('Telefonda navigator ilovasi topilmadi.', 'На телефоне не нашлось программы-навигатора.'));
+    });
+  };
+  // Our navigator closes when there is nowhere to drive (at the client's door, the order ended), and, if the courier asked
+  // for it, opens by itself when an order is taken and when it is picked up.
+  const navStep = order && stage ? `${order.id}:${stage}` : '';
+  const navStepWas = useRef('');
+  useEffect(() => {
+    const was = navStepWas.current;
+    navStepWas.current = navStep;
+    if (was !== navStep) {
+      setError(null); // what went wrong at the last step is not this step's news
+      scroller.current?.scrollTo({ y: 0, animated: false }); // and the new step is read from its top
+    }
+    const driving = stage === 'toShop' || stage === 'toClient';
+    if (!driving) return setNavOpen(false);
+    if (was === navStep || !nav.auto) return;
+    if (was !== '' && target && target.lat != null && target.lon != null) openNav(target); // not on the first look after the app was opened
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navStep, nav.auto]);
+
+  // ── what the courier does ───────────────────────────────────────────────────────────────────────────────────────
+
+  const act = async (key: string, fn: () => Promise<unknown>) => {
+    if (busyRef.current) return;
+    busyRef.current = key;
+    setBusy(key);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      say(e);
+    } finally {
+      busyRef.current = null;
+      setBusy(null);
+    }
+  };
+
+  /** The courier confirmed a step of the order on the screen. */
+  const step = (goal: Goal) =>
+    act(goal, async () => {
+      const o = orderRef.current;
+      if (!o) return;
+      const before = stageOf(o.status);
+      try {
+        await confirm(o.id, o.status, goal);
+      } catch (e) {
+        // What the courier confirmed may have gone through with only the step after it lost ("picked up" yes, "on the
+        // way" no): the screen follows the order, and the rest is finished by itself.
+        const fresh = await loadOrder();
+        if (fresh && stageOf(fresh.status) !== before) return;
+        throw e;
+      }
+      await loadOrder();
+    });
+
+  const respond = (offer: Offer, accept: boolean) =>
+    act(`${accept ? 'take' : 'refuse'}:${offer.id}`, async () => {
+      const orderId = offer.delivery.order.id;
+      try {
+        // the shift's service must not ring "an order was given to you" for an order he is taking himself
+        if (accept) await willTake(orderId, shopOf(offer.delivery.order).name).catch(() => undefined);
+        const result = await api.post<{ accepted: boolean }>(`/couriers/offers/${offer.id}/respond`, { accept });
+        setOffers((prev) => prev.filter((o) => o.id !== offer.id));
+        if (!result.accepted) return;
+        finished.current.delete(orderId);
+        // with an order already in hand the new one waits its turn in the list above; otherwise it is the screen
+        if (!selectedRef.current) {
+          setDone(null);
+          setEnded(null);
+          setSelected(orderId);
+        }
+        await loadDeliveries();
+      } catch (e) {
+        setOffers((prev) => prev.filter((o) => o.id !== offer.id));
+        if (e instanceof ApiError && /already been responded to|^Offer not found|has expired/i.test(e.message)) {
+          throw new ApiError(e.status, L('Bu buyurtma endi mavjud emas: uni boshqa kuryer olgan yoki vaqti tugagan', 'Этот заказ уже недоступен: его взял другой курьер или время вышло'));
+        }
+        throw e;
+      }
+    });
+
+  const updateLocation = async () => {
+    setLocating('busy');
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      if (!perm.granted) throw new Error('denied');
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      await api.post('/couriers/me/location', { latitude: p.coords.latitude, longitude: p.coords.longitude, ...(p.coords.accuracy != null ? { accuracy: p.coords.accuracy } : {}) });
+      setLocating('ok');
+    } catch {
+      setLocating('fail');
+    }
+  };
+
+  const call = (phone: string | null | undefined) => {
+    if (phone) Linking.openURL(`tel:${phone}`).catch(() => undefined);
+  };
+
+  // ── the screen ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+  if (!courier) return null;
+  const SUM = unitOf(order?.currency ?? done?.currency, t);
+  const blocked = courier.status === 'BLOCKED';
+  const pill = (green = false) => (
+    <View style={{ backgroundColor: green ? GD : isOnline ? SOFT : '#fff', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 }}>
+      <Text style={{ color: green ? '#fff' : isOnline ? G : MUTE, fontFamily: B6, fontSize: 13 }}>{isOnline ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')}</Text>
+    </View>
+  );
+  const err = error ? <Text style={{ color: RED, fontFamily: B6, fontSize: 14 }}>{error}</Text> : null;
+  const head = (
+    <View>
+      <View>
+        <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }} numberOfLines={1}>{courier.fullName}</Text>
+        <Small>
+          {[
+            { WALK: L('Piyoda', 'Пешком'), BICYCLE: L('Velosiped', 'Велосипед'), MOTORCYCLE: L('Skuter / moto', 'Скутер / мото'), CAR: L('Avtomobil', 'Автомобиль') }[courier.vehicle] ?? courier.vehicle,
+            typeof courier.rating === 'number' ? `★ ${courier.rating.toFixed(1)}` : null,
+            balance ? `${L('balans', 'баланс')} ${money(balance.balance)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </Small>
+      </View>
+    </View>
+  );
+  /** A working screen: the top line, the scrolling page, and the one action of the step fixed at the bottom. */
+  const frame = (children: React.ReactNode, bottom?: React.ReactNode, extra?: React.ReactNode) => (
+    <View style={{ flex: 1, backgroundColor: BG }}>
+      {(isOnline || !!order) && <KeepAwake />}
+      <Top title={L('Kuryer', 'Курьер')} onBack={leaveCourier} right={pill()} />
+      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 12, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+      {bottom ? <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: Math.max(12, insets.bottom + 6), gap: 8, backgroundColor: BG, borderTopWidth: 1, borderTopColor: LINE }}>{bottom}</View> : null}
+      {extra}
+    </View>
+  );
+  /** What an order pays the courier, in one line (the first order of a client is delivered free: the platform pays him). */
+  const earnLine = (o: CourierOrder, pay: number | null | undefined) =>
+    pay == null
+      ? isCourierCall(o)
+        ? L('To‘lov yetkazib berish joyiga qarab aniqlanadi', 'Оплата определится по месту доставки')
+        : null
+      : Number(o.deliveryFeeWaived ?? 0) > 0
+        ? `${L('Bepul yetkazib berish (1-buyurtma): mijozdan yetkazish puli olinmaydi. Balansingizga', 'Бесплатная доставка (первый заказ): с клиента за доставку не берите. Вам на баланс')} ${money(pay)} ${unitOf(o.currency, t)}`
+        : `${L('Siz topasiz', 'Вы заработаете')} ${money(pay)} ${unitOf(o.currency, t)}`;
+  const payChip = (o: CourierOrder) => {
+    const p = payOf(o);
+    return p.kind === 'cash' ? L('Naqd', 'Наличные') : p.kind === 'paid' ? L('To‘langan', 'Оплачено') : p.kind === 'meter' ? L('Hisoblagich bo‘yicha', 'По счётчику') : p.method === 'card' ? L('Karta', 'Карта') : L('Onlayn', 'Онлайн');
+  };
+
+  // ---- a new order for this courier: the whole screen, with the countdown ----
+  if (mine && !busy?.match(/^(accept|pickup|arrived|delivered)$/)) {
+    const o = mine.delivery.order;
+    const from = shopOf(o);
+    const to = dropOf(o, ru);
+    const count = itemCount(o);
+    const pay = earnLine(o, mine.courierPay);
+    return (
+      <View style={{ flex: 1, backgroundColor: G }}>
+        <KeepAwake />
+        <StatusBar style="light" />
+        <Top title={L('Kuryer', 'Курьер')} onBack={leaveCourier} right={pill(true)} green />
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 16, flexGrow: 1, paddingBottom: Math.max(20, insets.bottom + 12) }}>
+          <View style={{ alignItems: 'center', gap: 2 }}>
+            <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 14 }}>{L('Yangi buyurtma · javob bering', 'Новый заказ · ответьте за')}</Text>
+            <Text style={{ color: '#fff', fontFamily: H, fontSize: 56, lineHeight: 64 }}>{secondsLeft(mine.expiresAt, now)}</Text>
+            <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 14 }}>{L('soniya', 'секунд')}</Text>
+          </View>
+          <Box style={{ gap: 14, borderRadius: 18 }}>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {[payChip(o), count > 0 ? `${count} ${L('dona', 'шт.')}` : L('Faqat yetkazib berish', 'Только доставка'), o.distanceKm != null ? `${String(o.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null].filter(Boolean).map((text, i) => (
+                <View key={i} style={{ backgroundColor: i === 0 ? SOFT : '#F1F5F2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}>
+                  <Text style={{ color: i === 0 ? G : '#33443B', fontFamily: B7, fontSize: 12 }}>{text}</Text>
+                </View>
+              ))}
+            </View>
+            <View style={{ gap: 12 }}>
+              <View>
+                <Small>{L('Olib ketish', 'Забрать')}</Small>
+                <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{from.name || '—'}</Text>
+                {!!from.address && <Small>{from.address}</Small>}
+              </View>
+              <View>
+                <Small>{L('Yetkazish', 'Доставить')}</Small>
+                <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{to.main || '—'}</Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
+              <View>
+                <Small>{isCourierCall(o) ? L('Yetkazish narxi', 'Цена доставки') : L('Buyurtma summasi', 'Сумма заказа')}</Small>
+                <Text style={{ color: INK, fontFamily: B7, fontSize: 26 }}>{`${money(o.total)} ${unitOf(o.currency, t)}`}</Text>
+              </View>
+            </View>
+            {!!pay && <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{pay}</Text>}
+            {!!o.comment && <Small>{`${L('Izoh', 'Комментарий')}: ${o.comment}`}</Small>}
+          </Box>
+          {error ? <Text style={{ color: '#fff', fontFamily: B6 }}>{error}</Text> : null}
+          <View style={{ marginTop: 'auto', gap: 10 }}>
+            <Btn big title={L('Buyurtmani qabul qilish', 'Принять заказ')} bg="#fff" fg={G} busy={busy === `take:${mine.id}`} onPress={() => respond(mine, true)} />
+            <Btn title={L('Rad etish', 'Отказаться')} bg="transparent" border="#fff" busy={busy === `refuse:${mine.id}`} onPress={() => respond(mine, false)} />
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ---- the order just delivered: what the courier earned ----
+  if (done) {
+    const pay = payOf(done);
+    const took = done.delivery?.acceptedAt && done.delivery?.deliveredAt ? Math.max(1, Math.round((new Date(done.delivery.deliveredAt).getTime() - new Date(done.delivery.acceptedAt).getTime()) / 60000)) : null;
+    return frame(
+      <>
+        {head}
+        <View style={{ backgroundColor: G, borderRadius: 20, padding: 22, alignItems: 'center', gap: 4 }}>
+          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 13 }}>{`${L('Buyurtma', 'Заказ')} ${numberOf(done)} ${L('yetkazildi', 'доставлен')}`}</Text>
+          {done.courierPay != null ? <Text style={{ color: '#fff', fontFamily: H, fontSize: 48, lineHeight: 58 }}>{money(done.courierPay)}</Text> : <ActivityIndicator color="#fff" style={{ marginVertical: 14 }} />}
+          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 15 }}>{done.courierPay != null ? `${SUM} · ${L('sizning daromadingiz', 'ваш заработок')}` : L('daromad hisoblanmoqda…', 'заработок считается…')}</Text>
+        </View>
+        <Box style={{ gap: 6 }}>
+          {pay.kind === 'cash' && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${L('Mijozdan naqd olindi', 'С клиента получено наличными')}: ${money(pay.amount)} ${SUM}`}</Text>}
+          {pay.kind === 'meter' && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${L('Qabul qiluvchidan hisoblagich bo‘yicha', 'С получателя по счётчику')}: ${money(done.total)} ${SUM}`}</Text>}
+          {pay.kind === 'paid' && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Buyurtma oldindan to‘langan', 'Заказ был оплачен заранее')}</Text>}
+          {Number(done.deliveryFeeWaived ?? 0) > 0 && <Small>{L('Bepul yetkazib berish (1-buyurtma): pul balansingizga tushadi.', 'Бесплатная доставка (первый заказ): деньги придут на ваш баланс.')}</Small>}
+          <Small>{[shopOf(done).name, dropOf(done, ru).main].filter(Boolean).join(' → ')}</Small>
+          {took != null && <Small>{`${L('Yetkazish vaqti', 'Доставка заняла')} ${took} ${L('daq', 'мин')}`}</Small>}
+        </Box>
+        {err}
+      </>,
+      <Btn big title={L('Tayyor', 'Готово')} onPress={() => setDone(null)} />,
+    );
+  }
+
+  // ---- the order was cancelled, stopped or given to another courier ----
+  if (ended) {
+    const title = [
+      L('Buyurtma', 'Заказ'),
+      ended.number,
+      ended.kind === 'cancelled' ? L('bekor qilindi', 'отменён') : ended.kind === 'taken' ? L('sizdan olindi', 'снят с вас') : L('to‘xtatildi', 'остановлен'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const text =
+      ended.kind === 'cancelled'
+        ? L('Uni yetkazish shart emas.', 'Доставлять его не нужно.')
+        : ended.kind === 'taken'
+          ? L('U boshqa kuryerga berildi.', 'Его передали другому курьеру.')
+          : L('Yetkazishda muammo: dispetcher bilan bog‘laning.', 'Проблема с доставкой: свяжитесь с диспетчером.');
+    return frame(
+      <>
+        {head}
+        <Box style={{ gap: 8, borderWidth: 2, borderColor: RED }}>
+          <Text style={{ color: RED, fontFamily: H, fontSize: 18 }}>{title}</Text>
+          <Text style={{ color: INK, fontFamily: B6, fontSize: 16 }}>{text}</Text>
+          {ended.carrying && <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{L('Buyurtma sizda: nima qilishni dispetcherdan so‘rang.', 'Заказ у вас: спросите у диспетчера, что с ним делать.')}</Text>}
+        </Box>
+        {!!config?.supportPhone && <Btn title={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => call(config.supportPhone)} />}
+      </>,
+      <Btn big title={L('Tushunarli', 'Понятно')} onPress={() => setEnded(null)} />,
+    );
+  }
+
+  // ---- an order in hand: one step on the screen ----
+  if (selected) {
+    if (!order || !stage || !shop || !drop) return frame(<>{head}{err ?? <ActivityIndicator color={G} style={{ marginTop: 40 }} />}</>);
+    const number = numberOf(order);
+    const client = clientOf(order);
+    const pay = payOf(order);
+    const count = itemCount(order);
+    const courierCall = isCourierCall(order);
+    const at = shopState(pos.current, shop.point);
+    const atShop = stage === 'toShop' && at.near;
+    const beforePickup = stage === 'assigned' || stage === 'toShop';
+    const waited = waitedS(order, now);
+    const phoneRow = (
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {client.phone ? <View style={{ flex: 1 }}><Btn title={L('Qo‘ng‘iroq', 'Позвонить')} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => call(client.phone)} /></View> : null}
+        {/* a client who came through Telegram has no chat here: the dispatcher reaches him */}
+        {!String(order.client?.phone ?? '').startsWith('tg:') && <View style={{ flex: 1 }}><Btn title={chat ? L('Chatni yopish', 'Скрыть чат') : L('Chat', 'Чат')} bg="#fff" fg={G} border={G} onPress={() => setChat((v) => !v)} /></View>}
+      </View>
+    );
+    const queue =
+      deliveries && deliveries.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {deliveries.map((d) => {
+            const on = d.order.id === selected;
+            return (
+              <Pressable key={d.order.id} onPress={() => setSelected(d.order.id)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: on ? G : '#fff', borderWidth: 1, borderColor: on ? G : '#C9D3CD' }}>
+                <Text style={{ color: on ? '#fff' : INK, fontFamily: B7, fontSize: 13 }}>{[numberOf(d.order), d.order.partner?.name].filter(Boolean).join(' · ') || '—'}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null;
+    const mapEl = target ? (
+      <View style={{ gap: 8 }}>
+        {target.lat != null && target.lon != null && (
+          <WebMap
+            style={{ height: 180 }}
+            state={{
+              markers: [
+                ...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier' as const, label: '🛵' }] : []),
+                beforePickup ? { id: 'to', lat: target.lat, lng: target.lon, kind: 'shop' as const, label: '🏪' } : { id: 'to', lat: target.lat, lng: target.lon, kind: 'pin' as const },
+              ],
+              route: route?.line,
+              fit: true,
+              follow: true,
+            }}
+          />
+        )}
+        <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>
+              {target.lat == null || target.lon == null
+                ? L('Xaritada nuqta yo‘q', 'Нет точки на карте')
+                : route
+                  ? `${String(route.km).replace('.', ',')} ${L('km', 'км')} · ${route.minutes} ${L('daq', 'мин')}`
+                  : here
+                    ? `≈ ${distanceText(metres(here, { lat: target.lat, lon: target.lon }), ru)}` // until the way by road comes (or when the route server is silent): as the crow flies
+                    : '—'}
+            </Text>
+            <Small>
+              {target.lat == null || target.lon == null
+                ? L('Navigator manzilni nomi bo‘yicha qidiradi', 'Навигатор поищет адрес по названию')
+                : route?.steps?.[0]
+                  ? `${distanceText(route.steps[0].m, ru)} → ${route.steps[0].text}`
+                  : route?.approx
+                    ? L('Yo‘l xizmati javob bermadi: masofa taxminiy', 'Сервер маршрутов не ответил: расстояние примерное')
+                    : noPos
+                      ? L('Joylashuvingiz aniqlanmadi: telefonda geolokatsiyani yoqing', 'Ваше место не определено: включите геолокацию на телефоне')
+                      : L('To‘g‘ri chiziq bo‘yicha · yo‘nalish qurilmoqda', 'По прямой · маршрут строится')}
+            </Small>
+          </View>
+          <Pressable onPress={() => openNav(target)} style={({ pressed }) => ({ paddingHorizontal: 18, height: 56, borderRadius: 14, backgroundColor: G, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+            <Text style={{ color: '#fff', fontFamily: B7, fontSize: 16 }}>{L('Navigator', 'Навигатор')}</Text>
+          </Pressable>
+        </Box>
+      </View>
+    ) : null;
+    const numberBox = number ? (
+      <Box style={atShop ? { backgroundColor: G, alignItems: 'center', gap: 2 } : { alignItems: 'center', gap: 2 }}>
+        <Small color={atShop ? '#D5E6DA' : MUTE}>{L('Buyurtma raqami — muassasada ayting', 'Номер заказа — назовите в заведении')}</Small>
+        <Text style={{ color: atShop ? '#fff' : INK, fontFamily: H, fontSize: 36, lineHeight: 46 }}>{number}</Text>
+        {!!order.posNumber && <Text style={{ color: atShop ? '#fff' : INK, fontFamily: B7, fontSize: 15 }}>{`${L('Restoran cheki', 'Чек ресторана')} № ${order.posNumber}`}</Text>}
+      </Box>
+    ) : null;
+    const itemsBox = (openAlways: boolean) =>
+      count > 0 ? (
+        <Box style={{ gap: 10 }}>
+          <Pressable disabled={openAlways} onPress={() => setContents((v) => !v)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Buyurtma tarkibi', 'Состав заказа')} · ${count} ${L('dona', 'шт.')}`}</Text>
+            {!openAlways && <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{contents ? L('Yopish', 'Скрыть') : L('Ko‘rsatish', 'Показать')}</Text>}
+          </Pressable>
+          {(openAlways || contents) && <Items items={order.items ?? []} />}
+          {openAlways && <Small>{L('Olayotganda ro‘yxat bo‘yicha tekshiring.', 'Проверьте по списку, когда забираете.')}</Small>}
+        </Box>
+      ) : courierCall ? (
+        <Box><Small>{L('Restoran buyurtmasi — faqat yetkazib berish', 'Заказ ресторана — только доставка')}</Small></Box>
+      ) : null;
+    const cantEl = cant ? (
+      <Cant orderId={order.id} carrying={!beforePickup} L={L} onClose={() => setCant(false)} onReleased={() => close(null, 'taken')} />
+    ) : settings.courierSelfReleaseEnabled ? (
+      <Btn title={L('Yetkaza olmayman — dispetcherga xabar berish', 'Не могу доставить — сообщить диспетчеру')} bg="transparent" fg={RED} onPress={() => setCant(true)} />
+    ) : null;
+    const links = (
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18, flexWrap: 'wrap', paddingVertical: 4 }}>
+        {(
+          [
+            [L('Yetkazishlar', 'Доставки'), '/pro/courier/deliveries'],
+            [L('Daromad', 'Заработок'), '/pro/courier/earnings'],
+            [L('Profil', 'Профиль'), '/pro/courier/profile'],
+          ] as const
+        ).map(([title, href]) => (
+          <Pressable key={href} hitSlop={8} onPress={() => router.push(href)}>
+            <Text style={{ color: MUTE, fontFamily: B6, fontSize: 13, textDecorationLine: 'underline' }}>{title}</Text>
+          </Pressable>
+        ))}
+      </View>
+    );
+    // other orders to take from the same restaurant: both in one visit
+    const sameShop = settings.groupPickupByBranch && beforePickup && order.branch?.id ? (deliveries ?? []).filter((d) => d.order.id !== order.id && d.order.branch?.id === order.branch?.id && ['ASSIGNED', 'COURIER_ACCEPTED'].includes(d.order.status)) : [];
+    /** Our navigator over the whole screen, with the step under the map: the courier never has to leave the map to confirm. */
+    const navModal = (panel: React.ReactNode) =>
+      navOpen && target && target.lat != null && target.lon != null ? (
+        <Navigator target={target} ru={ru} onClose={() => setNavOpen(false)} route={courierRoute}>
+          {error ? <Text style={{ color: RED, fontFamily: B6, fontSize: 13 }}>{error}</Text> : null}
+          {panel}
+        </Navigator>
+      ) : null;
+    const navPanel = (label: string, text: string, phone: string | null, slide: React.ReactNode) => (
+      <>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Small>{label}</Small>
+            <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{text}</Text>
+          </View>
+          {phone ? (
+            <Pressable onPress={() => call(phone)} style={({ pressed }) => ({ paddingHorizontal: 16, height: 52, borderRadius: 14, borderWidth: 1, borderColor: '#C9D3CD', backgroundColor: '#fff', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+              <Text style={{ color: INK, fontFamily: B7, fontSize: 14 }}>{L('Qo‘ng‘iroq', 'Позвонить')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {slide}
+      </>
+    );
+
+    // -- to the restaurant, and at its counter --
+    if (beforePickup) {
+      const earn = earnLine(order, order.courierPay);
+      const slide =
+        stage === 'toShop' ? (
+          <Slide title={L('Buyurtmani oldim', 'Забрал заказ')} busy={busy === 'pickup'} onDone={() => step('pickup')} />
+        ) : order.status === 'ASSIGNED' && waitsAccept >= 2 ? (
+          // the dispatcher's order waits for his word (one he took himself passes this state in a moment, without the button)
+          <Btn big title={L('Buyurtmani qabul qilish', 'Принять заказ')} busy={busy === 'accept'} onPress={() => step('accept')} />
+        ) : (
+          <View style={{ minHeight: 64, justifyContent: 'center', gap: 6 }}>
+            <ActivityIndicator color={G} />
+            {waitsAccept >= 6 && <Small>{L('Buyurtma rasmiylashtirilmoqda. Uzoq davom etsa — dispetcherga qo‘ng‘iroq qiling.', 'Заказ оформляется. Если это длится долго — позвоните диспетчеру.')}</Small>}
+          </View>
+        );
+      return frame(
+        <>
+          {head}
+          {queue}
+          <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>
+            {`${stage === 'assigned' ? L('Buyurtma sizga biriktirildi', 'Заказ назначен вам') : atShop ? L('Siz muassasa yonidasiz', 'Вы у заведения') : L('Muassasaga ketyapsiz', 'Едете в заведение')}${number ? ` · ${L('buyurtma', 'заказ')} ${number}` : ''}`}
+          </Text>
+          {err}
+          {atShop && numberBox}
+          {atShop && itemsBox(true)}
+          {mapEl}
+          <Box style={{ gap: 4 }}>
+            <Small>{L('Olib ketish', 'Забрать')}</Small>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{shop.name || '—'}</Text>
+            {!!shop.address && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{shop.address}</Text>}
+            {at.metres != null && <Small>{`${L('Sizdan', 'От вас')} ${distanceText(at.metres, ru)}`}</Small>}
+            {sameShop.length > 0 && (
+              <Text style={{ color: G, fontFamily: B7, fontSize: 14, marginTop: 4 }}>
+                {`${L('Shu yerdan yana oling', 'Здесь же заберите ещё')}: ${sameShop.map((d) => numberOf(d.order)).filter(Boolean).join(', ')}`}
+              </Text>
+            )}
+            {!!shop.phone && <View style={{ marginTop: 8 }}><Btn title={L('Muassasaga qo‘ng‘iroq', 'Позвонить в заведение')} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => call(shop.phone)} /></View>}
+          </Box>
+          {!atShop && numberBox}
+          {!atShop && itemsBox(true)}
+          {!!order.comment && <Notice title={L('Izoh', 'Комментарий')} text={order.comment} />}
+          <Box style={{ gap: 4 }}>
+            <Small>{L('Keyin yetkazish', 'Потом доставить')}</Small>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{drop.main || '—'}</Text>
+            <Small>
+              {[
+                pay.kind === 'cash' ? `${L('Naqd', 'Наличные')} ${money(pay.amount)} ${SUM}` : payChip(order),
+                order.distanceKm != null ? `${String(order.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Small>
+            {!!earn && <Text style={{ color: G, fontFamily: B7, fontSize: 14, marginTop: 4 }}>{earn}</Text>}
+          </Box>
+          {courierCall && stage === 'toShop' && <Meter orderId={order.id} unit={SUM} L={L} />}
+          {stage === 'toShop' && at.metres != null && !at.canPick && (
+            <Small>
+              {L(`Muassasagacha ${distanceText(at.metres, false)}. «Buyurtmani oldim» faqat muassasa yonida (300 m ichida) qabul qilinadi.`, `До заведения ${distanceText(at.metres, true)}. «Забрал заказ» принимается только у заведения (в пределах 300 м).`)}
+            </Small>
+          )}
+          {cantEl}
+          {links}
+        </>,
+        slide,
+        stage === 'toShop' ? navModal(navPanel(`${L('Olib ketish', 'Забрать')}${number ? ` · ${number}` : ''}`, shop.name || shop.address, shop.phone, <Slide title={L('Buyurtmani oldim', 'Забрал заказ')} busy={busy === 'pickup'} onDone={() => step('pickup')} />)) : null,
+      );
+    }
+
+    // -- to the client, and at his door --
+    const atDoor = stage === 'atClient';
+    const handOver = pay.kind === 'cash' ? (ru ? `Доставил · получил ${money(pay.amount)}` : `Yetkazdim · ${money(pay.amount)} oldim`) : L('Yetkazdim', 'Доставил');
+    const slide = atDoor ? <Slide title={handOver} color={RED} busy={busy === 'delivered'} onDone={() => step('delivered')} /> : <Slide title={L('Men joydaman', 'Я на месте')} busy={busy === 'arrived'} onDone={() => step('arrived')} />;
+    /** what to take from the client: the meter of a courier call, or the payment of an order */
+    const payEl = courierCall ? <Meter orderId={order.id} unit={SUM} L={L} /> : <PayBox pay={pay} unit={SUM} L={L} />;
+    return frame(
+      <>
+        {head}
+        {queue}
+        <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>
+          {`${atDoor ? L('Siz mijoz oldidasiz', 'Вы у клиента') : L('Mijozga olib boryapsiz', 'Везёте клиенту')}${number ? ` · ${L('buyurtma', 'заказ')} ${number}` : ''}`}
+        </Text>
+        {err}
+        {moved && <Notice title={L('Diqqat', 'Внимание')} text={L('Mijoz manzili yangilandi', 'Адрес клиента обновлён')} />}
+        {atDoor && (
+          <Box style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <View>
+              <Small>{L('Kutish', 'Ожидание')}</Small>
+              <Text style={{ color: waited >= WAIT_HINT_S ? RED : INK, fontFamily: B7, fontSize: 24 }}>{clock(waited)}</Text>
+            </View>
+            {!!number && (
+              <View style={{ alignItems: 'flex-end' }}>
+                <Small>{L('Buyurtma', 'Заказ')}</Small>
+                <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{number}</Text>
+              </View>
+            )}
+          </Box>
+        )}
+        {atDoor && waited >= WAIT_HINT_S && (
+          <Notice title={L('Mijoz 10 daqiqadan beri chiqmayapti', 'Клиент не выходит 10 минут')} text={L('Yana qo‘ng‘iroq qiling. Javob bermasa — dispetcherga xabar bering.', 'Позвоните ещё раз. Если не отвечает — сообщите диспетчеру.')} />
+        )}
+        {atDoor && waited >= WAIT_HINT_S && !!config?.supportPhone && <Btn title={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => call(config.supportPhone)} />}
+        {atDoor && payEl}
+        {!atDoor && mapEl}
+        <Box style={{ gap: 4 }}>
+          <Small>{atDoor ? L('Topshirish', 'Отдать') : L('Yetkazish', 'Доставить')}</Small>
+          <Text style={{ color: INK, fontFamily: B7, fontSize: 20 }}>{drop.main || '—'}</Text>
+          {!!drop.details && <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{drop.details}</Text>}
+          {!!client.name && <Text style={{ color: INK, fontFamily: B6, fontSize: 15, marginTop: 4 }}>{`${client.forSomeoneElse ? L('Qabul qiluvchi', 'Получатель') : L('Mijoz', 'Клиент')}: ${client.name}`}</Text>}
+          {client.forSomeoneElse && <Small>{L('Buyurtma boshqa odam uchun: qabul qiluvchiga qo‘ng‘iroq qiling.', 'Заказ для другого человека: звоните получателю.')}</Small>}
+        </Box>
+        {!!drop.note && <Notice title={L('Mijoz izohi', 'Комментарий клиента')} text={drop.note} />}
+        {!!order.comment && order.comment !== drop.note && <Notice title={L('Izoh', 'Комментарий')} text={order.comment} />}
+        {!atDoor && payEl}
+        {phoneRow}
+        {chat && <OrderChat orderId={order.id} mySide="COURIER" />}
+        {itemsBox(false)}
+        {cantEl}
+        {links}
+      </>,
+      slide,
+      !atDoor ? navModal(navPanel(`${L('Mijoz kutmoqda', 'Клиент ждёт')}${number ? ` · ${number}` : ''}`, [drop.main, drop.details].filter(Boolean).join(' · '), client.phone, <Slide title={L('Men joydaman', 'Я на месте')} busy={busy === 'arrived'} onDone={() => step('arrived')} />)) : null,
+    );
+  }
+
+  // ---- free: on or off the line, the orders anyone may take, the navigator, the courier's day ----
+  const menu: [string, '/pro/courier/deliveries' | '/pro/courier/earnings' | '/pro/courier/history' | '/pro/courier/work' | '/pro/courier/profile'][] = [
+    [L('Daromad va balans', 'Заработок и баланс'), '/pro/courier/earnings'],
+    [L('Buyurtmalar tarixi', 'История заказов'), '/pro/courier/history'],
+    [L('Mening ishim: hisobot, reyting, testlar', 'Моя работа: отчёт, рейтинг, тесты'), '/pro/courier/work'],
+    [L('Profil va transport', 'Профиль и транспорт'), '/pro/courier/profile'],
+  ];
+  return frame(
+    <>
+      {head}
+      <CourierPowerTips />
+      <Btn
+        big
+        title={isOnline ? L('Liniyadan chiqish', 'Сойти с линии') : L('Liniyaga chiqish', 'Выйти на линию')}
+        bg={isOnline ? '#fff' : G}
+        fg={isOnline ? RED : '#fff'}
+        border={isOnline ? RED : undefined}
+        busy={shift.toggling}
+        onPress={shift.toggle}
+      />
+      {shift.error ? <Text style={{ color: RED, fontFamily: B6, fontSize: 14 }}>{shift.error}</Text> : null}
+      {err}
+      {blocked && <Box style={{ borderWidth: 2, borderColor: RED }}><Text style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{L('Akkauntingiz bloklangan: dispetcherga murojaat qiling.', 'Ваш аккаунт заблокирован: обратитесь к диспетчеру.')}</Text></Box>}
+      {balance?.blocked && <Box style={{ borderWidth: 2, borderColor: RED }}><Text style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{t('balance.blocked').replace('{limit}', money(balance.blockBelow))}</Text></Box>}
+      {isOnline ? (
+        <Box style={{ gap: 4 }}>
+          <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{L('Buyurtma kutilmoqda…', 'Ожидание заказа…')}</Text>
+          <Small>{L('Buyurtma sizga o‘zi keladi: telefon jiringlaydi, ilova orqa fonda bo‘lsa ham.', 'Заказ придёт сам: телефон зазвонит, даже если приложение свёрнуто.')}</Small>
+        </Box>
+      ) : (
+        <Box><Small>{L('Buyurtma olish uchun liniyaga chiqing.', 'Чтобы получать заказы, выйдите на линию.')}</Small></Box>
+      )}
+      {isOnline && open.length > 0 && <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{L('Bo‘sh buyurtmalar', 'Свободные заказы')}</Text>}
+      {isOnline &&
+        open.map((offer) => {
+          const o = offer.delivery.order;
+          const pay = earnLine(o, offer.courierPay);
+          return (
+            <Box key={offer.id} style={{ gap: 8 }}>
+              <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{[shopOf(o).name, dropOf(o, ru).main].filter(Boolean).join(' → ')}</Text>
+              <Small>
+                {[o.distanceKm != null ? `${String(o.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null, `${money(o.total)} ${unitOf(o.currency, t)}`, payChip(o), clock(secondsLeft(offer.expiresAt, now))].filter(Boolean).join(' · ')}
+              </Small>
+              {!!pay && <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{pay}</Text>}
+              <Btn title={L('Olish', 'Взять заказ')} busy={busy === `take:${offer.id}`} onPress={() => respond(offer, true)} />
+            </Box>
+          );
+        })}
+      <NavChoice nav={nav} ru={ru} L={L} autoText={L('Buyurtma qabul qilinganda va olinganda o‘zi ochilsin', 'Открывать самому, когда заказ принят и когда он забран')} />
+      <Box style={{ gap: 8 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}><Small>{L('Bugun yetkazildi', 'Сегодня доставок')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 20 }}>{today?.deliveriesToday ?? '—'}</Text></View>
+          <View style={{ flex: 1 }}><Small>{L('Bugun daromad', 'Сегодня заработано')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 20 }}>{today ? money(today.today) : '—'}</Text></View>
+          <View style={{ flex: 1 }}><Small>{L('Liniyada', 'На линии')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 20 }}>{today ? hoursText(today.hoursOnlineToday) : '—'}</Text></View>
+        </View>
+        {balance && <Small>{`${L('Balans', 'Баланс')}: ${money(balance.balance)} ${unitOf(null, t)}`}</Small>}
+      </Box>
+      {menu.map(([title, href]) => (
+        <Btn key={href} title={title} bg="#fff" fg={INK} border="#C9D3CD" onPress={() => router.push(href)} />
+      ))}
+      {isOnline && (
+        <Btn
+          title={locating === 'busy' ? '…' : locating === 'ok' ? L('Joylashuv yangilandi', 'Место обновлено') : locating === 'fail' ? L('Joylashuvni yuborib bo‘lmadi', 'Не удалось отправить место') : L('Joylashuvni yangilash', 'Обновить моё место')}
+          bg="transparent"
+          fg={G}
+          onPress={updateLocation}
+        />
+      )}
+      <View style={{ marginTop: 'auto' }}>
+        <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center' }}>{`Tarvuz Pro ${PRO_BUILD}`}</Text>
+      </View>
+    </>,
+  );
+}

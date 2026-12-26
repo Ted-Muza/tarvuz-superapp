@@ -17,7 +17,7 @@ import { add, clear, fixTime, flush, forget, lastPoint, send, sift, Sift } from 
  *   batches, so the Tarvuz Go server gets the whole road for dispatch, the live map and the taximeter of a courier call;
  * - offers: whenever the shift screen is not in front, the service asks the server itself and the phone rings for a new one
  *   (kuryer/notify.ts: once, together with the server's push where there is one);
- * - his open deliveries: an order given by the dispatcher, cancelled or taken away rings too;
+ * - his open deliveries: an order the dispatcher gave him, and one cancelled or taken away, ring too;
  * - the shift itself: when it has ended without this phone, the service stops.
  */
 const WATCH = 'kuryer.deliveries.v1';
@@ -41,10 +41,32 @@ export function setShiftScreen(inFront: boolean): void {
 type OfferLite = { id: string; pool?: boolean; delivery?: { order?: { total?: string; branch?: { partner?: { name?: string } } } } };
 type Watched = Record<string, { status: string; name: string; rung?: boolean }>;
 
+/** An order the courier is taking himself on this phone: kept among the watched ones under this state until it is his. */
+const TAKING = 'TAKING';
+/** …and remembered here for a couple of minutes (the same run of the app answers the offer and watches the deliveries). */
+const taking = new Map<string, number>();
+const TAKING_MS = 2 * 60_000;
+
 /**
- * The courier's open deliveries, looked at every 15 seconds: the phone rings when the dispatcher has given him an order
- * (it waits for "accept") and when an order he was carrying is cancelled or taken from him — he must not drive to the
- * restaurant for nothing. Where the server's push has just said it, the phone does not say it again.
+ * The courier is answering "yes" to an offer on this phone. Call BEFORE the answer goes to the server: the order may appear
+ * among his deliveries before the answer comes back, and the watcher must not ring "an order was given to you" for an
+ * order he is taking himself. An offer he did not get after all (another courier was first) is forgotten without a word.
+ */
+export async function willTake(orderId: string, name = '', now = Date.now()): Promise<void> {
+  taking.set(orderId, now);
+  const raw = await AsyncStorage.getItem(WATCH);
+  if (!raw) return; // nothing has been watched yet: the first look rings for nothing anyway
+  const watched: Watched = JSON.parse(raw);
+  if (watched[orderId]) return;
+  watched[orderId] = { status: TAKING, name };
+  await AsyncStorage.setItem(WATCH, JSON.stringify(watched));
+}
+
+/**
+ * The courier's open deliveries, looked at every 15 seconds. The phone rings when an order he did not take himself is
+ * among them — the dispatcher gave it to him, or passed him another courier's — and when an order he had is cancelled or
+ * taken from him: he must not drive to the restaurant for nothing. Where the server's push has just said it, the phone
+ * does not say it again.
  */
 async function watchDeliveries(now: number): Promise<void> {
   const list = await api.get<{ order: { id: string; status: string; partner?: { name?: string } } }[]>('/couriers/me/deliveries');
@@ -52,17 +74,27 @@ async function watchDeliveries(now: number): Promise<void> {
   const before: Watched | null = raw ? JSON.parse(raw) : null;
   const open: Watched = {};
   for (const d of list) open[d.order.id] = { status: d.order.status, name: d.order.partner?.name ?? '', rung: before?.[d.order.id]?.rung };
+  for (const [id, at] of taking) if (now - at > TAKING_MS || now < at) taking.delete(id);
   const rings: [string, string, Record<string, string>][] = [];
   if (before) {
     for (const [id, d] of Object.entries(open)) {
-      // seen waiting for "accept" twice in a row: an offer the courier took himself passes this state in a moment
-      if (d.status === 'ASSIGNED' && before[id]?.status === 'ASSIGNED' && !d.rung) {
+      if (!before[id] && !taking.has(id)) {
+        // not among his deliveries a moment ago, and not an offer he answered himself: the office put it on him
+        d.rung = true;
+        rings.push(['Sizga buyurtma biriktirildi · Вам назначен заказ', d.name, { orderId: id }]);
+      } else if (d.status === 'ASSIGNED' && before[id]?.status === 'ASSIGNED' && !d.rung) {
+        // still waiting for his "accept" at the second look (an offer he took himself passes this state in a moment)
         d.rung = true;
         rings.push(['Sizga buyurtma biriktirildi · Вам назначен заказ', d.name, { orderId: id }]);
       }
     }
     for (const [id, d] of Object.entries(before)) {
       if (open[id]) continue;
+      // an offer he answered and did not get, or one whose answer is still on its way: not an order that was taken from him
+      if (d.status === TAKING) {
+        if (taking.has(id)) open[id] = d;
+        continue;
+      }
       // gone from the list: delivered by the courier himself (silence), cancelled, or given to another courier
       let status: string;
       try {

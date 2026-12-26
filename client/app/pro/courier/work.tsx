@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import CourierShell, { ShellPage } from '@/kuryer/components/CourierShell';
+import { Page } from '@/kuryer/pro-parts';
 import { api, ApiError, apiBaseUrl, formFetch, getToken } from '@/kuryer/api';
 import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
@@ -61,11 +60,7 @@ export default function WorkScreen() {
   ];
 
   return (
-    <CourierShell>
-      <ShellPage>
-        <Press onPress={() => router.back()} style={{ marginBottom: 8 }}>
-          <Txt muted>{'← ' + L('Назад', 'Orqaga')}</Txt>
-        </Press>
+    <Page title={L('Моя работа', 'Mening ishim')}>
         <View style={{ flexDirection: 'row', gap: 6, marginBottom: 14 }}>
           {tabs.map(([k, label]) => (
             <Press key={k} onPress={() => setSection(k)} style={{ flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: section === k ? c.crust : c.surface }}>
@@ -77,8 +72,7 @@ export default function WorkScreen() {
         {section === 'rating' && <RatingSection L={L} />}
         {section === 'tests' && <TestsSection L={L} />}
         {section === 'photos' && <PhotosSection L={L} />}
-      </ShellPage>
-    </CourierShell>
+    </Page>
   );
 }
 
@@ -111,7 +105,7 @@ function ReportSection({ L }: { L: LFn }) {
           </Press>
         ))}
       </View>
-      {error && <Txt style={{ color: '#ff9b9b' }}>{error}</Txt>}
+      {error && <Txt style={{ color: c.hotInk }}>{error}</Txt>}
       {!data && !error && <Txt muted>...</Txt>}
       {data && (
         <>
@@ -163,6 +157,7 @@ function ReportSection({ L }: { L: LFn }) {
 }
 
 function RatingSection({ L }: { L: LFn }) {
+  const { c } = useTheme();
   const [r, setR] = useState<Rating | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -175,7 +170,7 @@ function RatingSection({ L }: { L: LFn }) {
     deliveries: L('Количество доставок', 'Yetkazishlar soni'),
     clientRating: L('Оценка клиентов', 'Mijoz bahosi'),
   };
-  if (error) return <Txt style={{ color: '#ff9b9b' }}>{error}</Txt>;
+  if (error) return <Txt style={{ color: c.hotInk }}>{error}</Txt>;
   if (!r) return <Txt muted>...</Txt>;
   return (
     <>
@@ -183,7 +178,7 @@ function RatingSection({ L }: { L: LFn }) {
         <Txt muted style={{ fontSize: 12 }}>{L('Ваш рейтинг (30 дней)', 'Reytingingiz (30 kun)')}</Txt>
         <H style={{ fontSize: 40 }}>{String(r.score)}</H>
         <Txt weight={700}>{'★ ' + r.stars + ' / 5'}</Txt>
-        {r.penalty > 0 && <Txt style={{ color: '#ff9b9b', fontSize: 13, marginTop: 6 }}>{L('Штраф за жалобы и низкие оценки', 'Shikoyat va past baholar jarimasi') + ': −' + r.penalty}</Txt>}
+        {r.penalty > 0 && <Txt style={{ color: c.hotInk, fontSize: 13, marginTop: 6 }}>{L('Штраф за жалобы и низкие оценки', 'Shikoyat va past baholar jarimasi') + ': −' + r.penalty}</Txt>}
       </Card>
       {r.components.map((x) => (
         <Card key={x.key}>
@@ -199,6 +194,7 @@ function RatingSection({ L }: { L: LFn }) {
 }
 
 function TestsSection({ L }: { L: LFn }) {
+  const { c } = useTheme();
   const [tests, setTests] = useState<TestRow[] | null>(null);
   const [active, setActive] = useState<TestFull | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
@@ -262,14 +258,14 @@ function TestsSection({ L }: { L: LFn }) {
             ))}
           </Card>
         ))}
-        {error && <Txt style={{ color: '#ff9b9b', marginBottom: 8 }}>{error}</Txt>}
+        {error && <Txt style={{ color: c.hotInk, marginBottom: 8 }}>{error}</Txt>}
         <PrimaryButton title={busy ? '...' : L('Отправить ответы', 'Javoblarni yuborish')} disabled={busy} onPress={submit} />
         <SecondaryButton title={L('Назад', 'Orqaga')} onPress={() => setActive(null)} style={{ marginTop: 10 }} />
       </>
     );
   }
 
-  if (error) return <Txt style={{ color: '#ff9b9b' }}>{error}</Txt>;
+  if (error) return <Txt style={{ color: c.hotInk }}>{error}</Txt>;
   if (!tests) return <Txt muted>...</Txt>;
   if (tests.length === 0) return <Txt muted>{L('Тестов пока нет', "Hozircha testlar yo'q")}</Txt>;
   return (
@@ -290,6 +286,7 @@ function TestsSection({ L }: { L: LFn }) {
 }
 
 function PhotosSection({ L }: { L: LFn }) {
+  const { c } = useTheme();
   const [st, setSt] = useState<VehicleStatus | null>(null);
   const [picked, setPicked] = useState<Record<string, { uri: string; name: string; type: string }>>({});
   const [busy, setBusy] = useState(false);
@@ -350,7 +347,7 @@ function PhotosSection({ L }: { L: LFn }) {
     }
   }
 
-  if (error && !st) return <Txt style={{ color: '#ff9b9b' }}>{error}</Txt>;
+  if (error && !st) return <Txt style={{ color: c.hotInk }}>{error}</Txt>;
   if (!st) return <Txt muted>...</Txt>;
   if (st.required.length === 0) return <Txt muted>{L('Для вашего транспорта фото не нужны', 'Transportingiz uchun rasm talab qilinmaydi')}</Txt>;
 
@@ -372,7 +369,7 @@ function PhotosSection({ L }: { L: LFn }) {
               <SecondaryButton title={picked[k] ? L('Переснять', 'Qayta olish') : L('Сфотографировать', 'Suratga olish')} onPress={() => pick(k)} />
             </Card>
           ))}
-          {error && <Txt style={{ color: '#ff9b9b', marginBottom: 8 }}>{error}</Txt>}
+          {error && <Txt style={{ color: c.hotInk, marginBottom: 8 }}>{error}</Txt>}
           <PrimaryButton title={busy ? '...' : L('Отправить', 'Yuborish')} disabled={busy} onPress={send} />
         </>
       )}

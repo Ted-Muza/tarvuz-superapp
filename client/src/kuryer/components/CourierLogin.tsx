@@ -116,7 +116,7 @@ export default function CourierLogin() {
             style={input}
             onSubmitEditing={() => login.trim() && password && loginWithPassword()}
           />
-          {error && <Txt style={{ color: '#ff9b9b', fontSize: 13, marginBottom: 10 }}>{error}</Txt>}
+          {error && <Txt style={{ color: c.hotInk, fontSize: 13, marginBottom: 10 }}>{error}</Txt>}
           <PrimaryButton title={submitting ? t('courierLogin.submitting') : t('courierLogin.submit')} disabled={submitting || !login.trim() || !password} onPress={loginWithPassword} />
         </Card>
 

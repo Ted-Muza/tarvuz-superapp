@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
-import CourierShell, { ShellPage } from '@/kuryer/components/CourierShell';
+import { useFocusEffect } from 'expo-router';
+import { openOnMain } from '@/kuryer/parts';
+import { money } from '@/kuryer/steps';
+import { Page } from '@/kuryer/pro-parts';
 import { api, ApiError } from '@/kuryer/api';
 import { TranslationKey, useLocale } from '@/go/lib/i18n';
 import { unitOf } from '@/go/lib/money';
@@ -25,7 +27,7 @@ interface OpenDelivery {
   };
 }
 
-/** app/courier/deliveries/page.tsx — the current job and the queue. */
+/** The courier's open deliveries: the current one and the queue, with "make it first". A tap opens the order on the main screen. */
 export default function DeliveriesScreen() {
   const { t, locale } = useLocale();
   const { c } = useTheme();
@@ -73,7 +75,8 @@ export default function DeliveriesScreen() {
   }
 
   const dateOf = (iso: string, full: boolean) => (full ? new Date(iso).toLocaleString(locale === 'uz' ? 'uz-UZ' : 'ru-RU') : new Date(iso).toLocaleDateString(locale === 'uz' ? 'uz-UZ' : 'ru-RU'));
-  const open = (id: string) => router.push({ pathname: '/pro/courier/delivery/[id]', params: { id } });
+  // an open delivery is worked on the courier's main screen: the list leads back there, to that order
+  const open = openOnMain;
 
   let body;
   if (error && !deliveries) body = <Txt>{error}</Txt>;
@@ -136,7 +139,7 @@ export default function DeliveriesScreen() {
               <Text style={[{ fontSize: 12, color: '#1a7f37' }, w(700)]}>{t(`orders.status.${current.order.status}` as TranslationKey)}</Text>
             </View>
             <Txt weight={700}>
-              {current.order.total} {unitOf(current.order.currency, t)}
+              {money(current.order.total)} {unitOf(current.order.currency, t)}
             </Txt>
           </Row>
         </Press>
@@ -149,19 +152,19 @@ export default function DeliveriesScreen() {
               {t('courier.nextInQueue').toUpperCase()} · {queued.length}
             </Text>
             {queued.map((d, i) => (
-              <View key={d.order.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 11, borderWidth: 1, borderColor: c.line, borderRadius: 16, marginBottom: 8 }}>
+              <View key={d.order.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 11, borderWidth: 1, borderColor: c.line, borderRadius: 16, marginBottom: 8, backgroundColor: c.card }}>
                 <Press onPress={() => open(d.order.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
-                  <View style={{ width: 56, height: 56, borderRadius: 12, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={{ fontFamily: font.h600, fontSize: 13, color: c.ink }}>{i + 2}</Text>
                   </View>
+                  {/* the name, and under it the number and the sum: a narrow phone has no room for them side by side */}
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Txt weight={800} style={{ fontSize: 14 }}>{d.order.partner.name}</Txt>
+                    <Txt weight={800} style={{ fontSize: 14 }} numberOfLines={2}>{d.order.partner.name}</Txt>
                     <Txt muted style={{ fontSize: 12 }}>
-                      {d.order.orderNumber ? `🧾 №${d.order.orderNumber} · ` : ''}
-                      {dateOf(d.order.createdAt, false)}
+                      {d.order.orderNumber ? `№ ${d.order.orderNumber} · ` : ''}
+                      {money(d.order.total)} {unitOf(d.order.currency, t)}
                     </Txt>
                   </View>
-                  <Txt weight={800} style={{ fontSize: 13, color: c.accent }}>{d.order.total}</Txt>
                 </Press>
                 <Press
                   disabled={prioritizing === d.order.id}
@@ -179,23 +182,22 @@ export default function DeliveriesScreen() {
   }
 
   return (
-    <CourierShell>
-      <ShellPage
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await load();
-              setRefreshing(false);
-            }}
-            tintColor={c.accent}
-            colors={[c.accentBright]}
-          />
-        }
-      >
-        {body}
-      </ShellPage>
-    </CourierShell>
+    <Page
+      title={t('courier.myDeliveries')}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await load();
+            setRefreshing(false);
+          }}
+          tintColor={c.accent}
+          colors={[c.accentBright]}
+        />
+      }
+    >
+      {body}
+    </Page>
   );
 }

@@ -12,6 +12,17 @@ export function goBack() {
   else router.replace('/pro/courier');
 }
 
+/**
+ * To the courier's main screen with this order on it. The main screen is already open underneath (every other courier
+ * screen is reached from it): the screens above it are closed and it is told which order to show — never a second copy
+ * of it on top. Opened with nothing underneath (a link straight to a page), the page is replaced by it.
+ */
+export function openOnMain(orderId: string) {
+  const target = { pathname: '/pro/courier' as const, params: { order: orderId } };
+  if (router.canDismiss()) router.dismissTo(target);
+  else router.replace(target);
+}
+
 /** .cart-back-btn — the 34×34 soft square "←" of the screens' own headers. */
 export function BackButton({ style, dark }: { style?: StyleProp<ViewStyle>; dark?: boolean }) {
   const { c } = useTheme();
