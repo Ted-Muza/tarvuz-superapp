@@ -45,3 +45,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ mode, effective, setMode, c: palettes[effective] }), [mode, effective, setMode]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
+
+/**
+ * A part of the app with its own fixed colours, whatever theme the rest has: the courier screens of Tarvuz Pro are always
+ * dark green (a courier works at night and in a car).
+ */
+export function PaletteOverride({ palette, children }: { palette: Palette; children: ReactNode }) {
+  const parent = useContext(ThemeContext);
+  const value = useMemo(() => ({ ...parent, effective: 'dark' as const, c: palette }), [parent, palette]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}

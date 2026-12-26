@@ -91,9 +91,12 @@ export const heading = { fontFamily: font.h800 };
  *   const s = useStyles();
  */
 export function themed<T extends { [key: string]: ViewStyle | TextStyle | ImageStyle }>(build: (c: Palette) => T) {
-  const cache: { light?: T; dark?: T } = {};
+  // one sheet per palette: light, dark, and a section's own palette (PaletteOverride)
+  const cache = new Map<Palette, T>();
   return function useThemed(): T {
-    const { effective } = useTheme();
-    return (cache[effective] ??= StyleSheet.create(build(palettes[effective]) as any) as T);
+    const { c } = useTheme();
+    let sheet = cache.get(c);
+    if (!sheet) cache.set(c, (sheet = StyleSheet.create(build(c) as any) as T));
+    return sheet;
   };
 }

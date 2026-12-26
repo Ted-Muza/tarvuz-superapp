@@ -6,15 +6,19 @@ import * as SecureStore from 'expo-secure-store';
  * The website keeps its small settings in localStorage, read synchronously while a screen draws. The phone has the same
  * thing here: everything is read from the disk once, before the first screen (hydrateStorage), and kept in memory, so the
  * screens ported from the website read it the same way, without waiting. Writes go to memory at once and to the disk in
- * the background. The session token is the one value that lives in the phone's secure keystore instead.
+ * the background. The session tokens (the client's and, in Tarvuz Pro, the courier's) live in the phone's secure keystore instead.
  */
 const PREFIX = 'web.';
-const SECURE = new Set(Platform.OS === 'web' ? [] : ['delivery_mini_app_token']);
+const SECURE = new Set(Platform.OS === 'web' ? [] : ['delivery_mini_app_token', 'tarvuz_pro_courier_token']);
 const mem = new Map<string, string>();
-let hydrated = false;
+let hydrating: Promise<void> | null = null;
 
-export async function hydrateStorage(): Promise<void> {
-  if (hydrated) return;
+/** Reads the disk once, however many callers ask (the first screen, and a background service started without screens). */
+export function hydrateStorage(): Promise<void> {
+  return (hydrating ??= readDisk());
+}
+
+async function readDisk(): Promise<void> {
   try {
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
     const pairs = await AsyncStorage.multiGet(keys);
@@ -30,7 +34,6 @@ export async function hydrateStorage(): Promise<void> {
       // no keystore: signed out
     }
   }
-  hydrated = true;
 }
 
 export const storage = {

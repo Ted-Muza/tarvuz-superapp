@@ -1,16 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import * as TaskManager from 'expo-task-manager';
 import { PermissionsAndroid, Platform } from 'react-native';
+import { hubHas, hubStart, hubStop, onFixes } from '@/location-hub';
 import { haversineM } from './core';
 import type { Fix } from './core';
 
 /**
- * The trial taximeter of Tarvuz Pro. While a trip runs, Android keeps a foreground service with a visible notification,
+ * The taximeter of Tarvuz Pro. While a trip runs, Android keeps a foreground service with a visible notification,
  * and every GPS fix is appended to the phone's storage, so the trip survives the screen going off and the app being
- * swept away. Nothing is sent to a server in this trial.
+ * swept away. The fixes come from the app's one location service (location-hub.ts), every 2 seconds.
  */
-export const METER_TASK = 'tarvuz-taxi-meter';
 const FIXES = 'taxiMeter.fixes.v1';
 const META = 'taxiMeter.meta.v1';
 
@@ -59,11 +58,9 @@ async function autoEndStop(fixes: Fix[]) {
   if (changed) await AsyncStorage.setItem(META, JSON.stringify(meta));
 }
 
-// Must be defined at the top level of a module that the app loads on start (app/_layout.tsx imports this file):
-// Android may start the app only to deliver fixes to this task.
-TaskManager.defineTask(METER_TASK, async ({ data, error }) => {
-  if (error || !data) return;
-  const locations = (data as { locations?: Location.LocationObject[] }).locations ?? [];
+// Registered at the top level of a module that the app loads on start (app/_layout.tsx imports this file):
+// Android may start the app only to deliver fixes.
+onFixes('meter', async (locations) => {
   const fixes: Fix[] = locations.map((l) => ({
     t: l.timestamp / 1000,
     lat: l.coords.latitude,
@@ -81,7 +78,7 @@ TaskManager.defineTask(METER_TASK, async ({ data, error }) => {
 
 export async function isMeterRunning(): Promise<boolean> {
   try {
-    return await Location.hasStartedLocationUpdatesAsync(METER_TASK);
+    return await hubHas('meter');
   } catch {
     return false;
   }
@@ -100,20 +97,21 @@ export async function startMeter(notificationTitle: string, notificationBody: st
     [FIXES, '[]'],
     [META, JSON.stringify(meta)],
   ]);
-  await Location.startLocationUpdatesAsync(METER_TASK, {
-    accuracy: Location.Accuracy.BestForNavigation,
-    timeInterval: 2000,
-    distanceInterval: 0,
-    deferredUpdatesInterval: 2000,
-    pausesUpdatesAutomatically: false,
-    activityType: Location.ActivityType.AutomotiveNavigation,
-    showsBackgroundLocationIndicator: true,
-    foregroundService: { notificationTitle, notificationBody, notificationColor: '#0F4D2E' },
-  });
+  await hubStart('meter', { title: notificationTitle, body: notificationBody, everyMs: 2000, best: true });
+}
+
+/**
+ * A trip is being counted, but the service that feeds it is not running (the phone stopped the app by force, or took the
+ * location permission away for a while): the service is started again and the trip goes on with the fixes it already has.
+ */
+export async function resumeMeter(notificationTitle: string, notificationBody: string): Promise<void> {
+  const meta = await readMeta();
+  if (!meta || meta.stoppedAt || (await isMeterRunning())) return;
+  await hubStart('meter', { title: notificationTitle, body: notificationBody, everyMs: 2000, best: true });
 }
 
 export async function stopMeter(): Promise<void> {
-  if (await isMeterRunning()) await Location.stopLocationUpdatesAsync(METER_TASK);
+  await hubStop('meter');
   const meta = await readMeta();
   if (meta && !meta.stoppedAt) await AsyncStorage.setItem(META, JSON.stringify({ ...meta, stoppedAt: Date.now() }));
 }

@@ -13,10 +13,14 @@ import { LocaleProvider } from '@/go/lib/i18n';
 import { ThemeProvider, useTheme } from '@/go/lib/theme-context';
 import { hydrateStorage } from '@/go/web/storage';
 import { font } from '@/go/ui/theme';
+import { IS_PRO } from '@/config';
+import { listenCourierTaps } from '@/kuryer/push';
 import { useL } from '@/l';
 // Defines the taximeter's background task: it has to exist before Android delivers GPS fixes to a freshly started app.
 import '@/taxi-meter/task';
 import '@/taxi-meter/online';
+// The courier's shift service (position and new offers while the app is in the background) is defined the same way.
+import '@/kuryer/location';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -24,6 +28,10 @@ function Shell() {
   const { locked } = useAuth();
   const { c, effective } = useTheme();
   const L = useL();
+  // a tap on a courier's notification opens the courier section of Tarvuz Pro
+  useEffect(() => {
+    if (IS_PRO) listenCourierTaps();
+  }, []);
   if (locked) return <Unlock />;
   return (
     <>
@@ -61,6 +69,7 @@ function Shell() {
         <Stack.Screen name="pro/listing-new" options={{ title: '' }} />
         <Stack.Screen name="pro/meter" options={{ title: '' }} />
         <Stack.Screen name="pro/taxi" options={{ title: '' }} />
+        <Stack.Screen name="pro/courier" options={{ headerShown: false }} />
       </Stack>
     </>
   );

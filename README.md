@@ -36,6 +36,18 @@ Usta, Yuk tashish, Maxsus texnika, Shaharlararo, E’lonlar, Yangiliklar раб�
 
 Из одного кода собираются два приложения: **Tarvuz** (клиенты) и **Tarvuz Pro** (исполнители, `APP_VARIANT=pro`).
 
+В Tarvuz Pro работают все исполнители:
+
+| Раздел | Где | С каким сервером |
+|---|---|---|
+| Мастер, грузоперевозки, спецтехника, межгород | `client/app/pro/index.tsx`, `apply.tsx`, `listing-new.tsx` | Tarvuz Go (`delivery-platform`, модули `market`, `superapp`) |
+| Такси: водитель | `client/app/pro/taxi.tsx`, `client/src/taxi-meter/` | свой сервер такси (`tarvuz-taxi-core`) |
+| Tarvuz Go: курьер | `client/app/pro/courier/`, `client/src/kuryer/` | Tarvuz Go (`api.tarvuzgo.uz`), вход по логину и паролю курьера |
+
+Раздел курьера перенесён из отдельного приложения Tarvuz Kuryer (`delivery-platform/mobile/courier-native`): смена, заказы, доставки, заработок, профиль. Отличия: своя сессия (ключ `tarvuz_pro_courier_token`, в защищённом хранилище телефона), push-службы нет — новые заказы в фоне находит сама служба смены и звонит (`client/src/kuryer/location.ts`).
+
+Геолокация в фоне одна на всё приложение: `client/src/location-hub.ts`. Таксометр, «на линии» и смена курьера не запускают свои службы, а сообщают, что им нужна геолокация и как часто; служба работает, пока она нужна хотя бы одному, и каждому отдаёт точки с его частотой. Запросы к серверам точку не задерживают. Проверки: `cd client && npm test`.
+
 ## Админка
 
 Отдельный сайт `admin/` для admin.tarvuztaxi.uz: проверка объявлений и новостей, места, включение услуг по городам, сводка.

@@ -67,6 +67,11 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      # The one background location service (taximeter, line, courier shift) and the courier's shift on it: their rules
+      # are checked before every build.
+      - name: Checks of the location service
+        run: npm test
+
       # Google Play wants a version code that only grows: the run number does that (Play has 2 for the client app and 9 for the courier app).
       - name: Version for Google Play
         run: |

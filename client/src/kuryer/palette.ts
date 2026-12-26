@@ -1,0 +1,31 @@
+import { Palette, palettes } from '@/go/ui/theme';
+
+/** The courier screens' own dark-green palette (the same as in the separate Tarvuz Kuryer app). */
+export const courierPalette: Palette = {
+  ...palettes.dark,
+  accent: '#7ee29a',
+  accentDark: '#5fc27c',
+  accentSoft: '#1a4530',
+  accentBright: '#1fa94c',
+  crust: '#0a4f3c',
+  coral: '#ff8ca6',
+  coralDark: '#ff8ca6',
+  coralSoft: '#3a1020',
+  ink: '#eef3f0',
+  muted: '#9bc4ab',
+  border: '#2c5a41',
+  line: '#2c5a41',
+  bg: '#0c2015',
+  surface: '#163a27',
+  soft: '#163a27',
+  card: '#1c4a30',
+  shell: '#081208',
+  bezel: '#0a2c1b',
+  deep: '#081208',
+  okBg: '#1a4530',
+  hotBg: '#3a1020',
+  hotInk: '#ff8ca6',
+  warnBg: '#32260c',
+  warnInk: '#ffd166',
+  dark: true,
+};

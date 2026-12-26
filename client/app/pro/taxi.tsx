@@ -10,8 +10,9 @@ import { activeTimeSurcharges, BOKA, calculate, calculateContinuation, measure, 
 import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, NavPoint, openExternalNav, setNavApp, setNavAuto } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
 import { askNotify, notifyOrder } from '@/taxi-meter/notify';
+import { PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
-import { isMeterRunning, MeterMeta, readFixes, readMeta, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
+import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
 import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiError, taxiDriver } from '@/taxiDriver';
 import { Field } from '@/ui';
 
@@ -23,7 +24,6 @@ const H = 'Unbounded_600SemiBold', B7 = 'Manrope_700Bold', B6 = 'Manrope_600Semi
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Shown at the bottom of the driver's screen: tells builds apart when a trip is compared with another taximeter. */
-const METER_VERSION = '26.12 · N1';
 const km = (m: number | null | undefined, unit = 'km') => (m == null ? '' : `${(m / 1000).toFixed(1).replace('.', ',')} ${unit}`);
 const km2 = (v: number | null | undefined) => (v ?? 0).toFixed(2).replace('.', ',');
 const hms = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
@@ -261,11 +261,14 @@ export default function TaxiDriver() {
     return () => clearTimeout(t);
   }, [left]);
 
-  // If the app was closed in the middle of a trip, the taximeter keeps counting; if it somehow is not running, start it again.
+  // If the app was closed in the middle of a trip, the taximeter keeps counting; if it somehow is not running, start it again
+  // (a trip already being counted keeps its fixes: only the service comes back).
   useEffect(() => {
     if (me?.order?.state !== 'in_trip') return;
     isMeterRunning().then((on) => {
-      if (!on) readMeta().then((m) => { if (!m || m.stoppedAt) startMeter('Tarvuz Pro', L('Taksometr ishlayapti', 'Таксометр работает')).catch(() => undefined); });
+      if (on) return;
+      const text = L('Taksometr ishlayapti', 'Таксометр работает');
+      readMeta().then((m) => (!m || m.stoppedAt ? startMeter('Tarvuz Pro', text) : resumeMeter('Tarvuz Pro', text)).catch(() => undefined));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.order?.state, me?.order?.id]);
@@ -809,7 +812,7 @@ export default function TaxiDriver() {
         {ledger && !ledger.length ? <Small>{L('Hali amallar yo‘q', 'Операций пока нет')}</Small> : null}
       </Box>
       <View style={{ marginTop: 'auto' }}>
-        <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center' }}>{`${L('Taksometr', 'Таксометр')} ${METER_VERSION}`}</Text>
+        <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center' }}>{`${L('Taksometr', 'Таксометр')} ${PRO_BUILD}`}</Text>
         <Btn title={L('Chiqish', 'Выйти из аккаунта водителя')} bg="transparent" fg={MUTE} onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])} />
       </View>
     </>,

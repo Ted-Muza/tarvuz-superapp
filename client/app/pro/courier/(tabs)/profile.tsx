@@ -1,0 +1,206 @@
+import { useState } from 'react';
+import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PRO_BUILD } from '@/config';
+import { testRing } from '@/kuryer/alert';
+import { api, ApiError, assetUrl, SITE_URL } from '@/kuryer/api';
+import { useAuth } from '@/kuryer/auth-context';
+import { registerPush } from '@/kuryer/push';
+import { Locale, TranslationKey, useLocale } from '@/go/lib/i18n';
+import { usePublicConfig } from '@/go/lib/public-config';
+import { useTheme } from '@/go/lib/theme-context';
+import { Press, SecondaryButton, Txt } from '@/go/ui/kit';
+import { SoftCard } from '@/go/ui/Sheet';
+import CarRequest, { TransportTarget } from '@/kuryer/components/CarRequest';
+import { font, heading, w } from '@/go/ui/theme';
+
+const VEHICLE_OPTIONS = [
+  { value: 'WALK', icon: '🚶', ru: 'Пешком', uz: 'Piyoda' },
+  { value: 'BICYCLE', icon: '🚲', ru: 'Велосипед', uz: 'Velosiped' },
+  { value: 'MOTORCYCLE', icon: '🛵', ru: 'Скутер / мото', uz: 'Skuter / moto' },
+  { value: 'CAR', icon: '🚗', ru: 'Авто', uz: 'Avtomobil' },
+] as const;
+
+/** app/profile/page.tsx, courier side — photo, vehicle, language, support, sign out. */
+export default function CourierProfileScreen() {
+  const { courier, refreshCourier, logout } = useAuth();
+  const { t, locale, setLocale } = useLocale();
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const config = usePublicConfig();
+  const [showSupport, setShowSupport] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [savingVehicle, setSavingVehicle] = useState(false);
+  const [vehicleError, setVehicleError] = useState<string | null>(null);
+  const [pushState, setPushState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  /** The transport whose request screen is open (scooter, bicycle and car go through a request; walking is free). */
+  const [requestFor, setRequestFor] = useState<TransportTarget | null>(null);
+
+  if (!courier) return null;
+
+  async function uploadPhoto() {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    setUploadingPhoto(true);
+    setError(null);
+    try {
+      await api.uploadFile('/couriers/me/photo', { uri: a.uri, name: a.fileName || 'photo.jpg', type: a.mimeType || 'image/jpeg' });
+      await refreshCourier();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t('profile.photoUploadError'));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  async function changeVehicle(vehicle: string) {
+    setSavingVehicle(true);
+    setVehicleError(null);
+    try {
+      await api.patch('/couriers/me/vehicle', { vehicle });
+      await refreshCourier();
+    } catch (e) {
+      setVehicleError(e instanceof ApiError ? e.message : t('profile.saveError'));
+    } finally {
+      setSavingVehicle(false);
+    }
+  }
+
+  function pickVehicle(value: (typeof VEHICLE_OPTIONS)[number]['value']) {
+    if (!courier || courier.vehicle === value) return;
+    if (value === 'WALK') {
+      // walking is free to pick, but going back to a scooter, bicycle or car needs a request — so ask first
+      Alert.alert(
+        locale === 'uz' ? "Piyodaga o'tish" : 'Переход на «пешком»',
+        locale === 'uz'
+          ? "Siz piyodaga o'tmoqchisiz. Keyin skuter, velosiped yoki avtomobilga qaytish uchun yangi rasmlar bilan ariza topshirishingiz va administrator tasdiqlashini kutishingiz kerak bo'ladi. Tasdiqlaysizmi?"
+          : 'Вы хотите перейти на «пешком». Чтобы потом вернуться на скутер, велосипед или авто, нужно подать заявку с новыми фото и дождаться одобрения администратора. Подтверждаете?',
+        [
+          { text: locale === 'uz' ? 'Bekor qilish' : 'Отмена', style: 'cancel' },
+          { text: locale === 'uz' ? 'Tasdiqlayman' : 'Подтверждаю', onPress: () => changeVehicle('WALK') },
+        ],
+      );
+    } else setRequestFor(value);
+  }
+
+  function changeLanguage(next: Locale) {
+    setLocale(next);
+    api.patch('/couriers/me/language', { languageCode: next }).catch(() => undefined);
+  }
+
+  // the same ring as for an offer, raised by the phone itself in 8 seconds (Tarvuz Pro uses no push service)
+  async function pushTest() {
+    setPushState('sending');
+    try {
+      await registerPush();
+      await testRing(t('courierShell.offerTitle'), t('profile.pushTest'));
+      setPushState('sent');
+    } catch {
+      setPushState('failed');
+    }
+  }
+
+  const vehicleKnown = VEHICLE_OPTIONS.some((v) => v.value === courier.vehicle);
+  const label = { fontSize: 12, letterSpacing: 1.2, color: c.muted, ...w(800) };
+  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 13, paddingVertical: 14, paddingHorizontal: 15, borderRadius: 14 };
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+      <View style={{ backgroundColor: c.crust, paddingTop: 22 + insets.top, paddingHorizontal: 20, paddingBottom: 24, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        {courier.photoUrl ? (
+          <Image source={{ uri: assetUrl(courier.photoUrl) }} style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: '#7ee29a' }} contentFit="cover" />
+        ) : (
+          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: '#7ee29a', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontFamily: font.h800, fontSize: 22, color: c.accentDark }}>{courier.fullName.charAt(0).toUpperCase()}</Text>
+          </View>
+        )}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[heading, { fontSize: 19, color: '#fff' }]} numberOfLines={1}>
+            {courier.fullName}
+          </Text>
+          <Text style={[{ fontSize: 13, color: '#7ee29a', marginTop: 3 }, w(700)]}>
+            {vehicleKnown ? t(`courier.vehicle.${courier.vehicle}` as TranslationKey) : courier.vehicle}
+          </Text>
+          <Pressable onPress={uploadPhoto} disabled={uploadingPhoto} hitSlop={6}>
+            <Text style={[{ marginTop: 8, fontSize: 12, color: '#7ee29a' }, w(800)]}>
+              {uploadingPhoto ? t('profile.uploading') : `📷 ${courier.photoUrl ? t('profile.changePhoto') : t('profile.addPhoto')}`}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={{ padding: 16 }}>
+        <SoftCard style={{ marginTop: 4 }}>
+          <Text style={label}>🚦 {(locale === 'uz' ? 'Transportim' : 'Мой транспорт').toUpperCase()}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {VEHICLE_OPTIONS.map((v) => {
+              const on = courier.vehicle === v.value;
+              return (
+                <Press key={v.value} disabled={savingVehicle} onPress={() => pickVehicle(v.value)} style={{ flexBasis: '48%', flexGrow: 1, paddingVertical: 9, paddingHorizontal: 4, borderRadius: 10, backgroundColor: on ? c.crust : c.card, alignItems: 'center' }}>
+                  <Text style={[{ fontSize: 12, color: on ? '#fff' : c.ink }, w(800)]}>
+                    {v.icon} {locale === 'uz' ? v.uz : v.ru}
+                  </Text>
+                </Press>
+              );
+            })}
+          </View>
+          <Txt muted style={{ fontSize: 12 }}>
+            {locale === 'uz'
+              ? "Piyodaga o'tishdan oldin tasdiq so'raladi. Skuter, velosiped yoki avtomobilga o'tish — yangi transport rasmi bilan ariza orqali, administrator tasdiqlaydi."
+              : 'На «пешком» — после подтверждения. Скутер, велосипед или авто — через заявку с фото нового транспорта, её одобряет администратор.'}
+          </Txt>
+          {vehicleError && <Txt style={{ color: c.hotInk, fontSize: 12 }}>{vehicleError}</Txt>}
+          {/* scooter, bicycle and car: a request with photos in its own screen, approved by staff */}
+          <CarRequest open={requestFor !== null} target={requestFor ?? undefined} onClose={() => setRequestFor(null)} onApproved={refreshCourier} />
+        </SoftCard>
+        {error && <Txt style={{ color: c.hotInk, fontSize: 13, marginTop: 10 }}>{error}</Txt>}
+
+        <View style={{ gap: 2, marginTop: 18 }}>
+          <View style={row}>
+            <Text style={{ fontSize: 17 }}>🌐</Text>
+            <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.language')}</Txt>
+            <Pressable onPress={() => changeLanguage(locale === 'ru' ? 'uz' : 'ru')} hitSlop={8}>
+              <Txt weight={800} style={{ fontSize: 13, color: c.accent }}>{locale === 'ru' ? 'Русский' : "O'zbekcha"}</Txt>
+            </Pressable>
+          </View>
+          <Press style={row} onPress={() => setShowSupport((v) => !v)}>
+            <Text style={{ fontSize: 17, color: c.ink }}>☎</Text>
+            <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.support')}</Txt>
+            <Txt muted style={{ fontSize: 13 }}>{showSupport ? '↑' : '→'}</Txt>
+          </Press>
+        </View>
+
+        {showSupport && (
+          <SoftCard>
+            {config?.supportTelegram && <SecondaryButton title={`💬 ${t('profile.supportTelegram')}`} onPress={() => Linking.openURL(config.supportTelegram!)} />}
+            {config?.supportPhone && <SecondaryButton title={`📞 ${t('profile.supportCall')}`} onPress={() => Linking.openURL(`tel:${config.supportPhone}`)} />}
+            {config && !config.supportTelegram && !config.supportPhone && <Txt muted style={{ fontSize: 13 }}>{t('profile.supportNotConfigured')}</Txt>}
+          </SoftCard>
+        )}
+
+        <SoftCard>
+          <SecondaryButton title={`🔔 ${t('profile.pushTest')}`} disabled={pushState === 'sending'} onPress={pushTest} />
+          <Txt muted style={{ fontSize: 12 }}>
+            {pushState === 'sent' ? t('profile.pushTestSent') : pushState === 'failed' ? t('profile.pushTestError') : t('profile.pushTestHint')}
+          </Txt>
+        </SoftCard>
+        <SoftCard>
+          <SecondaryButton title={`↩ ${t('profile.logout')}`} onPress={logout} />
+        </SoftCard>
+        <View style={{ marginTop: 14, gap: 12, alignItems: 'center' }}>
+          <Pressable onPress={() => Linking.openURL(`${SITE_URL}/privacy`)} hitSlop={8}>
+            <Txt muted style={{ fontSize: 13, textDecorationLine: 'underline' }}>{t('footer.privacy')}</Txt>
+          </Pressable>
+          <Pressable onPress={() => Linking.openURL(`${SITE_URL}/account-deletion`)} hitSlop={8}>
+            <Txt muted style={{ fontSize: 13, textDecorationLine: 'underline' }}>{locale === 'uz' ? "Akkauntni o'chirish" : 'Удалить аккаунт'}</Txt>
+          </Pressable>
+          <Txt muted style={{ fontSize: 11 }}>{`Tarvuz Pro ${PRO_BUILD}`}</Txt>
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
