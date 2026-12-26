@@ -304,12 +304,20 @@ export async function flush(budgetMs = 8000, onlyBatches = false): Promise<boole
   const until = Date.now() + budgetMs;
   await load();
   while (pages.length > 0 || open.length > 0) {
-    if (Date.now() >= until) return false;
+    const left = until - Date.now();
+    if (left <= 0) return false;
     lastStart = 0; // no waiting between the requests
+    // a request that neither succeeds nor fails must not hold the courier's button longer than the budget
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), left);
+    });
     try {
-      await send(Date.now(), onlyBatches);
+      if ((await Promise.race([send(Date.now(), onlyBatches), late])) === 'late') return false;
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
   return true;

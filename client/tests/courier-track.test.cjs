@@ -23,6 +23,7 @@ function phone({ disk, server } = {}) {
   const api = {
     post: async (path, body) => {
       if (server.mode === 'down') throw new ApiError(0, 'no network');
+      if (server.mode === 'hang') await new Promise(() => undefined); // never answers
       if (path === '/couriers/me/locations') {
         if (server.mode === 'old') throw new ApiError(404, 'Cannot POST');
         if (server.mode === 'refuse') throw new ApiError(400, 'points must be a non-empty list');
@@ -282,6 +283,20 @@ test('before "delivered" and at the end of the shift everything that waits is se
   assert.equal(await p.track.waiting(), 0);
   assert.equal(await p.track.flush(), true, 'nothing waiting: nothing sent');
   assert.deepEqual(p.server.batches, [250, 80], 'a full page per request, then what the open page has');
+});
+
+test('a network that neither answers nor refuses: "delivered" is held for the budget and no longer', async () => {
+  const p = phone();
+  const state = { kept: null, mocked: 0 };
+  await rideAndSend(p, 0, 20, state);
+  assert.equal(await p.track.flush(), true);
+  p.server.mode = 'hang';
+  await p.track.add(p.track.sift(state, [fix(20, 400), fix(21, 420)]));
+  const started = Date.now();
+  assert.equal(await p.track.flush(300), false);
+  const took = Date.now() - started;
+  assert.ok(took >= 250 && took < 1500, `gave up after ${took} ms`);
+  assert.equal(await p.track.waiting(), 2, 'and the points wait for a better moment');
 });
 
 test('ten minutes with no network: the whole stretch arrives when it is back', async () => {

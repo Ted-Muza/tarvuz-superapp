@@ -87,8 +87,8 @@ const [closing, setClosing] = useState(false);
    */
   async function reportPosition(action: string) {
     const onShift = await isTracking();
-    // "arrived" and "delivered" close the road the price stands on: a long stretch kept without a network gets the time to go
-    if (onShift) await flushTrack(action === 'pickup' ? 8000 : 30000);
+    // "delivered" fixes the price of a courier call by the road: a long stretch kept without a network gets the time to go
+    if (onShift) await flushTrack(action === 'delivered' ? 30000 : 8000);
     if (action !== 'pickup' && onShift) return null;
     const fix = await freshPosition();
     if (fix && !onShift) await api.post('/couriers/me/location', fix).catch(() => undefined);
