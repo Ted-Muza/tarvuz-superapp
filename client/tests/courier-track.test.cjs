@@ -378,11 +378,22 @@ test('a batch the server refuses does not hold up the road behind it', async () 
   const p = phone();
   p.server.mode = 'refuse';
   const state = { kept: null, mocked: 0 };
-  await rideAndSend(p, 0, 10, state);
+  await rideAndSend(p, 0, 4, state); // two requests, both refused
   assert.ok((await p.track.waiting()) <= 2);
   p.server.mode = 'ok';
-  await rideAndSend(p, 10, 10, state);
+  await rideAndSend(p, 4, 10, state);
   assert.ok(p.server.points.size >= 9, `${p.server.points.size} points after the refused ones`);
+  assert.equal(p.server.single.length, 0, 'still in batches: one or two bad batches are not a server that takes none');
+});
+
+test('a server that refuses every batch: after three the old way, so the courier stays on the map', async () => {
+  const p = phone();
+  p.server.mode = 'refuse';
+  const state = { kept: null, mocked: 0 };
+  await rideAndSend(p, 0, 30, state);
+  assert.ok(p.server.single.length >= 10, `${p.server.single.length} single positions after the third refusal`);
+  assert.ok(metres(p.server.single.at(-1), HOME) > 400, 'and they are where the courier is now');
+  assert.ok((await p.track.waiting()) <= 2, 'nothing piles up behind a server that will not take it');
 });
 
 test('the session ran out: the points wait for the courier to sign in again', async () => {

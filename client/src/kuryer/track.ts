@@ -244,6 +244,8 @@ export async function trackStatus(): Promise<{ waiting: number; batches: boolean
 let batches: boolean | null = null;
 let askedAt = 0;
 let lastStart = 0;
+/** Batches the server refused, in a row. One may be a bad batch; three are a server this app cannot talk to in batches. */
+let refusedInARow = 0;
 const ASK_AGAIN_MS = 10 * 60_000;
 /** With nothing piled up, a request this often is enough for the live map. */
 const GAP_MS = 2000;
@@ -265,17 +267,24 @@ export async function send(now: number, onlyBatches = false): Promise<void> {
     try {
       await api.post('/couriers/me/locations', { sentAt: Date.now() + clockOffset(), points: batch.points });
       batches = true;
+      refusedInARow = 0;
       await done(batch);
       return;
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      if (status === 404) {
-        batches = false;
-        askedAt = now;
-      } else {
-        if (status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429) await done(batch);
-        throw e;
+      // the server has no such request yet
+      const absent = status === 404 || status === 405 || status === 501;
+      const refused = !absent && status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+      if (refused) {
+        await done(batch);
+        refusedInARow++;
       }
+      // Refused three times running, the server and this app do not understand each other: the old way keeps the
+      // courier on the map, and the batches are tried again later.
+      if (!absent && refusedInARow < 3) throw e;
+      batches = false;
+      askedAt = now;
+      refusedInARow = 0;
     }
   }
   // An older server: one position per request, stamped with the time it arrives. Only the newest is worth sending —
