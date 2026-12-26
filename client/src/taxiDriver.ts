@@ -79,7 +79,9 @@ async function call<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unkn
   }
 }
 
-export type NavRoute = { km: number; minutes: number; line: [number, number][]; steps: { text: string; m: number; lat: number; lon: number }[]; approx: boolean };
+/** A manoeuvre on the way: `at` metres from the start of the route, `m` metres from the previous manoeuvre. */
+export type NavStep = { text: string; m: number; lat: number; lon: number; at?: number; turn?: string; exit?: number; name?: string };
+export type NavRoute = { km: number; minutes: number; meters?: number; seconds?: number; line: [number, number][]; steps: NavStep[]; approx: boolean };
 
 export const taxiDriver = {
   async login(phone: string, password: string) {
