@@ -235,6 +235,31 @@ def orders_the_office_gives_and_takes(p):
     ph.sees('taken from him with the bag in hand: said, with what to do', 'Заказ № 104601 снят с вас', 'Заказ у вас: спросите у диспетчера', 'Позвонить диспетчеру')
     ph.tap('Понятно')
     ph.wait(800)
+
+    # "I cannot deliver it": before the pick-up the order goes back to the office, with the reason
+    f.give('a3', 104602, status='COURIER_ACCEPTED')
+    ph.wait(6500)
+    ph.tap('Не могу доставить — сообщить диспетчеру')
+    ph.wait(500)
+    ph.sees('the reasons to choose from', 'Проблема с транспортом', 'Здоровье', 'Другое', 'Отправить диспетчеру')
+    ph.tap('Здоровье')
+    ph.tap('Отправить диспетчеру')
+    ph.wait(2500)
+    check('…the reason reaches the server', f.released == [('a3', 'Здоровье')], str(f.released))
+    ph.sees('given back before the pick-up: said plainly, no need to drive to the restaurant', 'Заказ № 104602 возвращён диспетчеру', 'Ехать в заведение не нужно')
+    ph.tap('Понятно')
+    ph.wait(1500)
+    ph.sees('free again, and the order does not come back', 'Ожидание заказа')
+
+    # with the bag in hand the dispatcher is told, and the order stays on the screen
+    f.give('a4', 104603, status='IN_DELIVERY')
+    ph.wait(6500)
+    ph.tap('Не могу доставить — сообщить диспетчеру')
+    ph.wait(500)
+    ph.sees('with the bag in hand the screen says what will happen', 'Заказ у вас: диспетчер пришлёт другого курьера')
+    ph.tap('Отправить диспетчеру')
+    ph.wait(2500)
+    ph.sees('told: the order stays with him', 'Диспетчер получил сообщение', 'Везёте клиенту · заказ № 104603')
     ph.done('given and taken')
 
 

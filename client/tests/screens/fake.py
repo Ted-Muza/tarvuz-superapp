@@ -50,6 +50,7 @@ class Fake:
         self.slow_accept = 0      # seconds between "accepted" and the order becoming the courier's on the server
         self.driver = None        # the taxi driver's state on the taxi server, when a driver is signed in
         self.no_routes = False    # the route server does not answer
+        self.released = []        # (order, reason) of every "I cannot deliver it"
         self.delivered_at = {}
 
     def offer(self, oid, number, pool=False, seconds=20, pay=9000, **over):
@@ -175,6 +176,12 @@ class Fake:
             return 200, {'live': True, 'staffCall': False, 'fee': 14500, 'kmOutside': 1.2, 'distanceKm': 4.6, 'courierPay': 12300, 'updatedAt': iso()}
         m = re.match(r'^/couriers/me/deliveries/([^/]+)/release$', path)
         if m and method == 'POST':
+            o = self.orders.get(m.group(1))
+            self.released.append((m.group(1), (body or {}).get('reason')))
+            # before the pick-up the order goes back to the office at once; with the bag in hand the dispatcher is only told
+            if o and o['status'] in ('ASSIGNED', 'COURIER_ACCEPTED'):
+                o['status'] = 'READY_FOR_DELIVERY'; self.gone[o['id']] = 403
+                return 201, {'released': True}
             return 201, {'released': False}
         if method == 'GET':
             read = self.reading(path)

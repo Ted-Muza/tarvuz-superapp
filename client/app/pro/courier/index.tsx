@@ -58,7 +58,7 @@ type Today = { today: number; deliveriesToday: number; hoursOnlineToday: number 
 type Balance = { balance: number; blockBelow: number; blocked: boolean };
 type Settings = { groupPickupByBranch?: boolean; courierSelfReleaseEnabled?: boolean };
 /** What became of an order that is not the courier's job any more, said once on the whole screen. */
-type Ended = { number: string; kind: 'cancelled' | 'failed' | 'taken'; carrying: boolean };
+type Ended = { number: string; kind: 'cancelled' | 'failed' | 'taken' | 'released'; carrying: boolean };
 
 const numberOf = (o: { orderNumber?: number | null } | null | undefined) => (o?.orderNumber ? `№ ${o.orderNumber}` : '');
 /** Hours on the line as h:mm (2:05): the same in Uzbek and Russian. */
@@ -160,7 +160,7 @@ export default function CourierHome() {
       if (id) finished.current.set(id, Date.now());
       if (kind === 'done' && o) setDone(o);
       else {
-        Vibration.vibrate([0, 400, 200, 400]);
+        if (kind !== 'released') Vibration.vibrate([0, 400, 200, 400]); // not for what he has just done himself
         setEnded({ number: numberOf(o ?? was), kind: kind as Ended['kind'], carrying: ['toClient', 'atClient'].includes(stageOf(was?.status)) });
       }
       setSelected(null);
@@ -655,7 +655,7 @@ export default function CourierHome() {
     const title = [
       L('Buyurtma', 'Заказ'),
       ended.number,
-      ended.kind === 'cancelled' ? L('bekor qilindi', 'отменён') : ended.kind === 'taken' ? L('sizdan olindi', 'снят с вас') : L('to‘xtatildi', 'остановлен'),
+      ended.kind === 'cancelled' ? L('bekor qilindi', 'отменён') : ended.kind === 'taken' ? L('sizdan olindi', 'снят с вас') : ended.kind === 'released' ? L('dispetcherga qaytarildi', 'возвращён диспетчеру') : L('to‘xtatildi', 'остановлен'),
     ]
       .filter(Boolean)
       .join(' ');
@@ -664,7 +664,9 @@ export default function CourierHome() {
         ? L('Uni yetkazish shart emas.', 'Доставлять его не нужно.')
         : ended.kind === 'taken'
           ? L('U boshqa kuryerga berildi.', 'Его передали другому курьеру.')
-          : L('Yetkazishda muammo: dispetcher bilan bog‘laning.', 'Проблема с доставкой: свяжитесь с диспетчером.');
+          : ended.kind === 'released'
+            ? L('Uni boshqa kuryer oladi. Muassasaga borish shart emas.', 'Его получит другой курьер. Ехать в заведение не нужно.')
+            : L('Yetkazishda muammo: dispetcher bilan bog‘laning.', 'Проблема с доставкой: свяжитесь с диспетчером.');
     return frame(
       <>
         {head}
@@ -777,7 +779,7 @@ export default function CourierHome() {
         <Box><Small>{L('Restoran buyurtmasi — faqat yetkazib berish', 'Заказ ресторана — только доставка')}</Small></Box>
       ) : null;
     const cantEl = cant ? (
-      <Cant orderId={order.id} carrying={!beforePickup} L={L} onClose={() => setCant(false)} onReleased={() => close(null, 'taken')} />
+      <Cant orderId={order.id} carrying={!beforePickup} L={L} onClose={() => setCant(false)} onReleased={() => close(null, 'released')} />
     ) : settings.courierSelfReleaseEnabled ? (
       <Btn title={L('Yetkaza olmayman — dispetcherga xabar berish', 'Не могу доставить — сообщить диспетчеру')} bg="transparent" fg={RED} onPress={() => setCant(true)} />
     ) : null;
