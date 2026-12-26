@@ -1,30 +1,11 @@
 /**
- * Checks of src/kuryer/location.ts: what the courier's shift does on every fix of the background location service
- * (the position for the dispatcher, new offers and their ring, stopping itself when the shift is over).
+ * Checks of src/kuryer/location.ts and src/kuryer/notify.ts: what the courier's shift does on every fix of the background
+ * location service (the road, new offers, what happens to his orders, stopping itself when the shift is over) and that
+ * the phone rings once — together with the server's push where there is one.
  * Run: node tests/courier-service.test.cjs
  */
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const ts = require('typescript');
-
-const compile = (file) => ts.transpileModule(fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-const compiled = compile('kuryer/location.ts');
-
-// the real "one request at a time" of the location service (the rest of that module is replaced by a stand-in)
-const hub = { exports: {} };
-new Function('require', 'module', 'exports', compile('location-hub.ts'))(
-  (name) =>
-    ({
-      '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async () => null, setItem: async () => undefined } },
-      'expo-location': { Accuracy: {}, ActivityType: {} },
-      'expo-task-manager': { defineTask: () => undefined },
-      'react-native': { AppState: { addEventListener: () => undefined } },
-    })[name],
-  hub,
-  hub.exports,
-);
-hub.oneAtATime = hub.exports.oneAtATime;
+const { load, storage } = require('./harness.cjs');
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -33,7 +14,9 @@ class ApiError extends Error {
   }
 }
 
-function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
+function phone({ token = 'session', offers = [], status = 'ONLINE', push = null } = {}) {
+  const store = storage();
+  if (push) store.disk.set('kuryer.push.v1', push);
   const state = {
     token,
     offers,
@@ -41,19 +24,21 @@ function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
     deliveries: [], // [orderId, status]
     orders: {}, // orderId -> status, or an ApiError
     meFails: null,
+    hang: false,
     appState: 'background',
-    disk: new Map(),
+    disk: store.disk,
     requests: [], // 'GET /couriers/me/offers', ...
-    rings: [], // { title, body, data, trigger }
+    rings: [], // { title, body, data, sound, trigger }
+    shade: [], // what lies in the notification shade: { title, at, data? }
+    channels: {},
+    deleted: [],
     hub: [], // ['start', name, need] | ['stop', name]
+    track: { fixes: 0, points: [], sends: 0, flushes: 0, last: null, forgets: 0, kept: [], speeds: [] },
     handler: null,
-    now: 1_700_000_000_000,
+    now: 1_800_000_000_000,
   };
   const api = {
-    post: async (p, body) => {
-      state.requests.push(`POST ${p}`);
-      state.lastBody = body;
-    },
+    post: async (p) => void state.requests.push(`POST ${p}`),
     get: async (p) => {
       state.requests.push(`GET ${p}`);
       if (p === '/couriers/me/offers') {
@@ -64,7 +49,7 @@ function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
         if (state.meFails) throw state.meFails;
         return { status: state.status };
       }
-      if (p === '/couriers/me/deliveries') return state.deliveries.map(([id, status]) => ({ order: { id, status, partner: { name: 'Gusto' } } }));
+      if (p === '/couriers/me/deliveries') return state.deliveries.map(([id, s]) => ({ order: { id, status: s, partner: { name: 'Gusto' } } }));
       if (p.startsWith('/orders/')) {
         const answer = state.orders[p.slice('/orders/'.length)];
         if (answer instanceof Error) throw answer;
@@ -73,77 +58,108 @@ function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
       throw new Error(`unexpected ${p}`);
     },
   };
-  const mocks = {
-    '@react-native-async-storage/async-storage': {
-      __esModule: true,
-      default: { getItem: async (k) => state.disk.get(k) ?? null, setItem: async (k, v) => void state.disk.set(k, v), removeItem: async (k) => void state.disk.delete(k) },
-    },
-    'expo-location': {
-      Accuracy: { Balanced: 3 },
-      requestForegroundPermissionsAsync: async () => ({ granted: true }),
-      getForegroundPermissionsAsync: async () => ({ granted: true }),
-      getCurrentPositionAsync: async () => ({ coords: { latitude: 40.8, longitude: 69.2 } }),
-    },
-    'expo-notifications': {
-      AndroidImportance: { MAX: 5 },
-      AndroidNotificationVisibility: { PUBLIC: 1 },
-      AndroidNotificationPriority: { MAX: 'max' },
-      SchedulableTriggerInputTypes: { TIME_INTERVAL: 'timeInterval' },
-      setNotificationChannelAsync: async (id, channel) => void (state.channel = { id, ...channel }),
-      scheduleNotificationAsync: async (n) => void state.rings.push({ ...n.content, trigger: n.trigger }),
-    },
-    'react-native': { AppState: { get currentState() { return state.appState; } }, Platform: { OS: 'android' } },
-    '@/go/web/storage': { hydrateStorage: async () => void (state.hydrated = true) },
-    '@/location-hub': {
-      oneAtATime: hub.oneAtATime,
-      onFixes: (name, fn) => void (state.handler = fn),
-      hubHas: async () => state.hub.some((h) => h[0] === 'start'),
-      hubStart: async (name, need) => void state.hub.push(['start', name, need]),
-      hubStop: async (name) => void state.hub.push(['stop', name]),
-    },
-    './api': { api, ApiError, getToken: () => state.token },
-  };
-  const module = { exports: {} };
-  const realNow = Date.now;
   // the module reads the clock through Date.now: the test moves it
-  const sandboxDate = class extends Date {};
-  sandboxDate.now = () => state.now;
-  new Function('require', 'module', 'exports', 'Date', compiled)(
-    (name) => {
-      if (!mocks[name]) throw new Error(`unexpected import ${name}`);
-      return mocks[name];
+  const FakeDate = class extends Date {};
+  FakeDate.now = () => state.now;
+  const notifications = {
+    AndroidImportance: { MAX: 5 },
+    AndroidNotificationVisibility: { PUBLIC: 1 },
+    AndroidNotificationPriority: { MAX: 'max' },
+    SchedulableTriggerInputTypes: { TIME_INTERVAL: 'timeInterval' },
+    setNotificationChannelAsync: async (id, channel) => void (state.channels[id] = channel),
+    deleteNotificationChannelAsync: async (id) => void state.deleted.push(id),
+    scheduleNotificationAsync: async (n) => void state.rings.push({ ...n.content, trigger: n.trigger }),
+    getPresentedNotificationsAsync: async () => state.shade.map((n) => ({ date: n.at, request: { content: { title: n.title, data: n.data ?? {} } } })),
+  };
+  const rn = { AppState: { get currentState() { return state.appState; } }, Platform: { OS: 'android' } };
+  const hub = load('location-hub.ts', {
+    '@react-native-async-storage/async-storage': storage().module,
+    'expo-location': { Accuracy: {}, ActivityType: {} },
+    'expo-task-manager': { defineTask: () => undefined },
+    'react-native': { AppState: { addEventListener: () => undefined } },
+  });
+  const notify = load('kuryer/notify.ts', { '@react-native-async-storage/async-storage': store.module, 'expo-notifications': notifications, 'react-native': rn }, { Date: FakeDate });
+  const courier = load(
+    'kuryer/location.ts',
+    {
+      '@react-native-async-storage/async-storage': store.module,
+      'expo-location': {
+        Accuracy: { Balanced: 3 },
+        requestForegroundPermissionsAsync: async () => ({ granted: true }),
+        getForegroundPermissionsAsync: async () => ({ granted: true }),
+        getCurrentPositionAsync: async () => ({ coords: { latitude: 40.8, longitude: 69.2, accuracy: 9 } }),
+      },
+      'react-native': rn,
+      '@/go/web/storage': { hydrateStorage: async () => void (state.hydrated = true) },
+      '@/location-hub': {
+        oneAtATime: hub.oneAtATime, // the real "one request at a time"
+        onFixes: (name, fn) => void (state.handler = fn),
+        hubHas: async () => state.hub.some((h) => h[0] === 'start') && state.hub.at(-1)[0] !== 'stop',
+        hubStart: async (name, need) => void state.hub.push(['start', name, need]),
+        hubStop: async (name) => void state.hub.push(['stop', name]),
+      },
+      './api': { api, ApiError, getToken: () => state.token },
+      './clock': { clockOffset: () => 0, restoreClock: async () => void (state.clockRestored = true) },
+      './notify': notify,
+      // the road itself is checked in courier-track.test.cjs: here only that every fix reaches it
+      './track': {
+        sift: (road, fixes) => {
+          state.track.fixes += fixes.length;
+          state.track.kept.push(road.kept); // where the road stood when these fixes came
+          state.track.speeds.push(...fixes.map((f) => f.speed));
+          const kept = fixes.filter((f) => !f.mocked);
+          road.mocked += fixes.length - kept.length;
+          return kept.map((f) => ({ at: f.t, latitude: f.latitude, longitude: f.longitude, accuracy: f.accuracy }));
+        },
+        add: async (points) => void state.track.points.push(...points),
+        lastPoint: async () => state.track.last,
+        forget: async () => {
+          state.track.forgets++;
+          state.track.last = null;
+        },
+        clear: async () => {
+          state.track.clears = (state.track.clears ?? 0) + 1;
+          state.track.points = [];
+        },
+        send: async () => void state.track.sends++,
+        flush: async () => {
+          state.track.flushes++;
+          return true;
+        },
+      },
     },
-    module,
-    module.exports,
-    sandboxDate,
+    { Date: FakeDate },
   );
-  void realNow;
-  const fix = () => [{ timestamp: state.now, coords: { latitude: 40.8, longitude: 69.2, accuracy: 6 } }];
-  /** `seconds` of shift: one fix a second. */
-  const run = async (seconds) => {
+  const fix = (extra = {}) => [{ timestamp: state.now, coords: { latitude: 40.8, longitude: 69.2, accuracy: 6, speed: 7.5 }, ...extra }];
+  /** `seconds` of shift: one fix a second; the requests a fix started finish by themselves. */
+  const run = async (seconds, extra) => {
     for (let i = 0; i < seconds; i++) {
       state.now += 1000;
-      await state.handler(fix());
-      // the requests the fix started finish by themselves
+      await state.handler(fix(extra));
       await new Promise((r) => setImmediate(r));
     }
   };
-  return { courier: module.exports, state, run };
+  return { courier, notify, state, run };
 }
 
 const offer = (id, pool = false) => ({ id, pool, delivery: { order: { total: '85000', branch: { partner: { name: 'Gusto' } } } } });
 const count = (state, request) => state.requests.filter((r) => r === request).length;
+const serverPush = (state, title = '🛵 Новый заказ', secondsAgo = 0) => state.shade.push({ title, at: state.now - secondsAgo * 1000 });
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-test('on shift in the background: the position every second, offers every 2 seconds', async () => {
+test('on shift in the background: every fix goes to the road, offers are asked for every 2 seconds', async () => {
   const { state, run } = phone();
   await run(10);
-  assert.equal(count(state, 'POST /couriers/me/location'), 10);
+  assert.equal(state.track.fixes, 10);
+  assert.equal(state.track.points.length, 10);
+  assert.equal(state.track.sends, 10, 'the road is offered to the network with every fix (the track itself spaces the requests)');
+  assert.equal(count(state, 'POST /couriers/me/location'), 0, 'no single positions any more');
   assert.equal(count(state, 'GET /couriers/me/offers'), 5);
-  assert.deepEqual(state.lastBody, { latitude: 40.8, longitude: 69.2, accuracy: 6 });
+  assert.deepEqual([...new Set(state.track.speeds)], [7.5], 'with the speed the receiver itself reports');
   assert.equal(state.hydrated, true, 'the session is read from the disk before anything is sent');
+  assert.equal(state.clockRestored, true);
   assert.deepEqual(state.rings, []);
 });
 
@@ -154,8 +170,10 @@ test('a new offer rings once, with the long sound, however long it stays', async
   assert.equal(state.rings[0].body, 'Gusto · 85000');
   assert.equal(state.rings[0].sound, 'offer_alert_long.wav');
   assert.deepEqual(state.rings[0].data, { type: 'courier', offerId: 'mine-1' }, 'a personal offer comes before an open one');
-  assert.deepEqual(state.rings[0].trigger, { channelId: 'courier-offers' });
-  assert.equal(state.channel.sound, 'offer_alert_long.wav');
+  assert.deepEqual(state.rings[0].trigger, { channelId: 'urgent' });
+  assert.equal(state.channels.urgent.sound, 'offer_alert_long.wav', "the channel the server's pushes use rings the same way");
+  assert.equal(state.channels.orders.sound, 'default');
+  assert.deepEqual(state.deleted, ['courier-offers'], 'the channel of the first test builds is removed');
   // the personal one is gone: the open order rings, once; then both come and go in turns without ringing again
   state.offers = [offer('open-1', true)];
   await run(6);
@@ -176,7 +194,7 @@ test('the shift screen in front finds the offers itself; behind another screen o
   courier.setShiftScreen(true);
   await run(10);
   assert.equal(count(state, 'GET /couriers/me/offers'), 0);
-  assert.equal(count(state, 'POST /couriers/me/location'), 10, 'the position still goes');
+  assert.equal(state.track.points.length, 10, 'the road still goes');
   // the courier opened the taxi section: the app is on the screen, the shift screen is not
   courier.setShiftScreen(false);
   await run(4);
@@ -193,44 +211,69 @@ test('the shift screen in front finds the offers itself; behind another screen o
 });
 
 test('the screen and the service ring once between them for the same offer', async () => {
-  const { courier, state, run } = phone({ offers: [offer('a')] });
+  const { notify, state, run } = phone({ offers: [offer('a')] });
   await run(2);
   assert.equal(state.rings.length, 1);
-  await courier.ringOnce('a', 'НОВЫЙ ЗАКАЗ', 'Gusto');
+  await notify.offerNoticed('a', 'НОВЫЙ ЗАКАЗ', 'Gusto', state.now);
   assert.equal(state.rings.length, 1);
-  await courier.ringOnce('b', 'НОВЫЙ ЗАКАЗ', 'Gusto');
+  await notify.offerNoticed('b', 'НОВЫЙ ЗАКАЗ', 'Gusto', state.now);
   assert.equal(state.rings.length, 2);
 });
 
-test('the shift was ended without this phone: the service stops itself within a minute', async () => {
-  const { courier, state, run } = phone();
-  await courier.startLocationUpdates('Tarvuz Pro — курьер на смене', 'Отправляем ваше местоположение диспетчеру');
-  assert.deepEqual(state.hub[0], ['start', 'courier', { title: 'Tarvuz Pro — курьер на смене', body: 'Отправляем ваше местоположение диспетчеру', everyMs: 1000, best: true, deferMs: 0 }]);
-  await run(59);
-  assert.equal(count(state, 'GET /couriers/me'), 0);
-  await run(120);
-  assert.equal(count(state, 'GET /couriers/me'), 2);
-  assert.equal(state.hub.filter((h) => h[0] === 'stop').length, 0, 'on shift: goes on');
-  state.status = 'OFFLINE';
-  await run(60);
-  assert.deepEqual(state.hub.at(-1), ['stop', 'courier']);
+// ---- with a push from the server on this phone
+
+test('with a push: the push rings, the phone does not ring a second time', async () => {
+  const { state, run } = phone({ push: 'fcm-address', offers: [] });
+  await run(4);
+  state.offers = [offer('a')];
+  serverPush(state); // the server's push is in the shade as the service first sees the offer
+  await run(30);
+  assert.equal(state.rings.length, 0);
+  // the push came a moment before the service saw the offer, and the courier has already swiped it away
+  const second = phone({ push: 'fcm-address', offers: [] });
+  await second.run(2);
+  second.notify.notePush('🛵 Свободный заказ', second.state.now); // shown while the app was open
+  second.state.offers = [offer('b', true)];
+  await second.run(30);
+  assert.equal(second.state.rings.length, 0);
 });
 
-test('the session ran out or the courier signed out: no position is sent, the service stops', async () => {
-  const expired = phone();
-  expired.state.meFails = new ApiError(401, 'Unauthorized');
-  await expired.run(1);
-  assert.deepEqual(expired.state.hub.at(-1), ['stop', 'courier']);
-  // no network is not a reason to stop
-  const offline = phone();
-  offline.state.meFails = new ApiError(0, 'no internet');
-  await offline.run(61);
-  assert.equal(offline.state.hub.length, 0);
-  const signedOut = phone({ token: null });
-  await signedOut.run(3);
-  assert.deepEqual(signedOut.state.requests, []);
-  assert.deepEqual(signedOut.state.hub, [['stop', 'courier'], ['stop', 'courier'], ['stop', 'courier']]);
+test('with a push that does not come: the phone rings itself after 5 seconds, once', async () => {
+  const { state, run } = phone({ push: 'fcm-address', offers: [offer('a')] });
+  await run(4);
+  assert.equal(state.rings.length, 0, 'the push is given its time');
+  await run(4);
+  assert.equal(state.rings.length, 1);
+  assert.deepEqual(state.rings[0].data, { type: 'courier', offerId: 'a' });
+  await run(30);
+  assert.equal(state.rings.length, 1);
 });
+
+test('a push for an earlier offer does not stand for a new one', async () => {
+  const { state, run } = phone({ push: 'fcm-address', offers: [] });
+  serverPush(state, '🛵 Новый заказ', 0); // rang for an offer that is gone by now
+  await run(40);
+  state.offers = [offer('later')];
+  await run(8);
+  assert.equal(state.rings.length, 1, 'its own push did not come: the phone rings');
+});
+
+test('a tapped push counts: the courier opened the app from it', async () => {
+  const { notify, state, run } = phone({ push: 'fcm-address', offers: [offer('a')] });
+  await run(2);
+  notify.notePushTapped(state.now);
+  await run(20);
+  assert.equal(state.rings.length, 0);
+});
+
+test('our own ring in the shade is not taken for a push', async () => {
+  const { state, run } = phone({ push: 'fcm-address', offers: [offer('a')] });
+  state.shade.push({ title: '🛵 looks like one', at: state.now, data: { type: 'courier' } });
+  await run(8);
+  assert.equal(state.rings.length, 1);
+});
+
+// ---- what happens to his orders
 
 test('an order the dispatcher gave rings; one the courier took himself does not', async () => {
   const { state, run } = phone();
@@ -276,6 +319,25 @@ test('an order cancelled or taken away rings; one the courier delivered does not
   assert.equal(state.rings.length, 3);
 });
 
+test('with a push: a cancelled order the server has just told about is not said twice', async () => {
+  const { state, run } = phone({ push: 'fcm-address' });
+  state.deliveries = [['a', 'COURIER_ACCEPTED'], ['b', 'COURIER_ACCEPTED']];
+  await run(16);
+  state.deliveries = [['b', 'COURIER_ACCEPTED']];
+  state.orders = { a: 'CANCELLED' };
+  serverPush(state, 'Tarvuz'); // "order … was cancelled", from the server
+  await run(15);
+  assert.equal(state.rings.length, 0);
+  // ten minutes later another one is cancelled and no push comes for it: the phone says it
+  state.shade = [];
+  await run(600);
+  state.deliveries = [];
+  state.orders = { b: 'CANCELLED' };
+  await run(15);
+  assert.equal(state.rings.length, 1);
+  assert.equal(state.rings[0].title, 'Buyurtma bekor qilindi · Заказ отменён');
+});
+
 test('a new shift does not ring for what was left from the last one', async () => {
   const { courier, state, run } = phone();
   state.disk.set('kuryer.deliveries.v1', JSON.stringify({ old: { status: 'PICKED_UP', name: 'Gusto' } }));
@@ -285,32 +347,120 @@ test('a new shift does not ring for what was left from the last one', async () =
   assert.equal(state.rings.length, 0);
 });
 
+// ---- the shift itself
+
+test('the shift starts: the service at the taximeter\'s accuracy, one position at once', async () => {
+  const { courier, state } = phone();
+  await courier.startLocationUpdates('Tarvuz Pro — курьер на смене', 'Отправляем ваше местоположение диспетчеру');
+  assert.deepEqual(state.hub[0], ['start', 'courier', { title: 'Tarvuz Pro — курьер на смене', body: 'Отправляем ваше местоположение диспетчеру', everyMs: 1000, best: true, deferMs: 0 }]);
+  assert.equal(count(state, 'POST /couriers/me/location'), 1);
+  assert.equal(await courier.isTracking(), true);
+  assert.equal(state.track.forgets, 1, 'a new shift: the road starts from its own first fix');
+  // the screens call it again on every opening: the running service is not asked for a second "first position"
+  await courier.startLocationUpdates('Tarvuz Pro — курьер на смене', 'Отправляем ваше местоположение диспетчеру');
+  assert.equal(count(state, 'POST /couriers/me/location'), 1);
+  assert.equal(state.track.forgets, 1, 'and the road of a shift that is running is left alone');
+});
+
+test('the phone restarted the service in the middle of a shift: the road goes on from its last point', async () => {
+  const { state, run } = phone();
+  // what the run before this one left on the disk, half a minute ago
+  const before = { at: state.now - 30_000, latitude: 40.81, longitude: 69.21, accuracy: 5 };
+  state.track.last = before;
+  await run(3);
+  assert.deepEqual(state.track.kept[0], before, 'the first fix is weighed against the road so far, not taken as it is');
+  assert.equal(state.track.forgets, 0);
+
+  // …but not from a point of long ago: the courier may be anywhere by now
+  const later = phone();
+  later.state.track.last = { ...before, at: later.state.now - 11 * 60_000 };
+  await later.run(1);
+  assert.equal(later.state.track.kept[0], null);
+});
+
+test('the shift ends: the road still on the phone goes to the server', async () => {
+  const { courier, state, run } = phone();
+  await courier.startLocationUpdates('t', 'b');
+  await run(5);
+  await courier.stopLocationUpdates();
+  assert.deepEqual(state.hub.at(-1), ['stop', 'courier']);
+  assert.equal(state.track.flushes, 1);
+  assert.equal(state.track.forgets, 2, 'at the start and at the end: the next shift does not go on from this road');
+  assert.equal(await courier.isTracking(), false);
+  assert.equal(await courier.flushTrack(), true);
+});
+
+test('signing out: what could not be sent is dropped, so the next courier on this phone does not send it as his own', async () => {
+  const { courier, state, run } = phone();
+  await courier.startLocationUpdates('t', 'b');
+  await run(5);
+  assert.equal(state.track.points.length, 5);
+  await courier.stopLocationUpdates(); // sends what it can while the session stands
+  await courier.dropTrack();
+  assert.equal(state.track.points.length, 0);
+  assert.equal(state.track.clears, 1);
+  assert.equal(state.track.last, null);
+});
+
+test('the shift was ended without this phone: the service stops itself within a minute', async () => {
+  const { courier, state, run } = phone();
+  await courier.startLocationUpdates('t', 'b');
+  await run(59);
+  assert.equal(count(state, 'GET /couriers/me'), 0);
+  await run(120);
+  assert.equal(count(state, 'GET /couriers/me'), 2);
+  assert.equal(state.hub.filter((h) => h[0] === 'stop').length, 0, 'on shift: goes on');
+  state.status = 'OFFLINE';
+  await run(60);
+  assert.deepEqual(state.hub.at(-1), ['stop', 'courier']);
+});
+
+test('the session ran out or the courier signed out: nothing is sent, the service stops', async () => {
+  const expired = phone();
+  expired.state.meFails = new ApiError(401, 'Unauthorized');
+  await expired.run(1);
+  assert.deepEqual(expired.state.hub.at(-1), ['stop', 'courier']);
+  // no network is not a reason to stop
+  const offline = phone();
+  offline.state.meFails = new ApiError(0, 'no internet');
+  await offline.run(61);
+  assert.equal(offline.state.hub.length, 0);
+  const signedOut = phone({ token: null });
+  await signedOut.run(3);
+  assert.deepEqual(signedOut.state.requests, []);
+  assert.equal(signedOut.state.track.fixes, 0);
+  assert.deepEqual(signedOut.state.hub, [['stop', 'courier'], ['stop', 'courier'], ['stop', 'courier']]);
+});
+
+test('a mock-location app: its fixes are not on the road, and the courier is told why, not more than every ten minutes', async () => {
+  const { state, run } = phone();
+  await run(120, { mocked: true });
+  assert.equal(state.track.points.length, 0);
+  assert.equal(state.rings.length, 1);
+  assert.equal(state.rings[0].title, 'GPS soxtalashtirilmoqda · Подмена GPS');
+  assert.deepEqual(state.rings[0].trigger, { channelId: 'orders' }, 'a note, not the long ring');
+  await run(600, { mocked: true });
+  assert.equal(state.rings.length, 2);
+});
+
 test('a connection that hangs: the fixes are not held, and requests do not pile up', async () => {
-  const { state } = phone({ offers: [offer('a')] });
+  const { state, run } = phone({ offers: [offer('a')] });
   state.hang = true;
   const started = Date.now();
-  for (let i = 0; i < 40; i++) {
-    state.now += 1000;
-    await state.handler([{ timestamp: state.now, coords: { latitude: 40.8, longitude: 69.2, accuracy: 6 } }]);
-    await new Promise((r) => setImmediate(r));
-  }
+  await run(40);
   assert.ok(Date.now() - started < 2000, 'handling a fix does not wait for the server');
-  assert.equal(count(state, 'POST /couriers/me/location'), 40, 'the position goes on');
+  assert.equal(state.track.points.length, 40, 'the road goes on');
   assert.equal(count(state, 'GET /couriers/me/offers'), 3, 'one unanswered request at a time, a new one every 15 seconds');
   // the connection is back: the next request is answered and the offer rings
   state.hang = false;
-  for (let i = 0; i < 16; i++) {
-    state.now += 1000;
-    await state.handler([{ timestamp: state.now, coords: { latitude: 40.8, longitude: 69.2, accuracy: 6 } }]);
-    await new Promise((r) => setImmediate(r));
-  }
+  await run(16);
   assert.equal(state.rings.length, 1);
 });
 
-test('the ring check of the profile comes in 8 seconds on the offers channel', async () => {
-  const { courier, state } = phone();
-  await courier.ring('НОВЫЙ ЗАКАЗ', 'Проверить уведомления', {}, 8);
-  assert.deepEqual(state.rings[0].trigger, { type: 'timeInterval', seconds: 8, channelId: 'courier-offers' });
+test('the ring check of the profile comes in 8 seconds on the loud channel', async () => {
+  const { notify, state } = phone();
+  await notify.ring('НОВЫЙ ЗАКАЗ', 'Проверить уведомления', {}, 8);
+  assert.deepEqual(state.rings[0].trigger, { type: 'timeInterval', seconds: 8, channelId: 'urgent' });
 });
 
 (async () => {

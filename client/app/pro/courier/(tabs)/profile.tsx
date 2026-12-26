@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRO_BUILD } from '@/config';
 import { testRing } from '@/kuryer/alert';
+import { trackStatus } from '@/kuryer/track';
 import { api, ApiError, assetUrl, SITE_URL } from '@/kuryer/api';
 import { useAuth } from '@/kuryer/auth-context';
-import { registerPush } from '@/kuryer/push';
+import { pushStatus, registerPush } from '@/kuryer/push';
+import { usePolling } from '@/go/lib/use-polling';
+import { useFocusEffect } from 'expo-router';
 import { Locale, TranslationKey, useLocale } from '@/go/lib/i18n';
 import { usePublicConfig } from '@/go/lib/public-config';
 import { useTheme } from '@/go/lib/theme-context';
@@ -38,8 +41,19 @@ export default function CourierProfileScreen() {
   const [pushState, setPushState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   /** The transport whose request screen is open (scooter, bicycle and car go through a request; walking is free). */
   const [requestFor, setRequestFor] = useState<TransportTarget | null>(null);
+  /** How this phone works right now, in two lines under the version: what the office asks a courier to read out. */
+  const [state, setState] = useState<{ waiting: number; batches: boolean | null; push: 'off' | 'none' | 'on' } | null>(null);
+
+  const look = useCallback(() => {
+    Promise.all([trackStatus(), pushStatus()])
+      .then(([road, push]) => setState({ ...road, push }))
+      .catch(() => undefined);
+  }, []);
+  useFocusEffect(look);
+  usePolling(look, 5000);
 
   if (!courier) return null;
+  const uz = locale === 'uz';
 
   async function uploadPhoto() {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
@@ -92,7 +106,8 @@ export default function CourierProfileScreen() {
     api.patch('/couriers/me/language', { languageCode: next }).catch(() => undefined);
   }
 
-  // the same ring as for an offer, raised by the phone itself in 8 seconds (Tarvuz Pro uses no push service)
+  // In 8 seconds: a real push from the server where this phone has a push address (the whole way is checked), else the
+  // phone's own ring, the same as for an offer.
   async function pushTest() {
     setPushState('sending');
     try {
@@ -198,7 +213,13 @@ export default function CourierProfileScreen() {
           <Pressable onPress={() => Linking.openURL(`${SITE_URL}/account-deletion`)} hitSlop={8}>
             <Txt muted style={{ fontSize: 13, textDecorationLine: 'underline' }}>{locale === 'uz' ? "Akkauntni o'chirish" : 'Удалить аккаунт'}</Txt>
           </Pressable>
-          <Txt muted style={{ fontSize: 11 }}>{`Tarvuz Pro ${PRO_BUILD}`}</Txt>
+          <Txt muted style={{ fontSize: 11, textAlign: 'center' }}>
+            {`Tarvuz Pro ${PRO_BUILD}`}
+            {state
+              ? `\n${uz ? "Yo'l" : 'Путь'}: ${state.batches === null ? (uz ? 'hali yuborilmagan' : 'ещё не отправлялся') : state.batches ? (uz ? 'toʻliq, paketlar bilan' : 'целиком, пакетами') : uz ? 'eski usulda, oxirgi nuqta' : 'по-старому, последняя точка'}${state.waiting ? ` · ${uz ? 'navbatda' : 'ждёт связи'}: ${state.waiting}` : ''}` +
+                `\nPush: ${state.push === 'on' ? (uz ? 'yoqilgan' : 'включён') : state.push === 'none' ? (uz ? 'manzil olinmagan' : 'телефон не дал адрес') : uz ? 'bu yigʻmada yoʻq' : 'в этой сборке нет'}`
+              : ''}
+          </Txt>
         </View>
       </View>
     </ScrollView>

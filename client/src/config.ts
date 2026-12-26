@@ -12,4 +12,4 @@ export const IS_PRO = extra.variant === 'pro';
 export const TAXI_CORE_URL = (extra.taxiCoreUrl ?? 'https://test.tarvuztaxi.uz').replace(/\/+$/, '');
 
 /** The build of Tarvuz Pro, shown at the bottom of the taxi and courier screens: it tells which test build is on the phone. */
-export const PRO_BUILD = '26.12 · N2';
+export const PRO_BUILD = '26.12 · N3';

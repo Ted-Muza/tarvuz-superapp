@@ -1,5 +1,6 @@
 import { Vibration } from 'react-native';
-import { ring, ringOnce } from './location';
+import { api } from './api';
+import { PUSH_WAIT_MS, offerNoticed, orderNoticed, pushAddress, ring } from './notify';
 
 /** A courier offer is time-critical: a vibration pattern on every call. */
 export function playAlert(): void {
@@ -11,19 +12,29 @@ export function playAlert(): void {
 }
 
 /**
- * A loud notification on the courier's channel (it rings even when the phone is in a pocket with the app open).
- * With `offerId` it rings once per offer, however many times the offer is noticed.
+ * The shift screen has a new offer on it: the phone must ring even in a pocket with the app open — once (kuryer/notify.ts).
+ * Where the server's push rings for it, the phone does not ring a second time; where no push has come in a few seconds,
+ * it rings itself.
  */
-export async function notifyOffer(title: string, body: string, offerId?: string): Promise<void> {
-  if (offerId) return ringOnce(offerId, title, body);
-  try {
-    await ring(title, body, {});
-  } catch {
-    // notifications refused: the vibration still works
-  }
+export async function notifyOffer(title: string, body: string, offerId: string): Promise<void> {
+  await offerNoticed(offerId, title, body);
+  if (await pushAddress()) setTimeout(() => void offerNoticed(offerId, title, body), PUSH_WAIT_MS + 500);
 }
 
-/** The profile's check: the same ring as for an offer, in 8 seconds, so the courier can turn the screen off and listen. */
-export async function testRing(title: string, body: string): Promise<void> {
+/** Something changed in an order the courier is carrying (the client moved the point): said loudly, once. */
+export async function notifyOrderChange(title: string, body: string, orderId: string): Promise<void> {
+  await orderNoticed(title, body, { orderId });
+}
+
+/**
+ * The profile's check, in 8 seconds, so the courier can turn the screen off and listen. With a push on this phone the
+ * server sends a real one — the whole way is checked; without, the phone rings by itself, as it does for an offer.
+ */
+export async function testRing(title: string, body: string): Promise<'push' | 'phone'> {
+  if (await pushAddress()) {
+    await api.post('/push/test', { delaySeconds: 8 });
+    return 'push';
+  }
   await ring(title, body, {}, 8);
+  return 'phone';
 }

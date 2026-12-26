@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { storage } from '@/go/web/storage';
 import { localizeApiMessage } from '@/go/lib/error-text';
+import { noteServerTime } from './clock';
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { apiUrl?: string; siteUrl?: string };
 const API_URL = (extra.apiUrl ?? 'https://api.tarvuzgo.uz/api/v1').replace(/\/+$/, '');
@@ -86,10 +87,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let res: { ok: boolean; status: number; statusText: string; text: () => Promise<string>; json: () => Promise<any> };
+  const sentAt = Date.now();
   try {
-    res = isFormData
-      ? await formFetch(`${API_URL}${path}`, { method: options.method, body: options.body as FormData, headers })
-      : await fetch(`${API_URL}${path}`, { ...options, headers });
+    if (isFormData) res = await formFetch(`${API_URL}${path}`, { method: options.method, body: options.body as FormData, headers });
+    else {
+      const answer = await fetch(`${API_URL}${path}`, { ...options, headers });
+      // every answer says what time it is on the server: the courier's track is timed by it (clock.ts)
+      noteServerTime(answer.headers?.get?.('date'), sentAt, Date.now());
+      res = answer;
+    }
   } catch {
     throw new ApiError(0, "Internet aloqasi yo'q · Нет интернета");
   }

@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CourierOrderItems, MapPoint, NavigateButtons } from '@/kuryer/components/CourierBits';
 import OrderChat from '@/kuryer/components/OrderChat';
 import WebMap from '@/go/components/WebMap';
-import { notifyOffer } from '@/kuryer/alert';
+import { notifyOrderChange } from '@/kuryer/alert';
+import { flushTrack, isTracking } from '@/kuryer/location';
 import { api, ApiError, OrderDetail } from '@/kuryer/api';
 import { TranslationKey, useLocale } from '@/go/lib/i18n';
 import { unitOf } from '@/go/lib/money';
@@ -59,29 +60,39 @@ const [closing, setClosing] = useState(false);
     if (addressKey === null) return;
     if (lastAddress.current !== null && lastAddress.current !== addressKey) {
       setAddressChanged(true);
-      notifyOffer(t('courier.addressUpdated'), order?.deliveryComment || '');
+      notifyOrderChange(t('courier.addressUpdated'), order?.deliveryComment || '', String(id));
       Vibration.vibrate([0, 250, 120, 250]);
     }
     lastAddress.current = addressKey;
   }, [addressKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function reportFreshPosition() {
+  /** Where the phone is right now: the last known fix is instant; a fresh one only when there is none, and not for long. */
+  async function freshPosition() {
     try {
-      // the last known fix is instant (the phone keeps reporting the position); a fresh one only when there is none, and not for long
-const p =
-(await Location.getLastKnownPositionAsync({ maxAge: 10000, requiredAccuracy: 100 }).catch(() => null)) ??
-(await Promise.race([
-Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-new Promise<null>((r) => setTimeout(() => r(null), 4000)),
-]));
+      const p =
+        (await Location.getLastKnownPositionAsync({ maxAge: 10000, requiredAccuracy: 100 }).catch(() => null)) ??
+        (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), new Promise<null>((r) => setTimeout(() => r(null), 4000))]));
       if (!p) return null;
       const { latitude, longitude, accuracy } = p.coords;
-      const fix = { latitude, longitude, ...(accuracy != null ? { accuracy } : {}) };
-      await api.post('/couriers/me/location', fix).catch(() => undefined);
-      return fix;
+      return { latitude, longitude, ...(accuracy != null ? { accuracy } : {}) };
     } catch {
-      // no position: the step still goes
+      return null; // no position: the step still goes
     }
+  }
+
+  /**
+   * Before a step the server measures by the courier's place or road. On shift the track has the road (kuryer/track.ts):
+   * everything still waiting on the phone is sent first, so "delivered" prices a courier call by the whole road. Off shift
+   * there is no track, and the position read right now is reported the old way.
+   */
+  async function reportPosition(action: string) {
+    const onShift = await isTracking();
+    // "arrived" and "delivered" close the road the price stands on: a long stretch kept without a network gets the time to go
+    if (onShift) await flushTrack(action === 'pickup' ? 8000 : 30000);
+    if (action !== 'pickup' && onShift) return null;
+    const fix = await freshPosition();
+    if (fix && !onShift) await api.post('/couriers/me/location', fix).catch(() => undefined);
+    return fix;
   }
 
   async function runAction(action: string) {
@@ -90,7 +101,7 @@ new Promise<null>((r) => setTimeout(() => r(null), 4000)),
     if (action === 'delivered') setClosing(true);
     try {
       // «picked up» is measured against the restaurant: the position read right now goes with the tap
-      const fix = action === 'pickup' || action === 'arrived' || action === 'delivered' ? await reportFreshPosition() : null;
+      const fix = action === 'pickup' || action === 'arrived' || action === 'delivered' ? await reportPosition(action) : null;
       await api.post(`/orders/${id}/${action}`, action === 'pickup' && fix ? fix : undefined);
       load();
       // the courier's pay is written a moment after the order closes: ask again quickly instead of waiting for the slow poll

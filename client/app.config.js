@@ -3,7 +3,23 @@
  * machinery owners, intercity drivers): its own package, name and icon, and its home is the executor screen (app/pro).
  * Without the variable this file changes nothing and the app is Tarvuz, exactly as app.json describes it.
  */
+const fs = require('fs');
+const path = require('path');
 const { withAndroidManifest } = require('expo/config-plugins');
+
+/**
+ * Push. The build is made with Firebase when google-services.json lies beside this file (the build writes it from a
+ * secret: scripts/firebase-config.cjs; the file is not kept in git) and it has this app in it. The app then knows it can
+ * ask the phone for a push address (extra.push). Without the file the build is the same as before, with no push.
+ */
+function firebaseFor(androidPackage) {
+  try {
+    const file = JSON.parse(fs.readFileSync(path.join(__dirname, 'google-services.json'), 'utf8'));
+    return (file.client ?? []).some((c) => c?.client_info?.android_client_info?.package_name === androidPackage);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Tarvuz Pro hands a route to the navigator the driver chose (Yandex Navigator, Yandex Maps, 2GIS, Google Maps). Android 11+
@@ -34,6 +50,7 @@ module.exports = ({ config }) => {
   // A courier's offer rings with its own long sound (the same file as in the separate Tarvuz Kuryer app).
   plugins.push(['expo-notifications', { color: '#0F4D2E', sounds: ['./assets/offer_alert_long.wav'] }]);
   const permissions = [...new Set([...(config.android?.permissions ?? []), 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION', 'POST_NOTIFICATIONS', 'WAKE_LOCK'])];
+  const push = firebaseFor('uz.tarvuz.pro');
   return withNavigatorQueries({
     ...config,
     name: 'Tarvuz Pro',
@@ -43,7 +60,14 @@ module.exports = ({ config }) => {
     splash: { ...config.splash, image: './assets/pro-splash.png', backgroundColor: ink },
     ios: { ...config.ios, bundleIdentifier: 'uz.tarvuz.pro', icon: './assets/pro-icon.png' },
     plugins,
-    android: { ...config.android, permissions, package: 'uz.tarvuz.pro', icon: './assets/pro-icon.png', adaptiveIcon: { foregroundImage: './assets/pro-adaptive-fg.png', backgroundColor: ink } },
-    extra: { ...config.extra, variant: 'pro' },
+    android: {
+      ...config.android,
+      permissions,
+      package: 'uz.tarvuz.pro',
+      icon: './assets/pro-icon.png',
+      adaptiveIcon: { foregroundImage: './assets/pro-adaptive-fg.png', backgroundColor: ink },
+      ...(push ? { googleServicesFile: './google-services.json' } : {}),
+    },
+    extra: { ...config.extra, variant: 'pro', push },
   });
 };

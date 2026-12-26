@@ -1,87 +1,52 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import * as Notifications from 'expo-notifications';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { hydrateStorage } from '@/go/web/storage';
 import { hubHas, hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { api, ApiError, getToken } from './api';
+import { clockOffset, restoreClock } from './clock';
+import { channels, note, offerNoticed, orderNoticed } from './notify';
+import { add, clear, flush, forget, lastPoint, send, sift, Sift } from './track';
 
 /**
- * Where the courier is, while he is on shift — also with the screen off (the app's one location service keeps a visible
- * notification, see location-hub.ts). The Tarvuz Go server uses it for dispatch, the admin live map and the client's tracking.
+ * The courier's shift in the background: his road, new offers, what happens to his orders.
  *
- * In Tarvuz Pro the same service also looks for new offers whenever the shift screen is not in front: the phone rings for
- * an order when the courier has the taxi section, a navigator or another app open, or the screen is off. (The separate
- * courier app gets this through a push service; Tarvuz Pro asks the server itself, so it needs none.)
+ * It runs on the app's one location service (location-hub.ts) — the one the taximeter runs on — with the screen off and
+ * with any other app in front. On every fix:
+ * - the road: the fix goes through the track (kuryer/track.ts), which keeps the points on the phone and sends them in
+ *   batches, so the Tarvuz Go server gets the whole road for dispatch, the live map and the taximeter of a courier call;
+ * - offers: whenever the shift screen is not in front, the service asks the server itself and the phone rings for a new one
+ *   (kuryer/notify.ts: once, together with the server's push where there is one);
+ * - his open deliveries: an order given by the dispatcher, cancelled or taken away rings too;
+ * - the shift itself: when it has ended without this phone, the service stops.
  */
-export const OFFER_CHANNEL = 'courier-offers';
-const RUNG = 'kuryer.rungOffers.v1';
 const WATCH = 'kuryer.deliveries.v1';
-const OFFER_SOUND = 'offer_alert_long.wav';
 
-let lastSent = 0;
 let lastOffers = 0;
 let lastShiftCheck = 0;
 let lastDeliveries = 0;
-let channelReady = false;
+let lastMockNote = 0;
 let shiftScreen = false;
+const road: Sift = { kept: null, mocked: 0 };
+/** Whether this run of the app has looked on the disk for the road it was keeping (a service the phone restarted). */
+let roadResumed = false;
+/** A point of the road older than this is not gone on from: the first fix starts the road anew. */
+const RESUME_MS = 10 * 60_000;
 
 /** The shift screen asks for offers itself while it is in front; the background service leaves them to it then. */
 export function setShiftScreen(inFront: boolean): void {
   shiftScreen = inFront;
 }
 
-/** The loud channel of courier offers: a long ring, vibration, shown on the lock screen. */
-export async function offerChannel(): Promise<void> {
-  if (channelReady || Platform.OS !== 'android') return;
-  channelReady = true;
-  await Notifications.setNotificationChannelAsync(OFFER_CHANNEL, {
-    name: 'Kuryer buyurtmalari / Заказы курьера',
-    importance: Notifications.AndroidImportance.MAX,
-    sound: OFFER_SOUND,
-    enableVibrate: true,
-    vibrationPattern: [0, 400, 200, 400, 200, 400],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    lightColor: '#0a4f3c',
-  }).catch(() => undefined);
-}
-
-/** A loud courier notification. `after`: seconds to wait before it (the ring test of the profile). */
-export async function ring(title: string, body: string, data: Record<string, string>, after = 0): Promise<void> {
-  await offerChannel();
-  const channel = Platform.OS === 'android' ? { channelId: OFFER_CHANNEL } : null;
-  await Notifications.scheduleNotificationAsync({
-    content: { title, body, sound: OFFER_SOUND, priority: Notifications.AndroidNotificationPriority.MAX, data: { type: 'courier', ...data } },
-    trigger: after > 0 ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: after, ...channel } : channel,
-  });
-}
-
-/**
- * Rings once for an offer: the open screen and the background service may both notice the same one, and an open order
- * stays in the list for a long time. The last 30 offers rung for are remembered.
- */
-export async function ringOnce(offerId: string, title: string, body: string): Promise<void> {
-  try {
-    const raw = await AsyncStorage.getItem(RUNG);
-    const rung: string[] = raw ? JSON.parse(raw) : [];
-    if (rung.includes(offerId)) return;
-    await AsyncStorage.setItem(RUNG, JSON.stringify([...rung, offerId].slice(-30)));
-    await ring(title, body, { offerId });
-  } catch {
-    /* notifications refused: the screen still shows the offer */
-  }
-}
-
 type OfferLite = { id: string; pool?: boolean; delivery?: { order?: { total?: string; branch?: { partner?: { name?: string } } } } };
-
 type Watched = Record<string, { status: string; name: string; rung?: boolean }>;
 
 /**
  * The courier's open deliveries, looked at every 15 seconds: the phone rings when the dispatcher has given him an order
  * (it waits for "accept") and when an order he was carrying is cancelled or taken from him — he must not drive to the
- * restaurant for nothing. The separate courier app is told this by a push; here the service finds it out itself.
+ * restaurant for nothing. Where the server's push has just said it, the phone does not say it again.
  */
-async function watchDeliveries(): Promise<void> {
+async function watchDeliveries(now: number): Promise<void> {
   const list = await api.get<{ order: { id: string; status: string; partner?: { name?: string } } }[]>('/couriers/me/deliveries');
   const raw = await AsyncStorage.getItem(WATCH);
   const before: Watched | null = raw ? JSON.parse(raw) : null;
@@ -114,10 +79,10 @@ async function watchDeliveries(): Promise<void> {
     }
   }
   await AsyncStorage.setItem(WATCH, JSON.stringify(open));
-  for (const [title, body, data] of rings) await ring(title, body, data).catch(() => undefined);
+  for (const [title, body, data] of rings) await orderNoticed(title, body, data, now);
 }
 
-const sendPoint = oneAtATime();
+const sendRoad = oneAtATime(20000);
 const askOffers = oneAtATime();
 const askShift = oneAtATime();
 const askDeliveries = oneAtATime();
@@ -125,21 +90,37 @@ const askDeliveries = oneAtATime();
 // Registered at the top level of a module that is loaded on start (imported from app/_layout.tsx).
 // The fix never waits for the server: each request is started and left to finish by itself (see oneAtATime).
 onFixes('courier', async (locations) => {
-  // a service the phone restarted by itself runs without the screens: read the session from the disk first
+  // a service the phone restarted by itself runs without the screens: read the session and the clock from the disk first
   await hydrateStorage();
   if (!getToken()) {
     // signed out: nobody's shift
     await hubStop('courier');
     return;
   }
-  const last = locations[locations.length - 1];
+  await restoreClock();
   const now = Date.now();
-  // live map: a fresh point every second (the server stores the latest one)
-  if (now - lastSent >= 1000) {
-    lastSent = now;
-    const { latitude, longitude, accuracy } = last.coords;
-    sendPoint(now, () => api.post('/couriers/me/location', { latitude, longitude, ...(accuracy != null ? { accuracy } : {}) }));
+
+  // The phone restarted the service in the middle of a shift: the road goes on from its last point, so the first fix
+  // after it is weighed like any other (a rough one must not be taken for a move of a kilometre).
+  if (!roadResumed) {
+    roadResumed = true;
+    if (!road.kept) {
+      const last = await lastPoint().catch(() => null);
+      if (last && Math.abs(now + clockOffset() - last.at) < RESUME_MS) road.kept = last;
+    }
   }
+
+  // the road: which fixes are points of it, onto the disk, and off to the server
+  const mockedBefore = road.mocked;
+  const fixes = locations.map((l) => ({ t: l.timestamp, latitude: l.coords.latitude, longitude: l.coords.longitude, accuracy: l.coords.accuracy, speed: l.coords.speed, mocked: l.mocked === true }));
+  await add(sift(road, fixes, clockOffset()));
+  sendRoad(now, () => send(now));
+  // a mock-location app is feeding the phone: its fixes are not sent, and the courier is told why he is not seen
+  if (road.mocked > mockedBefore && now - lastMockNote >= 10 * 60_000) {
+    lastMockNote = now;
+    void note('GPS soxtalashtirilmoqda · Подмена GPS', 'Soxta joylashuv ilovasi yoqilgan: joylashuvingiz yuborilmayapti · Включена программа подмены местоположения: ваше место не отправляется').catch(() => undefined);
+  }
+
   // the shift screen is not in front: ask for offers here, as often as the screen does, and ring for a new one
   if (!(shiftScreen && AppState.currentState === 'active') && now - lastOffers >= 2000) {
     lastOffers = now;
@@ -149,12 +130,12 @@ onFixes('courier', async (locations) => {
       const offer = [...offers].sort((a, b) => Number(!!a.pool) - Number(!!b.pool))[0];
       if (!offer) return;
       const order = offer.delivery?.order;
-      await ringOnce(offer.id, 'Yangi buyurtma · Новый заказ', [order?.branch?.partner?.name, order?.total].filter(Boolean).join(' · '));
+      await offerNoticed(offer.id, 'Yangi buyurtma · Новый заказ', [order?.branch?.partner?.name, order?.total].filter(Boolean).join(' · '), Date.now());
     });
   }
   if (now - lastDeliveries >= 15000) {
     lastDeliveries = now;
-    askDeliveries(now, watchDeliveries);
+    askDeliveries(now, () => watchDeliveries(Date.now()));
   }
   // Off shift, no position is sent. The shift can end without this phone (the dispatcher ended it, the session ran out):
   // once a minute the service asks, and stops itself when the courier is not on shift any more.
@@ -185,19 +166,56 @@ export async function hasLocationPermission(): Promise<boolean> {
 }
 
 export async function startLocationUpdates(notificationTitle: string, notificationBody: string): Promise<void> {
-  await offerChannel();
+  await channels();
   lastShiftCheck = Date.now(); // the screen has just seen the courier on shift
-  // a new shift starts with a clean list of deliveries to watch
-  if (!(await hubHas('courier'))) await AsyncStorage.removeItem(WATCH).catch(() => undefined);
-  await hubStart('courier', { title: notificationTitle, body: notificationBody, everyMs: 1000, best: true, deferMs: 0 });
-  // one point right away, so dispatch sees him at once
-  const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
-  if (now) {
-    lastSent = Date.now();
-    await api.post('/couriers/me/location', { latitude: now.coords.latitude, longitude: now.coords.longitude }).catch(() => {});
+  const running = await hubHas('courier');
+  // a new shift starts with a clean list of deliveries to watch, and its road from its own first fix
+  if (!running) {
+    await AsyncStorage.removeItem(WATCH).catch(() => undefined);
+    road.kept = null;
+    road.first = undefined;
+    roadResumed = true;
+    await forget().catch(() => undefined);
   }
+  // Every second, the best accuracy the phone has: what the taximeter itself asks for, and more often.
+  await hubStart('courier', { title: notificationTitle, body: notificationBody, everyMs: 1000, best: true, deferMs: 0 });
+  if (running) return;
+  // one point right away, so dispatch sees him at once (the track follows with the first fix of the service)
+  const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+  if (now) await api.post('/couriers/me/location', { latitude: now.coords.latitude, longitude: now.coords.longitude, ...(now.coords.accuracy != null ? { accuracy: now.coords.accuracy } : {}) }).catch(() => {});
 }
 
+/** The end of the shift: the service stops, and the road it still holds goes to the server. */
 export async function stopLocationUpdates(): Promise<void> {
+  const onShift = await hubHas('courier').catch(() => false);
   await hubStop('courier');
+  road.kept = null;
+  road.first = undefined;
+  // off shift already (signing out later): what is left is an earlier shift's, not where the courier is now
+  if (getToken()) await flush(8000, !onShift).catch(() => false);
+  await forget().catch(() => undefined);
+}
+
+/**
+ * Signing out: whatever of the road could not be sent is dropped. It belongs to this courier's session, and the next
+ * sign-in on this phone may be another courier's.
+ */
+export async function dropTrack(): Promise<void> {
+  road.kept = null;
+  road.first = undefined;
+  await clear().catch(() => undefined);
+  await forget().catch(() => undefined);
+}
+
+/** Whether the shift's service is running (the track is being kept). */
+export function isTracking(): Promise<boolean> {
+  return hubHas('courier').catch(() => false);
+}
+
+/**
+ * Everything of the road that still waits on the phone, sent now (before a step the server prices by the road).
+ * `leftovers`: it is what an earlier shift left behind, not where the courier is now (see track.ts: send).
+ */
+export function flushTrack(budgetMs?: number, leftovers = false): Promise<boolean> {
+  return flush(budgetMs, leftovers).catch(() => false);
 }

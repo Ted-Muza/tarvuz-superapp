@@ -1,7 +1,8 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import { storage } from '@/go/web/storage';
 import { api, clearToken, getToken, setToken, setUnauthorizedHandler } from './api';
-import { stopLocationUpdates } from './location';
+import { dropTrack, flushTrack, stopLocationUpdates } from './location';
+import { forgetPush } from './push';
 
 export interface CourierProfile {
   id: string;
@@ -42,11 +43,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCourier(await api.get<CourierProfile>('/couriers/me'));
   }, []);
 
+  // Signing out talks to the server once more (the road still on the phone, this phone's push address). When the session
+  // has run out, those requests are refused too, and each refusal asks to sign out again: one sign-out at a time.
+  const leaving = useRef(false);
   const logout = useCallback(async () => {
-    await stopLocationUpdates().catch(() => {});
-    clearToken();
-    storage.removeItem('courier_shift');
-    setCourier(null);
+    if (leaving.current) return;
+    leaving.current = true;
+    try {
+      await stopLocationUpdates().catch(() => {}); // sends what is left of the road while the session still stands
+      await forgetPush().catch(() => {});
+    } finally {
+      await dropTrack();
+      clearToken();
+      storage.removeItem('courier_shift');
+      setCourier(null);
+      leaving.current = false;
+    }
   }, []);
 
   useEffect(() => {
@@ -69,14 +81,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((me) => !cancelled && setCourier(me))
       .catch((e) => {
         if (cancelled) return;
-        if (e?.status === 0) setError(String(e.message));
-        else clearToken();
+        // No network, or the server is restarting (a 5xx for a few seconds at every update of Tarvuz Go): the session
+        // stands, the courier presses "retry". Only a refused session signs him out.
+        const status = Number(e?.status ?? 0);
+        if (status === 0 || status === 408 || status === 429 || status >= 500) setError(String(e?.message || status));
+        else {
+          void dropTrack();
+          clearToken();
+        }
       })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
   }, [attempt]);
+
+  // The courier is known (signed in, or the app was opened again): what was left of his road when the last shift ended
+  // with no network goes to the server now.
+  const courierId = courier?.id;
+  useEffect(() => {
+    if (courierId) void flushTrack(8000, true);
+  }, [courierId]);
 
   const completeCourierLogin = useCallback((result: { accessToken: string; courier: CourierProfile }) => {
     setToken(result.accessToken);

@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/location-hub.test.cjs && node tests/courier-service.test.cjs",
+    "test": "node tests/location-hub.test.cjs && node tests/courier-track.test.cjs && node tests/courier-service.test.cjs",
     "prebuild": "expo prebuild --clean"
   },
   "dependencies": {

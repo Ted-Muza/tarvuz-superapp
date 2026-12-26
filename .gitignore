@@ -6,3 +6,5 @@ ios/
 *.apk
 *.aab
 .env
+# Firebase settings for push: written by the build from a secret (client/scripts/firebase-config.cjs)
+google-services.json
