@@ -38,6 +38,8 @@ function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
     token,
     offers,
     status,
+    deliveries: [], // [orderId, status]
+    orders: {}, // orderId -> status, or an ApiError
     meFails: null,
     appState: 'background',
     disk: new Map(),
@@ -62,13 +64,19 @@ function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
         if (state.meFails) throw state.meFails;
         return { status: state.status };
       }
+      if (p === '/couriers/me/deliveries') return state.deliveries.map(([id, status]) => ({ order: { id, status, partner: { name: 'Gusto' } } }));
+      if (p.startsWith('/orders/')) {
+        const answer = state.orders[p.slice('/orders/'.length)];
+        if (answer instanceof Error) throw answer;
+        return { status: answer };
+      }
       throw new Error(`unexpected ${p}`);
     },
   };
   const mocks = {
     '@react-native-async-storage/async-storage': {
       __esModule: true,
-      default: { getItem: async (k) => state.disk.get(k) ?? null, setItem: async (k, v) => void state.disk.set(k, v) },
+      default: { getItem: async (k) => state.disk.get(k) ?? null, setItem: async (k, v) => void state.disk.set(k, v), removeItem: async (k) => void state.disk.delete(k) },
     },
     'expo-location': {
       Accuracy: { Balanced: 3 },
@@ -89,6 +97,7 @@ function phone({ token = 'session', offers = [], status = 'ONLINE' } = {}) {
     '@/location-hub': {
       oneAtATime: hub.oneAtATime,
       onFixes: (name, fn) => void (state.handler = fn),
+      hubHas: async () => state.hub.some((h) => h[0] === 'start'),
       hubStart: async (name, need) => void state.hub.push(['start', name, need]),
       hubStop: async (name) => void state.hub.push(['stop', name]),
     },
@@ -221,6 +230,59 @@ test('the session ran out or the courier signed out: no position is sent, the se
   await signedOut.run(3);
   assert.deepEqual(signedOut.state.requests, []);
   assert.deepEqual(signedOut.state.hub, [['stop', 'courier'], ['stop', 'courier'], ['stop', 'courier']]);
+});
+
+test('an order the dispatcher gave rings; one the courier took himself does not', async () => {
+  const { state, run } = phone();
+  state.appState = 'active'; // whatever is on the screen, this is watched
+  await run(1); // the first look: nothing to compare with
+  assert.equal(count(state, 'GET /couriers/me/deliveries'), 1);
+  state.deliveries = [['took-myself', 'ASSIGNED']];
+  await run(15);
+  state.deliveries = [['took-myself', 'COURIER_ACCEPTED']]; // accepted a moment later
+  await run(15);
+  assert.equal(state.rings.length, 0);
+  state.deliveries = [['took-myself', 'COURIER_ACCEPTED'], ['from-dispatcher', 'ASSIGNED']];
+  await run(15);
+  assert.equal(state.rings.length, 0, 'not on the first sight');
+  await run(15);
+  assert.equal(state.rings.length, 1);
+  assert.equal(state.rings[0].title, 'Sizga buyurtma biriktirildi · Вам назначен заказ');
+  assert.deepEqual(state.rings[0].data, { type: 'courier', orderId: 'from-dispatcher' });
+  await run(60);
+  assert.equal(state.rings.length, 1, 'once');
+});
+
+test('an order cancelled or taken away rings; one the courier delivered does not', async () => {
+  const { state, run } = phone();
+  state.deliveries = [['a', 'PICKED_UP'], ['b', 'COURIER_ACCEPTED'], ['c', 'COURIER_ACCEPTED'], ['d', 'IN_DELIVERY']];
+  await run(16);
+  state.deliveries = [['d', 'IN_DELIVERY']];
+  state.orders = { a: 'DELIVERED', b: 'CANCELLED', c: new ApiError(403, 'Forbidden') };
+  await run(15);
+  assert.deepEqual(state.rings.map((r) => [r.title, r.data.orderId]), [
+    ['Buyurtma bekor qilindi · Заказ отменён', 'b'],
+    ['Buyurtma sizdan olindi · Заказ снят с вас', undefined],
+  ]);
+  // no answer about a vanished order: asked again, rung for when the answer comes
+  state.deliveries = [];
+  state.orders = { d: new ApiError(0, 'no internet') };
+  await run(15);
+  assert.equal(state.rings.length, 2);
+  state.orders = { d: 'CANCELLED' };
+  await run(15);
+  assert.equal(state.rings.length, 3);
+  await run(30);
+  assert.equal(state.rings.length, 3);
+});
+
+test('a new shift does not ring for what was left from the last one', async () => {
+  const { courier, state, run } = phone();
+  state.disk.set('kuryer.deliveries.v1', JSON.stringify({ old: { status: 'PICKED_UP', name: 'Gusto' } }));
+  state.orders = { old: 'CANCELLED' };
+  await courier.startLocationUpdates('title', 'body');
+  await run(31);
+  assert.equal(state.rings.length, 0);
 });
 
 test('a connection that hangs: the fixes are not held, and requests do not pile up', async () => {

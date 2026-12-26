@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import { hydrateStorage } from '@/go/web/storage';
-import { hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
+import { hubHas, hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { api, ApiError, getToken } from './api';
 
 /**
@@ -16,11 +16,13 @@ import { api, ApiError, getToken } from './api';
  */
 export const OFFER_CHANNEL = 'courier-offers';
 const RUNG = 'kuryer.rungOffers.v1';
+const WATCH = 'kuryer.deliveries.v1';
 const OFFER_SOUND = 'offer_alert_long.wav';
 
 let lastSent = 0;
 let lastOffers = 0;
 let lastShiftCheck = 0;
+let lastDeliveries = 0;
 let channelReady = false;
 let shiftScreen = false;
 
@@ -72,9 +74,53 @@ export async function ringOnce(offerId: string, title: string, body: string): Pr
 
 type OfferLite = { id: string; pool?: boolean; delivery?: { order?: { total?: string; branch?: { partner?: { name?: string } } } } };
 
+type Watched = Record<string, { status: string; name: string; rung?: boolean }>;
+
+/**
+ * The courier's open deliveries, looked at every 15 seconds: the phone rings when the dispatcher has given him an order
+ * (it waits for "accept") and when an order he was carrying is cancelled or taken from him — he must not drive to the
+ * restaurant for nothing. The separate courier app is told this by a push; here the service finds it out itself.
+ */
+async function watchDeliveries(): Promise<void> {
+  const list = await api.get<{ order: { id: string; status: string; partner?: { name?: string } } }[]>('/couriers/me/deliveries');
+  const raw = await AsyncStorage.getItem(WATCH);
+  const before: Watched | null = raw ? JSON.parse(raw) : null;
+  const open: Watched = {};
+  for (const d of list) open[d.order.id] = { status: d.order.status, name: d.order.partner?.name ?? '', rung: before?.[d.order.id]?.rung };
+  const rings: [string, string, Record<string, string>][] = [];
+  if (before) {
+    for (const [id, d] of Object.entries(open)) {
+      // seen waiting for "accept" twice in a row: an offer the courier took himself passes this state in a moment
+      if (d.status === 'ASSIGNED' && before[id]?.status === 'ASSIGNED' && !d.rung) {
+        d.rung = true;
+        rings.push(['Sizga buyurtma biriktirildi · Вам назначен заказ', d.name, { orderId: id }]);
+      }
+    }
+    for (const [id, d] of Object.entries(before)) {
+      if (open[id]) continue;
+      // gone from the list: delivered by the courier himself (silence), cancelled, or given to another courier
+      let status: string;
+      try {
+        status = (await api.get<{ status: string }>(`/orders/${id}`)).status;
+      } catch (e) {
+        if (!(e instanceof ApiError) || (e.status !== 403 && e.status !== 404)) {
+          open[id] = d; // no answer: look again next time
+          continue;
+        }
+        status = 'TAKEN';
+      }
+      if (status === 'CANCELLED') rings.push(['Buyurtma bekor qilindi · Заказ отменён', d.name, { orderId: id }]);
+      else if (status !== 'DELIVERED') rings.push(['Buyurtma sizdan olindi · Заказ снят с вас', d.name, {}]);
+    }
+  }
+  await AsyncStorage.setItem(WATCH, JSON.stringify(open));
+  for (const [title, body, data] of rings) await ring(title, body, data).catch(() => undefined);
+}
+
 const sendPoint = oneAtATime();
 const askOffers = oneAtATime();
 const askShift = oneAtATime();
+const askDeliveries = oneAtATime();
 
 // Registered at the top level of a module that is loaded on start (imported from app/_layout.tsx).
 // The fix never waits for the server: each request is started and left to finish by itself (see oneAtATime).
@@ -105,6 +151,10 @@ onFixes('courier', async (locations) => {
       const order = offer.delivery?.order;
       await ringOnce(offer.id, 'Yangi buyurtma · Новый заказ', [order?.branch?.partner?.name, order?.total].filter(Boolean).join(' · '));
     });
+  }
+  if (now - lastDeliveries >= 15000) {
+    lastDeliveries = now;
+    askDeliveries(now, watchDeliveries);
   }
   // Off shift, no position is sent. The shift can end without this phone (the dispatcher ended it, the session ran out):
   // once a minute the service asks, and stops itself when the courier is not on shift any more.
@@ -137,6 +187,8 @@ export async function hasLocationPermission(): Promise<boolean> {
 export async function startLocationUpdates(notificationTitle: string, notificationBody: string): Promise<void> {
   await offerChannel();
   lastShiftCheck = Date.now(); // the screen has just seen the courier on shift
+  // a new shift starts with a clean list of deliveries to watch
+  if (!(await hubHas('courier'))) await AsyncStorage.removeItem(WATCH).catch(() => undefined);
   await hubStart('courier', { title: notificationTitle, body: notificationBody, everyMs: 1000, best: true, deferMs: 0 });
   // one point right away, so dispatch sees him at once
   const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
