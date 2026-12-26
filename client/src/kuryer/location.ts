@@ -6,7 +6,7 @@ import { hubHas, hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { api, ApiError, getToken } from './api';
 import { clockOffset, restoreClock } from './clock';
 import { channels, note, offerNoticed, orderNoticed } from './notify';
-import { add, clear, flush, forget, lastPoint, send, sift, Sift } from './track';
+import { add, clear, fixTime, flush, forget, lastPoint, send, sift, Sift } from './track';
 
 /**
  * The courier's shift in the background: his road, new offers, what happens to his orders.
@@ -112,8 +112,10 @@ onFixes('courier', async (locations) => {
 
   // the road: which fixes are points of it, onto the disk, and off to the server
   const mockedBefore = road.mocked;
-  const fixes = locations.map((l) => ({ t: l.timestamp, latitude: l.coords.latitude, longitude: l.coords.longitude, accuracy: l.coords.accuracy, speed: l.coords.speed, mocked: l.mocked === true }));
-  await add(sift(road, fixes, clockOffset()));
+  // each fix with the time it was taken, already by the server's clock (track.ts: fixTime)
+  const offset = clockOffset();
+  const fixes = locations.map((l) => ({ t: fixTime(l.timestamp, now, offset), latitude: l.coords.latitude, longitude: l.coords.longitude, accuracy: l.coords.accuracy, speed: l.coords.speed, mocked: l.mocked === true }));
+  await add(sift(road, fixes));
   sendRoad(now, () => send(now));
   // a mock-location app is feeding the phone: its fixes are not sent, and the courier is told why he is not seen
   if (road.mocked > mockedBefore && now - lastMockNote >= 10 * 60_000) {

@@ -47,6 +47,35 @@ const JUMP_M = 300;
  */
 export type Sift = { kept: TrackPoint | null; mocked: number; seen?: number; far?: { latitude: number; longitude: number; times: number } | null; first?: number };
 
+/** A fix may reach the app this late (the phone hands fixes over in batches when it is busy or saving its battery)… */
+const LATE_OK_MS = 10 * 60_000;
+/** …and be stamped this far ahead of the clock it is compared with. */
+const AHEAD_OK_MS = 5000;
+
+/**
+ * When a fix was taken, by the server's time. `stamp`: the time the receiver put on it; `now`: the phone's clock when the
+ * app got it; `offset`: what to add to the phone's clock to get the server's (clock.ts).
+ *
+ * The stamp is usually the phone's own clock, but a receiver may stamp by the satellites instead — right when the phone's
+ * clock is wrong — and some chips stamp years off. So the stamp is believed only where it says the fix is at most a few
+ * minutes old: read by the phone's clock, or, when that clock is known to be wrong, as the true time (the reading that
+ * makes the fix newer wins). A stamp that fits neither is not believed, and the fix is timed by its arrival.
+ */
+export function fixTime(stamp: number, now: number, offset = 0): number {
+  const server = now + offset;
+  if (!Number.isFinite(stamp)) return server;
+  let best = server;
+  let bestAge = Infinity;
+  for (const read of offset === 0 ? [stamp] : [stamp + offset, stamp]) {
+    const age = server - read;
+    if (age >= -AHEAD_OK_MS && age <= LATE_OK_MS && Math.abs(age) < bestAge) {
+      best = read;
+      bestAge = Math.abs(age);
+    }
+  }
+  return Math.round(best);
+}
+
 function metres(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
   const rad = Math.PI / 180;
   const dLat = (b.latitude - a.latitude) * rad;
@@ -246,6 +275,8 @@ let askedAt = 0;
 let lastStart = 0;
 /** Batches the server refused, in a row. One may be a bad batch; three are a server this app cannot talk to in batches. */
 let refusedInARow = 0;
+/** Batches the server failed on (HTTP 500), in a row: the request itself is broken there, not the network. */
+let failedInARow = 0;
 const ASK_AGAIN_MS = 10 * 60_000;
 /** With nothing piled up, a request this often is enough for the live map. */
 const GAP_MS = 2000;
@@ -268,6 +299,7 @@ export async function send(now: number, onlyBatches = false): Promise<void> {
       await api.post('/couriers/me/locations', { sentAt: Date.now() + clockOffset(), points: batch.points });
       batches = true;
       refusedInARow = 0;
+      failedInARow = 0;
       await done(batch);
       return;
     } catch (e) {
@@ -279,12 +311,15 @@ export async function send(now: number, onlyBatches = false): Promise<void> {
         await done(batch);
         refusedInARow++;
       }
-      // Refused three times running, the server and this app do not understand each other: the old way keeps the
-      // courier on the map, and the batches are tried again later.
-      if (!absent && refusedInARow < 3) throw e;
+      // 500 is the request breaking on the server; 502–504 are the server restarting, and no network has no number
+      failedInARow = status === 500 ? failedInARow + 1 : 0;
+      // Refused three times running, or broken five times running: the server and this app cannot do batches now. The
+      // old way keeps the courier on the map, and the batches are tried again later.
+      if (!absent && refusedInARow < 3 && failedInARow < 5) throw e;
       batches = false;
       askedAt = now;
       refusedInARow = 0;
+      failedInARow = 0;
     }
   }
   // An older server: one position per request, stamped with the time it arrives. Only the newest is worth sending —
