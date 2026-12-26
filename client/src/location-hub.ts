@@ -16,6 +16,7 @@ import { AppState } from 'react-native';
  */
 export const HUB_TASK = 'tarvuz-pro-location';
 const PARTS = 'locationHub.parts.v1';
+const APPLIED = 'locationHub.applied.v1';
 
 export type PartName = 'meter' | 'online' | 'courier';
 /**
@@ -37,7 +38,8 @@ const LEGACY: Record<string, { part: PartName; need: PartNeed }> = {
 const handlers = new Map<PartName, Handler>();
 const lastGiven: Partial<Record<PartName, number>> = {};
 let cache: Parts | null = null;
-let applied = '';
+/** What the service was last started with (kept on the disk too: a freshly opened app does not start a running service again). */
+let applied: string | null = null;
 
 /** A part's own work on new fixes. Register at the top level of a module the app loads on start. */
 export function onFixes(name: PartName, handler: Handler): void {
@@ -118,14 +120,17 @@ async function apply(parts: Parts): Promise<void> {
   const running = await started(HUB_TASK);
   if (!options) {
     applied = '';
+    await AsyncStorage.removeItem(APPLIED).catch(() => undefined);
     if (running) await Location.stopLocationUpdatesAsync(HUB_TASK);
     return;
   }
+  applied ??= (await AsyncStorage.getItem(APPLIED).catch(() => null)) ?? '';
   const key = JSON.stringify(options);
   // the same needs again: the GPS request is not restarted for nothing
   if (running && key === applied) return;
   await Location.startLocationUpdatesAsync(HUB_TASK, options);
   applied = key;
+  await AsyncStorage.setItem(APPLIED, key).catch(() => undefined);
 }
 
 // Changes go one after another: "the taximeter stops" and "the line starts" arriving together must not undo each other.
@@ -159,7 +164,12 @@ function adopt(): Promise<void> {
   return adopted;
 }
 
-/** The part needs the position from now on. Throws when the phone refuses to start the service (no permission). */
+/**
+ * The part needs the position from now on. Throws when the phone refuses to start the service for it (no permission).
+ * A part that is already being served never loses the service here: if the phone refuses a change to it (a new text in
+ * the notification while the app is in the background), the service goes on as it was and the change is applied when the
+ * app comes back to the screen.
+ */
 export async function hubStart(name: PartName, need: PartNeed): Promise<void> {
   await adopt();
   await queue(async () => {
@@ -170,6 +180,7 @@ export async function hubStart(name: PartName, need: PartNeed): Promise<void> {
     try {
       await apply(parts);
     } catch (e) {
+      if (before[name] && (await started(HUB_TASK))) return;
       // the service did not start: the part is not recorded as running
       const rest = { ...parts };
       delete rest[name];

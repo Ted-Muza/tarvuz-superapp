@@ -27,7 +27,7 @@ function phone({ stored = {}, started = {} } = {}) {
       __esModule: true,
       default: {
         getItem: async (k) => (state.disk.has(k) ? state.disk.get(k) : null),
-        setItem: async (k, v) => void state.disk.set(k, v),
+        setItem: async (k, v) => void state.disk.set(k, String(v)),
         removeItem: async (k) => void state.disk.delete(k),
       },
     },
@@ -234,6 +234,26 @@ test('after a restart of the app the recorded parts are still there', async () =
   assert.equal(got.length, 1);
   await again.hub.hubStop('meter');
   assert.equal(again.state.tasks.get(HUB).timeInterval, 5000);
+});
+
+test('opening the app again does not touch a running service', async () => {
+  const first = phone();
+  await first.hub.hubStart('online', ONLINE);
+  // a new start of the app: the same phone (disk and running task), fresh memory
+  const again = phone({ stored: Object.fromEntries(first.state.disk), started: Object.fromEntries(first.state.tasks) });
+  again.state.failStart = new Error('ForegroundServiceStartNotAllowed'); // any call to the phone would fail right now
+  await again.hub.hubStart('online', { ...ONLINE });
+  assert.deepEqual(again.state.calls, [], 'nothing is asked of the phone');
+  assert.equal(await again.hub.hubHas('online'), true);
+  // the driver switched the language while the phone refuses changes: the service goes on, the new text waits
+  await again.hub.hubStart('online', { ...ONLINE, body: 'Siz liniyadasiz' });
+  assert.equal(await again.hub.hubHas('online'), true);
+  assert.equal(again.state.tasks.get(HUB).foregroundService.notificationBody, 'Вы на линии');
+  assert.deepEqual(again.state.calls, []);
+  again.state.failStart = null;
+  again.state.appState('active');
+  await again.hub.hubHas('online');
+  assert.equal(again.state.tasks.get(HUB).foregroundService.notificationBody, 'Siz liniyadasiz');
 });
 
 test('a service left running for nobody is stopped', async () => {

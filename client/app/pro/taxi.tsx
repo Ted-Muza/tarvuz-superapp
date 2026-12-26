@@ -148,7 +148,8 @@ export default function TaxiDriver() {
       // server itself took a silent driver off the line)
       if (wasOnline.current !== m.online) {
         wasOnline.current = m.online;
-        if (m.online) startOnline(m.id, 'Tarvuz Pro', ruRef.current ? 'Вы на линии' : 'Siz liniyadasiz', ruRef.current).catch(() => undefined);
+        // the phone refused to start the service (rare): tried again on the next look, in 5 seconds
+        if (m.online) startOnline(m.id, 'Tarvuz Pro', ruRef.current ? 'Вы на линии' : 'Siz liniyadasiz', ruRef.current).catch(() => { wasOnline.current = null; });
         else stopOnline().catch(() => undefined);
       }
       if (m.order?.state === 'offered') {
@@ -354,9 +355,10 @@ export default function TaxiDriver() {
         await taxiDriver.position(m.id, p.lat, p.lon);
       }
       await taxiDriver.online(m.id, !m.online);
-      if (!m.online) await startOnline(m.id, 'Tarvuz Pro', L('Siz liniyadasiz', 'Вы на линии'), ru).catch(() => undefined);
+      let started = true;
+      if (!m.online) await startOnline(m.id, 'Tarvuz Pro', L('Siz liniyadasiz', 'Вы на линии'), ru).catch(() => { started = false; });
       else await stopOnline();
-      wasOnline.current = !m.online;
+      wasOnline.current = started ? !m.online : null;
     });
 
   const meterOn = async () => {
