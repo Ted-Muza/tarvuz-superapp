@@ -82,9 +82,7 @@ jobs:
       # as before; the step says in its log which it is. The file is never stored in git.
       - name: Firebase settings for push
         env:
-          # DRY RUN (this branch only, never merged): a made-up file with no real project or key in it, to see that the
-          # build goes through with Firebase switched on. The APK of this run is not kept.
-          GOOGLE_SERVICES_JSON: '{"project_info":{"project_number":"100000000001","project_id":"dry-run-not-real","storage_bucket":"dry-run-not-real.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:100000000001:android:0000000000000000000000","android_client_info":{"package_name":"uz.tarvuz.pro"}},"oauth_client":[],"api_key":[{"current_key":"dry-run-not-a-real-key"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}'
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: node scripts/firebase-config.cjs
 
       - name: Generate the Android project
@@ -122,8 +120,27 @@ jobs:
         working-directory: client/android
         run: ./gradlew assembleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
-      - name: What was built (dry run, nothing is kept)
+      # The Google Play bundle (AAB), signed with the same upload key as the other Tarvuz apps (repository secrets).
+      - name: Build the Google Play bundle
         working-directory: client/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ls -la app/build/outputs/apk/release/
-          grep -c "google_app_id" app/build/generated/res/processReleaseGoogleServices/values/values.xml || true
+          if [ -z "$KS_B64" ]; then echo "No Play upload key in the secrets - skipping the bundle"; exit 0; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          export KEYSTORE_PATH="$RUNNER_TEMP/upload.keystore"
+          ./gradlew bundleRelease --no-daemon --build-cache -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          # the signer of the bundle: compare with the upload key certificate in Play Console (App signing)
+          keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -E "SHA1|SHA256" || true
+
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.variant == 'pro' && 'tarvuz-pro-apk' || 'tarvuz-superapp-apk' }}
+          path: |
+            client/android/app/build/outputs/apk/release/*.apk
+            client/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
