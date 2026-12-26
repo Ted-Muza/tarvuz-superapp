@@ -70,6 +70,8 @@ TaskManager.defineTask(METER_TASK, async ({ data, error }) => {
     lon: l.coords.longitude,
     accuracyM: l.coords.accuracy ?? 999,
     mock: l.mocked === true,
+    // the receiver's own speed, m/s: kept in the track for trip analysis, the fare does not use it
+    ...(typeof l.coords.speed === 'number' && l.coords.speed >= 0 ? { speed: Math.round(l.coords.speed * 100) / 100 } : {}),
   }));
   if (fixes.length) await queue(async () => {
     await append(fixes);

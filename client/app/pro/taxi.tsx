@@ -18,7 +18,11 @@ const G = '#0F4D2E', GD = '#0A3520', RED = '#D62839', BG = '#EEF2EF', INK = '#14
 const H = 'Unbounded_600SemiBold', B7 = 'Manrope_700Bold', B6 = 'Manrope_600SemiBold', B5 = 'Manrope_500Medium';
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const km = (m: number | null | undefined) => (m == null ? '' : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+/** Shown at the bottom of the driver's screen: tells builds apart when a trip is compared with another taximeter. */
+const METER_VERSION = '26.12';
+const km = (m: number | null | undefined, unit = 'km') => (m == null ? '' : `${(m / 1000).toFixed(1).replace('.', ',')} ${unit}`);
+const km2 = (v: number | null | undefined) => (v ?? 0).toFixed(2).replace('.', ',');
+const hms = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 const hm = (d: string) => new Date(d).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 type Live = { meter: MeterResult; receipt: Receipt; stopS: number; seconds: number; accuracy: number | null; fixes: number };
@@ -82,6 +86,8 @@ export default function TaxiDriver() {
   const L = useL();
   const { locale } = useLocale();
   const ru = locale === 'ru';
+  const SUM = ru ? 'сум' : 'so‘m';
+  const KM = ru ? 'км' : 'km';
   const [signed, setSigned] = useState<boolean | null>(null);
   const [me, setMe] = useState<DriverState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -395,8 +401,8 @@ export default function TaxiDriver() {
             {o.destination && <View><Small>{L('Qayerga', 'Куда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{o.destination.text}</Text></View>}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
-            <View><Small>{L('Taxminiy summa', 'Примерная сумма')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 26 }}>{money(o.estimate)} so‘m</Text></View>
-            {mine != null && <View style={{ alignItems: 'flex-end' }}><Small>{L('Komissiyadan keyin', 'Вам после комиссии')}</Small><Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{money(mine)} so‘m</Text></View>}
+            <View><Small>{L('Taxminiy summa', 'Примерная сумма')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 26 }}>{money(o.estimate)} {SUM}</Text></View>
+            {mine != null && <View style={{ alignItems: 'flex-end' }}><Small>{L('Komissiyadan keyin', 'Вам после комиссии')}</Small><Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{money(mine)} {SUM}</Text></View>}
           </View>
           {!!o.comment && <Small>{`${L('Izoh', 'Комментарий')}: ${o.comment}`}</Small>}
         </Box>
@@ -422,8 +428,8 @@ export default function TaxiDriver() {
         />
         <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{nav ? `${String(nav.km).replace('.', ',')} km · ${nav.minutes} ${L('daq', 'мин')}` : '…'}</Text>
-            <Small>{step ? `${step.m >= 1000 ? `${(step.m / 1000).toFixed(1).replace('.', ',')} km` : `${step.m} m`} → ${step.text}` : nav?.approx ? L('Yo‘l xizmati javob bermadi: masofa taxminiy', 'Сервер маршрутов не ответил: расстояние примерное') : ''}</Small>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{nav ? `${String(nav.km).replace('.', ',')} ${KM} · ${nav.minutes} ${L('daq', 'мин')}` : '…'}</Text>
+            <Small>{step ? `${step.m >= 1000 ? `${(step.m / 1000).toFixed(1).replace('.', ',')} ${KM}` : `${step.m} ${ru ? 'м' : 'm'}`} → ${step.text}` : nav?.approx ? L('Yo‘l xizmati javob bermadi: masofa taxminiy', 'Сервер маршрутов не ответил: расстояние примерное') : ''}</Small>
           </View>
           <Pressable onPress={() => setBigMap((v) => !v)} style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: G }}>
             <Text style={{ color: G, fontFamily: B7, fontSize: 13 }}>{bigMap ? L('Kichik', 'Меньше') : L('Katta xarita', 'Карта больше')}</Text>
@@ -437,7 +443,7 @@ export default function TaxiDriver() {
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       <View style={{ flex: 1 }}>
         <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }} numberOfLines={1}>{me.name}</Text>
-        <Small>{`${me.car ?? ''} · ${L('balans', 'баланс')} ${money(me.balance)} so‘m`}</Small>
+        <Small>{`${me.car ?? ''} · ${L('balans', 'баланс')} ${money(me.balance)} ${SUM}`}</Small>
       </View>
       {pill}
     </View>
@@ -447,7 +453,7 @@ export default function TaxiDriver() {
       <View><Small>{L('Qayerdan', 'Откуда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{ord.pickup.text}</Text></View>
       {ord.destination && <View><Small>{L('Qayerga', 'Куда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{ord.destination.text}</Text></View>}
       <Small>{`${L('Mijoz', 'Клиент')}: ${ord.client.name ?? ''} ${ord.contactPhone || ord.client.phone}${ord.comment ? ` · ${ord.comment}` : ''}`}</Small>
-      <Small>{`${L('Taxminan', 'Примерно')}: ${money(ord.estimate)} so‘m${ord.surcharges.length ? ` · ${ord.surcharges.map((s) => s.name).join(', ')}` : ''}${ord.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(ord.pickupAt)}` : ''}`}</Small>
+      <Small>{`${L('Taxminan', 'Примерно')}: ${money(ord.estimate)} ${SUM}${ord.surcharges.length ? ` · ${ord.surcharges.map((s) => s.name).join(', ')}` : ''}${ord.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(ord.pickupAt)}` : ''}`}</Small>
     </Box>
   );
   const wrap = (children: React.ReactNode) => (
@@ -468,14 +474,16 @@ export default function TaxiDriver() {
         <View style={{ backgroundColor: G, borderRadius: 20, padding: 22, alignItems: 'center', gap: 4 }}>
           <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 13 }}>{`${L('Buyurtma', 'Заказ')} ${done.id} · ${L('mijozdan oling', 'получите с клиента')}`}</Text>
           <Text style={{ color: '#fff', fontFamily: H, fontSize: 48, lineHeight: 58 }}>{money(done.total)}</Text>
-          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 15 }}>so‘m</Text>
+          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 15 }}>{SUM}</Text>
         </View>
         <Box style={{ gap: 6 }}>
           {rc && line(L('O‘tirish', 'Посадка'), rc.boarding)}
-          {rc && line(`${L('Masofa', 'Расстояние')} ${(done.meter?.totalKm ?? 0).toFixed(2).replace('.', ',')} km`, rc.distance)}
+          {rc && line(`${L('Masofa', 'Расстояние')} ${km2(done.meter?.totalKm)} ${KM}`, rc.distance)}
+          {(done.meter?.countryKm ?? 0) > 0 ? <Small>{`${L('shahar ichida', 'по городу')} ${km2(done.meter?.cityKm)} ${KM} · ${L('shahar tashqarisida', 'за городом')} ${km2(done.meter?.countryKm)} ${KM}`}</Small> : null}
           {rc && line(L('Kutish', 'Ожидание'), rc.waiting)}
           {rc && line(L('To‘xtashlar', 'Остановки'), rc.stops)}
           {rc?.surcharges.map((s, i) => <View key={i}>{line(s.name, s.amount)}</View>)}
+          {done.startedAt && done.finishedAt ? <Small>{`${L('Yo‘lda', 'В пути')} ${hms(Math.max(0, (new Date(done.finishedAt).getTime() - new Date(done.startedAt).getTime()) / 1000))}`}</Small> : null}
           {done.needsReview ? <Small color={RED}>{L('Buyurtmani operator tekshiradi', 'Заказ проверит оператор')}</Small> : null}
         </Box>
         <Btn big title={L('Tayyor', 'Готово')} onPress={() => setDone(null)} />
@@ -497,7 +505,7 @@ export default function TaxiDriver() {
             <View><Small>{L('Kutish', 'Ожидание')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 24 }}>{clock(waitS)}</Text></View>
             <View style={{ alignItems: 'flex-end' }}>
               <Small>{waitS < freeS ? `${L('Bepul yana', 'Бесплатно ещё')} ${clock(freeS - waitS)}` : `${L('Pullik kutish', 'Платное ожидание')} · ${money(tariff.waitPriceMin ?? 0)} / ${L('daq', 'мин')}`}</Small>
-              <Text style={{ color: paid > 0 ? RED : MUTE, fontFamily: B7, fontSize: 18 }}>{paid > 0 ? `+${money(paid)} so‘m` : '0'}</Text>
+              <Text style={{ color: paid > 0 ? RED : MUTE, fontFamily: B7, fontSize: 18 }}>{paid > 0 ? `+${money(paid)} ${SUM}` : '0'}</Text>
             </View>
           </Box>
         )}
@@ -545,24 +553,25 @@ export default function TaxiDriver() {
           <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${o.continuesOrderId != null ? L('Davomi', 'Продолжение') : street ? L('Yo‘ldan mijoz', 'Клиент с улицы') : L('Yo‘lda', 'В пути')} · ${L('buyurtma', 'заказ')} ${o.id}`}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#E0ECE4', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: live?.accuracy != null && live.accuracy <= 30 ? G : RED }} />
-            <Text style={{ color: G, fontFamily: B6, fontSize: 13 }}>{live?.accuracy != null ? `GPS ${Math.round(live.accuracy)} m` : 'GPS …'}</Text>
+            <Text style={{ color: G, fontFamily: B6, fontSize: 13 }}>{live?.accuracy != null ? `GPS ${Math.round(live.accuracy)} ${ru ? 'м' : 'm'}` : 'GPS …'}</Text>
           </View>
         </View>
         {err}
         <View style={{ backgroundColor: G, borderRadius: 20, paddingVertical: 22, alignItems: 'center', gap: 2 }}>
           <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 13 }}>{`${L('Tarif', 'Тариф')} «${tariff.name}» · ${zone}`}</Text>
           <Text style={{ color: '#fff', fontFamily: H, fontSize: 52, lineHeight: 62 }}>{money(r?.total ?? (o.continuesOrderId != null ? 0 : tariff.city.minCost))}</Text>
-          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 15 }}>so‘m</Text>
+          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 15 }}>{SUM}</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          {cell(L('Masofa', 'Расстояние'), `${(live?.meter.totalKm ?? 0).toFixed(2).replace('.', ',')} km`)}
-          {cell(L('Yo‘lda', 'В пути'), clock(live?.seconds ?? 0))}
+          {cell(L('Masofa', 'Расстояние'), `${km2(live?.meter.totalKm)} ${KM}`)}
+          {cell(L('Yo‘lda', 'В пути'), hms(live?.seconds ?? 0))}
           {cell(L('To‘xtash', 'Остановки'), clock(live?.stopS ?? 0))}
         </View>
         {r && (
           <Box style={{ gap: 8 }}>
             {row(L('O‘tirish', 'Посадка'), r.boarding)}
             {row(L('Masofa', 'Расстояние'), r.distance)}
+            {(live?.meter.countryKm ?? 0) > 0 ? <Small>{`${L('shahar ichida', 'по городу')} ${km2(live?.meter.cityKm)} ${KM} · ${L('shahar tashqarisida', 'за городом')} ${km2(live?.meter.countryKm)} ${KM}`}</Small> : null}
             {row(L('Kutish', 'Ожидание'), r.waiting)}
             {row(L('To‘xtashlar', 'Остановки'), r.stops)}
             {row(L('Turish', 'Простой'), r.idle)}
@@ -607,7 +616,7 @@ export default function TaxiDriver() {
       )}
       {me.online && me.canContinue && (
         <Box style={{ gap: 8, borderWidth: 2, borderColor: G }}>
-          <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Buyurtma', 'Заказ')} ${me.canContinue.id} ${L('yopildi', 'закрыт')} ${hm(me.canContinue.finishedAt)} · ${money(me.canContinue.total)} so‘m`}</Text>
+          <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Buyurtma', 'Заказ')} ${me.canContinue.id} ${L('yopildi', 'закрыт')} ${hm(me.canContinue.finishedAt)} · ${money(me.canContinue.total)} ${SUM}`}</Text>
           <Small>{L('Adashib yopdingizmi va mijoz yana ketyaptimi? Davom ettiring: o‘tirish haqi ikkinchi marta olinmaydi.', 'Закрыли по ошибке, а клиент едет дальше? Продолжите: посадка второй раз не берётся.')}</Small>
           <Btn title={L('Safarni davom ettirish', 'Продолжить поездку')} busy={busy === 'street'} onPress={() => streetTrip(me.canContinue!.id)} />
         </Box>
@@ -617,7 +626,7 @@ export default function TaxiDriver() {
       {me.online && me.air.map((a) => (
         <Box key={a.id} style={{ gap: 8 }}>
           <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{a.pickup}{a.destination ? ` → ${a.destination}` : ''}</Text>
-          <Small>{`${a.distanceM != null ? `${km(a.distanceM)} · ` : ''}≈ ${money(a.estimate)} so‘m`}</Small>
+          <Small>{`${a.distanceM != null ? `${km(a.distanceM, KM)} · ` : ''}≈ ${money(a.estimate)} ${SUM}`}</Small>
           <Btn title={L('Olish', 'Взять заказ')} busy={busy === `take${a.id}`} onPress={() => act(`take${a.id}`, () => taxiDriver.accept(a.id))} />
         </Box>
       ))}
@@ -638,6 +647,7 @@ export default function TaxiDriver() {
         {ledger && !ledger.length ? <Small>{L('Hali amallar yo‘q', 'Операций пока нет')}</Small> : null}
       </Box>
       <View style={{ marginTop: 'auto' }}>
+        <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center' }}>{`${L('Taksometr', 'Таксометр')} ${METER_VERSION}`}</Text>
         <Btn title={L('Chiqish', 'Выйти из аккаунта водителя')} bg="transparent" fg={MUTE} onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])} />
       </View>
     </>,

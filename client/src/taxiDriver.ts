@@ -23,7 +23,8 @@ export type DriverOrder = {
   startedAt?: string | null;
   continuesOrderId?: number | null;
   receipt?: { boarding: number; distance: number; waiting: number; stops: number; idle: number; surcharges: { name: string; amount: number }[] } | null;
-  meter?: { totalKm?: number } | null;
+  meter?: { totalKm?: number; cityKm?: number; countryKm?: number; idleKm?: number; movingS?: number; idleS?: number } | null;
+  finishedAt?: string | null;
   needsReview?: boolean;
 };
 export type AirOrder = { id: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null };
