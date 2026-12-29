@@ -1,9 +1,8 @@
-import { useKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import { Redirect, router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Switch, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Switch, Text, useWindowDimensions, Vibration, View } from 'react-native';
 import WebMap from '@/go/components/WebMap';
 import { useLocale } from '@/go/lib/i18n';
 import { useL } from '@/l';
@@ -19,7 +18,7 @@ import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiErro
 import { Field } from '@/ui';
 // the look (colours, letters, the button, the slider) is shared with the courier's section
 import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
-import { BottomSheet, CountBtn, Empty, Icon, EtaBadge, FeedCard, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useWorkBack } from '@/pro-kit';
+import { BottomSheet, CountBtn, Empty, Icon, EtaBadge, FeedCard, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useStayAwake, useWorkBack } from '@/pro-kit';
 
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -41,10 +40,11 @@ type Ledger = { at: string; amount: number; kind: string; orderId: number | null
  * waiting, the taximeter, a client from the street, the end of the trip, and the driver's own day and balance.
  */
 export default function TaxiDriver() {
-  useKeepAwake(); // the screen stays on while the driver works: an order must be seen at once
+  useStayAwake(true, 'driver');
   const L = useL();
   const { locale, setLocale } = useLocale();
   const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
   const ru = locale === 'ru';
   const SUM = ru ? 'сум' : 'so‘m';
   const KM = ru ? 'км' : 'km';
@@ -405,7 +405,7 @@ export default function TaxiDriver() {
       </ScrollView>
     );
 
-  if (!me) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center', padding: 20, gap: 12 }}>{title}{err ?? <ActivityIndicator color={G} />}</View>;
+  if (!me) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center', padding: 20, gap: 12 }}>{title}{err ?? <ActivityIndicator color={G} />}{error && courierToken() ? <Btn title={L('Kuryerlikka o‘tish', 'Перейти в доставку')} bg="#fff" fg={G} border={G} onPress={() => router.replace('/pro/courier')} /> : null}</View>;
 
   const o = me.order;
   // ---- a new order: the map, "skip" at the top, the order and the accept button with the countdown at the bottom ----
@@ -669,27 +669,29 @@ export default function TaxiDriver() {
           key={o.id}
           step={stopOn ? 'stop' : 'trip'}
           onHeight={setSheetH}
-          maxBody={250}
+          maxBody={Math.min(130, Math.round(win.height * 0.14))}
           head={
             <>
               <Steps names={steps} at={1} />
               {meterBox}
+              {(!stopOn || !!o.destination || !street) && (
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  {!stopOn && <Tile icon="clock" title={L('To‘xtash', 'Остановка')} hot onPress={pressStop} />}
+                  {!!o.destination && <Tile icon="nav" title={L('Navigator', 'Навигатор')} onPress={() => openNav(o.destination)} />}
+                  {!street && <Tile icon="phone" title={L('Qo‘ng‘iroq', 'Позвонить')} onPress={() => call(o)} />}
+                </View>
+              )}
             </>
           }
           foot={
             <>
               {err}
-              {stopBtn}
+              {stopOn && stopBtn}
               {finish}
             </>
           }
         >
-          {(!!o.destination || !street) && (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {!!o.destination && <Tile icon="nav" title={L('Navigator', 'Навигатор')} onPress={() => openNav(o.destination)} />}
-              {!street && <Tile icon="phone" title={L('Qo‘ng‘iroq', 'Позвонить')} onPress={() => call(o)} />}
-            </View>
-          )}
+          {live != null && live.accuracy == null && <Small color={RED}>{L('GPS signali kutilmoqda: masofa hali hisoblanmayapti', 'Ждём сигнал GPS: расстояние пока не считается')}</Small>}
           {o.destination && <Place icon="pin" color={RED} label={L('OLIB BORISH', 'ВЕЗТИ')} title={o.destination.text} right={minutes} rightSub={far} />}
           {rc && (
             <View style={{ backgroundColor: BG, borderRadius: 16, padding: 14, gap: 8 }}>
@@ -917,11 +919,12 @@ export default function TaxiDriver() {
               {navPick && (navApp === 'yandexnavi' || navApp === 'yandexmaps') && (
                 <View style={{ paddingBottom: 10 }}><Small>{L('Yandex boshqa ilovalardan kuniga 5 martagacha ochiladi (xizmatning Yandex kaliti bo‘lmaguncha), keyin yo‘nalish brauzerda ochiladi.', 'Яндекс открывается из других программ до 5 раз в сутки, пока у службы нет своего ключа Яндекса; потом маршрут откроется в браузере.')}</Small></View>
               )}
-              {!!courierToken() && <Row title={L('Ish rejimi', 'Режим работы')} value={L('Kuryerlikka o‘tish', 'Перейти в доставку')} onPress={() => router.replace('/pro/enter')} />}
+              <Row title={L('Ish rejimi', 'Режим работы')} value={courierToken() ? L('Kuryerlikka o‘tish', 'Перейти в доставку') : L('Kuryer sifatida kirish', 'Войти и как курьер')} onPress={() => (courierToken() ? router.replace('/pro/courier') : router.replace({ pathname: '/pro/enter', params: { add: '1' } }))} />
               <Row title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
             </Box>
             <Pressable
-              onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])}
+              // the server would take him off the line in the middle of a trip
+              onPress={() => o ? Alert.alert(L('Buyurtma bor', 'У вас заказ'), L('Avval buyurtmani tugating, keyin chiqish mumkin.', 'Сначала закончите заказ, потом можно выйти.')) : Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])}
               style={({ pressed }) => ({ height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: '#D5DDD8', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
             >
               <Text style={{ color: RED, fontFamily: B7, fontSize: 16 }}>{L('Akkauntdan chiqish', 'Выйти из аккаунта')}</Text>

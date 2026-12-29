@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useL } from '@/l';
@@ -178,7 +179,7 @@ export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPr
 export function BottomSheet({ children, head, foot, step, maxBody, onHeight, inset = 0 }: { children?: ReactNode; head?: ReactNode; foot?: ReactNode; step?: string | number; maxBody?: number; onHeight?: (h: number) => void; inset?: number }) {
   const L = useL();
   const win = useWindowDimensions();
-  const max = maxBody ?? Math.round(win.height * 0.4);
+  const max = maxBody ?? Math.round(win.height * 0.28);
   const [content, setContent] = useState(0);
   const [open, setOpen] = useState(true);
   const full = Math.min(content, max);
@@ -259,11 +260,12 @@ export function BottomSheet({ children, head, foot, step, maxBody, onHeight, ins
       {children ? (
         <Animated.View {...bodyPan.panHandlers} style={{ height: h, overflow: 'hidden' }}>
           <ScrollView style={{ height: full || undefined, flexGrow: 0 }} scrollEnabled={scrolls} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setContent(Math.ceil(y))}>
-            <View style={{ gap: 12, paddingTop: 12 }}>{children}</View>
+            <View style={{ gap: 12, paddingTop: 12, paddingBottom: 6 }}>{children}</View>
           </ScrollView>
         </Animated.View>
       ) : null}
-      {foot ? <View style={{ gap: 8, paddingTop: 12 }}>{foot}</View> : null}
+      {/* a line where the list goes on under the button: it is seen that there is more to scroll */}
+      {foot ? <View style={{ gap: 8, paddingTop: 12, marginHorizontal: -20, paddingHorizontal: 20, borderTopWidth: scrolls && open ? 1 : 0, borderTopColor: LINE }}>{foot}</View> : null}
     </View>
   );
 }
@@ -303,10 +305,10 @@ export function Place({ icon, color, label, title, sub, right, rightSub, hot }: 
 }
 
 /** A square button with a sign over its word: navigator, call, chat. */
-export function Tile({ icon, title, onPress }: { icon: IconName; title: string; onPress: () => void }) {
+export function Tile({ icon, title, onPress, hot }: { icon: IconName; title: string; onPress: () => void; /** amber: what the counting depends on */ hot?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: 64, borderRadius: 16, backgroundColor: BG, alignItems: 'center', justifyContent: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
-      <Icon name={icon} size={22} color={G} />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: 64, borderRadius: 16, backgroundColor: hot ? AMBER_BG : BG, alignItems: 'center', justifyContent: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={22} color={hot ? CASH_INK : G} />
       <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{title}</Text>
     </Pressable>
   );
@@ -349,6 +351,15 @@ export function useWorkBack(onMap: boolean, toMap: () => void, close?: () => boo
       return () => sub.remove();
     }, []),
   );
+}
+
+/** The screen stays on while a person works: an order must be seen at once. Let go only after the phone has really taken hold. */
+export function useStayAwake(on: boolean, tag: string) {
+  useEffect(() => {
+    if (!on) return;
+    const held = activateKeepAwakeAsync(tag).catch(() => undefined);
+    return () => void held.then(() => deactivateKeepAwake(tag)).catch(() => undefined);
+  }, [on, tag]);
 }
 
 /** The day so far: the money and what stands behind it. */

@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,8 @@ export default function Enter() {
   const L = useL();
   const { locale, setLocale } = useLocale();
   const insets = useSafeAreaInsets();
+  /** opened from the profile to sign in as the second one of the two (a driver who is also a courier): the first stays signed in */
+  const adding = useLocalSearchParams<{ add?: string }>().add === '1';
   const [roles, setRoles] = useState<Roles | null>(null);
   const [form, setForm] = useState(false);
   const [phone, setPhone] = useState('');
@@ -41,14 +43,14 @@ export default function Enter() {
         const found: Roles = { driver: !!(await driverToken().catch(() => null)), courier: !!courierToken() };
         if (gone) return;
         setRoles(found);
-        setForm(!found.driver && !found.courier);
+        setForm(adding || (!found.driver && !found.courier));
         // with one role there is nothing to choose: straight to the work
-        if (found.driver !== found.courier) go(found.driver ? 'driver' : 'courier');
+        if (!adding && found.driver !== found.courier) go(found.driver ? 'driver' : 'courier');
       })();
       return () => {
         gone = true;
       };
-    }, []),
+    }, [adding]), // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // "998" is the country code only when the whole number was typed with it: numbers like 99 812 34 56 begin with the same digits
@@ -81,6 +83,14 @@ export default function Enter() {
       return setError(L('Serverga ulanib bo‘lmadi. Internetni tekshiring.', 'Не удалось связаться с сервером. Проверьте интернет.'));
     }
     // another person signed in: the previous person's other role must not stay in this phone
+    if (adding && roles) {
+      const both: Roles = { driver: roles.driver || fresh.driver, courier: roles.courier || fresh.courier };
+      if (both.driver && both.courier) {
+        setPassword('');
+        return go(roles.driver ? 'courier' : 'driver');
+      }
+      return setError(roles.driver ? L('Bu raqam bilan kuryer topilmadi', 'Курьер с таким номером и паролем не найден') : L('Bu raqam bilan haydovchi topilmadi', 'Водитель с таким номером и паролем не найден'));
+    }
     if (!fresh.driver && roles?.driver) await driverLogout().catch(() => undefined);
     if (!fresh.courier && roles?.courier) clearCourierToken();
     setPassword('');
@@ -169,7 +179,7 @@ export default function Enter() {
             </Pressable>
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13.5, textAlign: 'center' }}>{L('Parolni unutdingizmi? Dispetcherga murojaat qiling', 'Забыли пароль? Обратитесь к диспетчеру')}</Text>
             {any && (
-              <Pressable onPress={() => setForm(false)} accessibilityRole="button" style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <Pressable onPress={() => (adding && roles.driver !== roles.courier ? go(roles.driver ? 'driver' : 'courier') : setForm(false))} accessibilityRole="button" style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{L('Orqaga', 'Назад')}</Text>
               </Pressable>
             )}

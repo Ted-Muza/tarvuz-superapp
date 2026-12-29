@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, router, Stack } from 'expo-router';
 import { IS_PRO } from '@/config';
 import { StatusBar } from 'expo-status-bar';
 import { useLocale } from '@/go/lib/i18n';
@@ -9,16 +9,23 @@ import { SecondaryButton, Txt } from '@/go/ui/kit';
 import { AuthProvider, useAuth } from '@/kuryer/auth-context';
 import CourierLogin from '@/kuryer/components/CourierLogin';
 import { courierPalette } from '@/kuryer/palette';
+import { driverToken } from '@/taxiDriver';
 import { registerPush } from '@/kuryer/push';
 
 function Shell() {
   const { c } = useTheme();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { courier, loading, error, retry } = useAuth();
 
   useEffect(() => {
     if (courier) registerPush().catch(() => {});
   }, [courier]);
+
+  // the delivery server is silent: a person who also drives a taxi is not locked in here
+  const [driver, setDriver] = useState(false);
+  useEffect(() => {
+    driverToken().then((x) => setDriver(!!x)).catch(() => undefined);
+  }, []);
 
   let body;
   if (loading)
@@ -34,6 +41,7 @@ function Shell() {
           {t('auth.failed')}: {error}
         </Txt>
         <SecondaryButton title={t('auth.retry')} onPress={retry} style={{ alignSelf: 'flex-start' }} />
+        {driver && <SecondaryButton title={locale === 'uz' ? 'Taksiga o‘tish' : 'Перейти в такси'} onPress={() => router.replace('/pro/taxi')} style={{ alignSelf: 'flex-start', marginTop: 10 }} />}
       </View>
     );
   // in Tarvuz Pro a driver and a courier sign in on one screen (app/pro/enter.tsx)

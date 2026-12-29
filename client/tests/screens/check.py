@@ -332,7 +332,10 @@ def orders_the_office_gives_and_takes(p):
     ph.sees('with the bag in hand the screen says what will happen', 'Заказ у вас: диспетчер пришлёт другого курьера')
     ph.tap('Отправить диспетчеру')
     ph.wait(2500)
-    ph.sees('told: the order stays with him', 'Диспетчер получил сообщение', 'Везёте клиенту · заказ № 104603')
+    ph.sees('told: the dispatcher knows', 'Диспетчер получил сообщение')
+    ph.tap('Понятно')
+    ph.wait(500)
+    ph.sees('…and the order stays with him', 'Везёте клиенту · заказ № 104603')
     ph.done('given and taken')
 
 
@@ -490,6 +493,21 @@ def one_sign_in_for_the_driver_and_the_courier(p):
     sign_in(ph, f.password, '998 90 123 45 67')
     ph.sees('a courier lands on his map', 'Уйти с линии', 'Ищем заказы рядом', 'Эфир')
     check('the phone is sent in full to both servers', 'POST /auth/driver/login' in f.log and 'POST /auth/courier/login' in f.log, str(f.log[:12]))
+    # a courier who also drives a taxi: the second sign-in is added from the profile, the first stays
+    ph.tap('Профиль')
+    ph.wait(500)
+    f.driver_account = {'id': 7, 'name': 'Водитель Демо', 'callsign': '00077', 'car': 'Cobalt 01 A 000 AA', 'online': False, 'balance': 12000, 'group': 'Стандарт', 'commissionPercent': 10, 'commissionFixed': 0, 'minBalance': -5000, 'order': None, 'offerLeftS': None, 'refuseLeftS': 0, 'air': [], 'today': {'orders': 2, 'total': 31000}}
+    ph.tap('Войти и как водитель')
+    ph.wait(1200)
+    sign_in(ph, 'not-the-password')
+    ph.sees('a wrong password for the second role is said, the first is kept', 'Неверный телефон или пароль', 'Назад')
+    sign_in(ph, f.password)
+    ph.sees('…the right one opens the taxi', 'Вы не на линии', 'СУММА ПОЕЗДОК')
+    ph.tap('Профиль')
+    ph.wait(500)
+    ph.tap('Перейти в доставку')
+    ph.wait(3000)
+    ph.sees('…and the courier is still signed in', 'Ищем заказы рядом', 'Доставок')
     ph.done('sign-in: courier')
 
     f = Fake()

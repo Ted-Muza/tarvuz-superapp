@@ -72,8 +72,10 @@ export function PayBox({ pay, unit, L }: { pay: Pay; unit: string; L: Say }) {
   if (pay.kind === 'cash')
     return (
       <View style={{ backgroundColor: AMBER_BG, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, gap: 2 }}>
-        <Text style={{ color: AMBER_INK, fontFamily: B6, fontSize: 14 }}>{L('Mijozdan naqd oling', 'Возьмите с клиента наличными')}</Text>
-        <Text style={{ color: AMBER_INK, fontFamily: H, fontSize: 26, lineHeight: 34 }}>{`${money(pay.amount)} ${unit}`}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text style={{ flex: 1, color: AMBER_INK, fontFamily: B6, fontSize: 14 }}>{L('Mijozdan naqd oling', 'Возьмите с клиента наличными')}</Text>
+          <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 22 }}>{`${money(pay.amount)} ${unit}`}</Text>
+        </View>
         {pay.given != null && (
           <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 15 }}>
             {pay.change != null ? `${L('Mijoz beradi', 'Клиент даст')} ${money(pay.given)} · ${L('qaytim', 'сдача')} ${money(pay.change)}` : `${L('Mijoz beradi', 'Клиент даст')} ${money(pay.given)}`}

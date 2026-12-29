@@ -1,4 +1,3 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -49,7 +48,7 @@ import { AMBER_BG, AMBER_INK, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUT
 import { NavPoint, openExternalNav } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
 import { driverToken, NavRoute } from '@/taxiDriver';
-import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, Icon, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useWorkBack } from '@/pro-kit';
+import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, Icon, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useStayAwake, useWorkBack } from '@/pro-kit';
 
 type Tab = 'map' | 'air' | 'orders' | 'profile';
 /** Bo‘ka: where the map opens until the phone knows where it is. */
@@ -230,14 +229,7 @@ export default function CourierHome() {
   }, []);
 
   const isOnline = shift.isOnline;
-  // The screen stays on while the courier works: an order must be seen at once. Asked once for the whole section, not by
-  // every screen of it: they follow each other too fast for the phone to let go and take hold again.
-  const working = isOnline || !!selected;
-  useEffect(() => {
-    if (!working) return;
-    const held = activateKeepAwakeAsync('courier').catch(() => undefined);
-    return () => void held.then(() => deactivateKeepAwake('courier')).catch(() => undefined);
-  }, [working]);
+  useStayAwake(isOnline || !!selected, 'courier');
   useEffect(() => {
     if (isOnline) loadOffers();
     else setOffers([]);
@@ -744,6 +736,17 @@ export default function CourierHome() {
       </KeyboardAvoidingView>
     );
 
+  // ---- "I cannot deliver it": the reasons and the button to send, on a screen of their own ----
+  if (cant && order)
+    return frame(
+      <>
+        <Pressable onPress={() => setCant(false)} accessibilityRole="button" accessibilityLabel={L('Orqaga', 'Назад')} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="back" size={23} />
+        </Pressable>
+        <Cant orderId={order.id} carrying={stage === 'toClient' || stage === 'atClient'} L={L} onClose={() => setCant(false)} onReleased={() => close(null, 'released')} />
+      </>,
+    );
+
   // ---- at the counter: what must be in the bag, line by line, and "picked up" ----
   const count = order ? itemCount(order) : 0;
   const tooFar = shop ? shopState(pos.current, shop.point) : null;
@@ -870,9 +873,7 @@ export default function CourierHome() {
         ) : courierCall ? (
           <Small>{L('Restoran buyurtmasi — faqat yetkazib berish', 'Заказ ресторана — только доставка')}</Small>
         ) : null;
-      const cantEl = cant ? (
-        <Cant orderId={order.id} carrying={!beforePickup} L={L} onClose={() => setCant(false)} onReleased={() => close(null, 'released')} />
-      ) : settings.courierSelfReleaseEnabled ? (
+      const cantEl = settings.courierSelfReleaseEnabled ? (
         <Btn title={L('Yetkaza olmayman — dispetcherga xabar berish', 'Не могу доставить — сообщить диспетчеру')} bg="transparent" fg={RED} onPress={() => setCant(true)} />
       ) : null;
       const phone = beforePickup ? shop.phone : client.phone;
@@ -905,6 +906,16 @@ export default function CourierHome() {
           </View>
         );
       const support = config?.supportPhone;
+      // what the client wrote, in one quiet box: amber on this screen is for the money alone
+      const words = (list: (string | null | undefined)[]) => {
+        const said = list.filter(Boolean);
+        return said.length ? (
+          <View style={{ backgroundColor: BG, borderRadius: 16, padding: 14, gap: 3 }}>
+            <Text style={{ color: MUTE, fontFamily: B7, fontSize: 13 }}>{L('Izoh', 'Комментарий')}</Text>
+            {said.map((x, i) => <Text key={i} style={{ color: INK, fontFamily: B7, fontSize: 15.5 }}>{x}</Text>)}
+          </View>
+        ) : null;
+      };
       orderView = (
         <View style={{ flex: 1 }}>
           <WebMap
@@ -966,7 +977,7 @@ export default function CourierHome() {
                 {composition}
                 {sameShopEl}
                 {tiles}
-                {!!order.comment && <Notice title={L('Izoh', 'Комментарий')} text={order.comment} />}
+                {words([order.comment])}
                 {courierCall && stage === 'toShop' && payEl}
                 <View style={{ gap: 3 }}>
                   <Small>{L('Keyin yetkazish', 'Потом доставить')}</Small>
@@ -978,9 +989,8 @@ export default function CourierHome() {
             ) : (
               <>
                 {payEl}
-                {!!drop.note && <Notice title={L('Mijoz izohi', 'Комментарий клиента')} text={drop.note} />}
                 {tiles}
-                {!!order.comment && order.comment !== drop.note && <Notice title={L('Izoh', 'Комментарий')} text={order.comment} />}
+                {words([drop.note, order.comment !== drop.note ? order.comment : null])}
                 {!!client.name && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${client.forSomeoneElse ? L('Qabul qiluvchi', 'Получатель') : L('Mijoz', 'Клиент')}: ${client.name}`}</Text>}
                 {client.forSomeoneElse && <Small>{L('Buyurtma boshqa odam uchun: qabul qiluvchiga qo‘ng‘iroq qiling.', 'Заказ для другого человека: звоните получателю.')}</Small>}
                 {composition}
@@ -1102,7 +1112,7 @@ export default function CourierHome() {
             )}
             {inHand.length > 0 && <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{L('Hozir olgan buyurtmangiz keyingi bo‘ladi: avval qo‘ldagisini tugatasiz.', 'Взятый сейчас заказ станет следующим: сначала закончите тот, что на руках.')}</Text>}
             {!isOnline && <Empty icon="power" title={L('Siz liniyada emassiz', 'Вы не на линии')} text={L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')} button={L('Liniyaga chiqish', 'Выйти на линию')} busy={shift.toggling} onPress={shift.toggle} />}
-            {isOnline && !air.length && <Empty icon="list" title={L('Bo‘sh buyurtma yo‘q', 'Свободных заказов нет')} text={L('Ro‘yxat o‘zi yangilanadi. Yangi buyurtma kelganda telefon jiringlaydi.', 'Список обновляется сам. Когда придёт новый заказ, телефон зазвонит.')} />}
+            {isOnline && !air.length && <Empty icon="list" title={L('Bo‘sh buyurtma yo‘q', 'Свободных заказов нет')} text={inHand.length ? L('Qo‘lingizda buyurtma bor. Bir vaqtda nechta olish mumkinligini dispetcher belgilaydi: chegara to‘lgan bo‘lsa, yangilari keyin ko‘rinadi.', 'У вас уже есть заказ. Сколько можно брать сразу, задаёт диспетчер: если предел достигнут, новые появятся после доставки.') : L('Ro‘yxat o‘zi yangilanadi. Yangi buyurtma kelganda telefon jiringlaydi.', 'Список обновляется сам. Когда придёт новый заказ, телефон зазвонит.')} />}
             {air.map((offer) => {
               const o = offer.delivery.order;
               const from = shopOf(o);
@@ -1212,7 +1222,7 @@ export default function CourierHome() {
             <Box style={{ paddingVertical: 4 }}>
               <Row first title={L('Profil va transport', 'Профиль и транспорт')} onPress={() => router.push('/pro/courier/profile')} />
               <Row title={L('Mening ishim: hisobot, reyting', 'Моя работа: отчёт, рейтинг')} onPress={() => router.push('/pro/courier/work')} />
-              {alsoDriver && <Row title={L('Ish rejimi', 'Режим работы')} value={L('Taksiga o‘tish', 'Перейти в такси')} onPress={() => router.replace('/pro/enter')} />}
+              <Row title={L('Ish rejimi', 'Режим работы')} value={alsoDriver ? L('Taksiga o‘tish', 'Перейти в такси') : L('Haydovchi sifatida kirish', 'Войти и как водитель')} onPress={() => (alsoDriver ? router.replace('/pro/taxi') : router.replace({ pathname: '/pro/enter', params: { add: '1' } }))} />
               <Row title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
               {!!config?.supportPhone && <Row title={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} onPress={() => call(config.supportPhone)} />}
             </Box>
