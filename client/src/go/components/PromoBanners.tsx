@@ -120,7 +120,7 @@ export function PromoTag({ percent, locale, big, outside }: { percent: number; l
       >
         <Text style={{ color: '#fff', fontFamily: 'Unbounded_800ExtraBold', fontSize: big ? 22 : outside ? 24 : 18, lineHeight: big ? 26 : outside ? 28 : 22, letterSpacing: -0.8 }}>−{percent}%</Text>
         {!outside && (
-          <Text style={{ color: '#fff', fontSize: 9, letterSpacing: 0.5, ...w(800) }}>{locale === 'ru' ? 'СКИДКА ДО' : big ? 'GACHA CHEGIRMA' : 'GACHA'}</Text>
+          <Text style={{ color: '#fff', fontSize: 9, letterSpacing: 0.5, ...w(800) }}>{locale === 'ru' ? 'СКИДКА' : big ? 'GACHA CHEGIRMA' : 'GACHA'}</Text>
         )}
       </View>
     </View>

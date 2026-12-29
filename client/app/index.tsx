@@ -256,14 +256,14 @@ function Home() {
           {/* Services: an icon and a name, four in a row; "all" opens the list with what each one is. */}
           {liveServices.length > 0 && (
             <>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 2, minHeight: 44 }}>
                 <Text style={head}>{L('Xizmatlar', 'Услуги')}</Text>
-                <Press onPress={() => router.push('/services')} hitSlop={12}>
+                <Press onPress={() => router.push('/services')} hitSlop={16} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 16 }}>
                   <Text style={more}>{L('Hammasi', 'Все')}</Text>
                 </Press>
               </View>
               <View style={{ borderRadius: 24, backgroundColor: c.card, paddingVertical: 14, paddingHorizontal: 6, flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
-                {liveServices.slice(0, 8).map((sv) => {
+                {liveServices.slice(0, 7).map((sv) => {
                   const Icon = serviceIcon[sv.kind];
                   return (
                     <Press key={sv.kind} sink={0.95} onPress={() => router.push(sv.live as never)} accessibilityRole="button" accessibilityLabel={sv.title[i]} style={{ width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 }}>
@@ -271,11 +271,22 @@ function Home() {
                         <Icon size={34} {...tones(c.okBg)} />
                       </View>
                       <Text style={[{ color: c.ink, fontSize: 12, lineHeight: 15, textAlign: 'center' }, w(700)]} numberOfLines={2}>
-                        {sv.short?.[i] ?? sv.title[i]}
+                        {/* one long word does not fit under an icon: the machinery's short name */}
+                        {sv.kind === 'texnika' ? (sv.short?.[i] ?? sv.title[i]) : sv.title[i]}
                       </Text>
                     </Press>
                   );
                 })}
+                <Press sink={0.95} onPress={() => router.push('/services')} accessibilityRole="button" style={{ width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 }}>
+                  <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', gap: 5, paddingHorizontal: 15 }}>
+                    {[0, 1, 2, 3].map((k) => (
+                      <View key={k} style={{ width: 10, height: 10, borderRadius: 3.5, backgroundColor: k === 3 ? c.coral : c.accent }} />
+                    ))}
+                  </View>
+                  <Text style={[{ color: c.ink, fontSize: 12, lineHeight: 15, textAlign: 'center' }, w(700)]} numberOfLines={2}>
+                    {L('Barcha xizmatlar', 'Все услуги')}
+                  </Text>
+                </Press>
               </View>
             </>
           )}
@@ -283,9 +294,9 @@ function Home() {
           {/* The news of the district, with the restaurants' promotions as its picture strip. */}
           {(newsOn || banners.length > 0) && (
             <>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10 }}>
-                <Text style={head}>{L('Yangiliklar', 'Новости')}</Text>
-                {newsOn && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 2, minHeight: 44 }}>
+                <Text style={head}>{news.length > 0 ? L('Yangiliklar', 'Новости') : L('Aksiyalar', 'Акции')}</Text>
+                {newsOn && news.length > 0 && (
                   <Press onPress={() => router.navigate({ pathname: '/board', params: { kind: 'NEWS' } })} hitSlop={12}>
                     <Text style={more}>{L('Hammasi', 'Все')}</Text>
                   </Press>

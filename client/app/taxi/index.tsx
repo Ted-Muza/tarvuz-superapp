@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { useAuth } from '@/go/lib/auth-context';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
@@ -21,6 +22,11 @@ const money = (n: number | null) => (n == null ? '—' : `${Math.round(n).toLoca
 export default function TaxiOrder() {
   const { c } = useTheme();
   const L = useL();
+  // a guest is taken to the sign-in screen and comes back here signed in
+  const { client } = useAuth();
+  useEffect(() => {
+    if (!client) router.replace({ pathname: '/login', params: { next: '/taxi' } });
+  }, [client]);
   const [src, setSrc] = useState<Point | null>(null);
   // A destination handed over by the home screen (a saved address, a search result).
   const preset = useLocalSearchParams<{ dstLat?: string; dstLon?: string; dstText?: string }>();

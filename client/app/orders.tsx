@@ -104,19 +104,31 @@ export default function Orders() {
   let body: ReactNode;
   if (!client)
     body = (
-      <View style={{ gap: 14, marginTop: 40 }}>
-        <Text style={[{ color: c.muted, fontSize: 15, textAlign: 'center' }, w(600)]}>{L('Buyurtmalarni ko‘rish uchun kiring', 'Войдите, чтобы увидеть заказы')}</Text>
+      <View style={{ gap: 12, marginTop: 70, alignItems: 'stretch', paddingHorizontal: 8 }}>
+        <View style={{ alignSelf: 'center' }}>
+          <TaxiBadge size={96} />
+        </View>
+        <Text style={{ fontFamily: font.h800, fontSize: 19, color: c.ink, textAlign: 'center' }}>{L('Buyurtmalaringiz', 'Ваши заказы')}</Text>
+        <Text style={[{ color: c.muted, fontSize: 14.5, lineHeight: 20, textAlign: 'center' }, w(600)]}>{L('Buyurtmalarni ko‘rish uchun kiring', 'Войдите, чтобы увидеть заказы')}</Text>
         <Button title={L('Kirish', 'Войти')} onPress={() => router.push({ pathname: '/login', params: { next: '/orders' } })} />
       </View>
     );
   else if (!items) body = <ActivityIndicator color={c.accent} style={{ marginTop: 40 }} />;
-  else if (!items.length && !partial) body = <Text style={[{ color: c.muted, fontSize: 15, textAlign: 'center', marginTop: 40 }, w(600)]}>{L('Hali buyurtmalar yo‘q', 'Заказов пока нет')}</Text>;
+  else if (!items.length && !partial)
+    body = (
+      <View style={{ alignItems: 'center', gap: 10, marginTop: 70, paddingHorizontal: 24 }}>
+        <TaxiBadge size={96} />
+        <Text style={{ fontFamily: font.h800, fontSize: 19, color: c.ink, textAlign: 'center' }}>{L('Hali buyurtmalar yo‘q', 'Заказов пока нет')}</Text>
+        <Text style={[{ color: c.muted, fontSize: 14.5, lineHeight: 20, textAlign: 'center' }, w(600)]}>{L('Taksi, yetkazish va xizmat buyurtmalari shu yerda ko‘rinadi', 'Здесь появятся поездки, доставки и заявки на услуги')}</Text>
+        <Button title={L('Taksi chaqirish', 'Вызвать такси')} onPress={() => router.push('/taxi')} style={{ alignSelf: 'stretch', height: 54, marginTop: 6 }} />
+      </View>
+    );
   else
     body = (
       <>
         {partial && <Text style={[{ color: c.warnInk, backgroundColor: c.warnBg, fontSize: 13, padding: 12, borderRadius: 14, marginBottom: 6 }, w(600)]}>{L('Ro‘yxat to‘liq emas: xizmatlardan biri javob bermadi', 'Список неполный: один из сервисов не ответил')}</Text>}
         {items.map((o) => (
-          <Press key={o.key} sink={0.985} onPress={o.open} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line }}>
+          <Press key={o.key} sink={0.985} onPress={o.open} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 20, backgroundColor: c.card, marginBottom: 8 }}>
             {o.service ? <ServiceBadge /> : o.taxi ? <TaxiBadge /> : <DeliveryBadge />}
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
@@ -138,7 +150,7 @@ export default function Orders() {
     );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <View style={{ flex: 1, backgroundColor: c.surface }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 24 }}>
         <Text style={{ fontFamily: font.h800, fontSize: 24, color: c.ink, marginBottom: 10 }}>{L('Buyurtmalar', 'Заказы')}</Text>
         {body}

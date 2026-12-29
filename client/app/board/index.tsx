@@ -11,6 +11,7 @@ import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
+import { MegaphoneIcon, NewsIcon } from '@/icons';
 import MainNav from '@/MainNav';
 import { Body, Button } from '@/ui';
 
@@ -71,7 +72,7 @@ export default function BoardFeed() {
   const visible = (posts ?? []).filter((p) => !p.authorKey || !blocked.includes(p.authorKey));
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <View style={{ flex: 1, backgroundColor: c.surface }}>
       {/* the news of the district is a tab of the bottom bar: it keeps the bar and has no way "back" */}
       <Stack.Screen options={{ title: kindTitle(kind, ru), headerBackVisible: kind !== 'NEWS', animation: kind === 'NEWS' ? 'none' : undefined }} />
       <View style={{ flex: 1 }}>
@@ -89,7 +90,7 @@ export default function BoardFeed() {
               {[[undefined, L('Hammasi', 'Все')] as const, ...CATEGORIES[kind].map((x) => [x[0], x[ru ? 2 : 1]] as const)].map(([key, name]) => {
                 const on = key === category;
                 return (
-                  <Press key={key ?? 'all'} onPress={() => setCategory(key)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: on ? c.crust : c.surface }}>
+                  <Press key={key ?? 'all'} onPress={() => setCategory(key)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: on ? c.crust : c.card }}>
                     <Text style={[{ color: on ? '#fff' : c.ink, fontSize: 13.5 }, w(700)]}>{name}</Text>
                   </Press>
                 );
@@ -106,9 +107,19 @@ export default function BoardFeed() {
               keyExtractor={(p) => p.id}
               contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: (kind === 'NEWS' ? 0 : Math.max(insets.bottom, 48)) + 96, gap: 10 }}
               onEndReached={() => hasMore && load(true)}
-              ListEmptyComponent={<Body muted style={{ textAlign: 'center', marginTop: 40 }}>{kind === 'NEWS' ? L('Hali yangilik yo‘q', 'Новостей пока нет') : L('Hali e’lon yo‘q — birinchi bo‘ling', 'Объявлений пока нет — будьте первым')}</Body>}
+              ListEmptyComponent={
+                <View style={{ alignItems: 'center', gap: 10, marginTop: 70, paddingHorizontal: 24 }}>
+                  <View style={{ width: 96, height: 96, borderRadius: 32, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
+                    {kind === 'NEWS' ? <NewsIcon size={56} primary={c.accent} accent={c.coral} detail={c.okBg} /> : <MegaphoneIcon size={56} primary={c.accent} accent={c.coral} detail={c.okBg} />}
+                  </View>
+                  <Text style={{ fontFamily: font.h800, fontSize: 19, color: c.ink, textAlign: 'center' }}>{kind === 'NEWS' ? L('Hali yangilik yo‘q', 'Новостей пока нет') : L('Hali e’lon yo‘q', 'Объявлений пока нет')}</Text>
+                  <Text style={[{ color: c.muted, fontSize: 14.5, lineHeight: 20, textAlign: 'center' }, w(600)]}>
+                    {kind === 'NEWS' ? L('Shaharda nima bo‘lganini birinchi bo‘lib yozing: yo‘l, svet, tadbir', 'Напишите первым, что случилось в городе: дороги, свет, события') : L('Birinchi bo‘lib e’lon bering — bepul', 'Подайте объявление первым — это бесплатно')}
+                  </Text>
+                </View>
+              }
               renderItem={({ item }) => (
-                <Press sink={0.985} onPress={() => router.push({ pathname: '/board/post/[id]', params: { id: item.id } })} style={{ flexDirection: 'row', gap: 12, padding: 10, borderRadius: 20, backgroundColor: c.surface }}>
+                <Press sink={0.985} onPress={() => router.push({ pathname: '/board/post/[id]', params: { id: item.id } })} style={{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: 20, backgroundColor: c.card }}>
                   {item.photos[0] ? (
                     <Image source={{ uri: thumbUrl(item.photos[0], 92, 92) }} style={{ width: 92, height: 92, borderRadius: 14, backgroundColor: c.line }} contentFit="cover" />
                   ) : null}
