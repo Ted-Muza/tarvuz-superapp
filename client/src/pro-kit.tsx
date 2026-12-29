@@ -295,15 +295,15 @@ export function BottomSheet({ children, head, foot, step, maxBody, onHeight, ins
           </ScrollView>
           {/* what goes on under the button fades out instead of being cut through a line */}
           {scrolls && !end ? (
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 44 }}>
-              <Svg width="100%" height="44">
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 26 }}>
+              <Svg width="100%" height="26">
                 <Defs>
                   <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0" stopColor="#fff" stopOpacity="0" />
                     <Stop offset="0.75" stopColor="#fff" stopOpacity="1" />
                   </LinearGradient>
                 </Defs>
-                <Rect x="0" y="0" width="100%" height="44" fill="url(#fade)" />
+                <Rect x="0" y="0" width="100%" height="26" fill="url(#fade)" />
               </Svg>
             </View>
           ) : null}
@@ -337,7 +337,7 @@ export function Place({ icon, color, label, title, sub, note, right, rightSub, h
         <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
         <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
         {sub ? <Text numberOfLines={3} style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{sub}</Text> : null}
-        {note ? <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 14.5 }}>{note}</Text> : null}
+        {note ? <Text style={{ color: INK, fontFamily: B7, fontSize: 14.5 }}>{note}</Text> : null}
       </View>
       {right ? (
         <View style={{ alignItems: 'flex-end' }}>
@@ -351,10 +351,12 @@ export function Place({ icon, color, label, title, sub, note, right, rightSub, h
 
 /** A square button with a sign over its word: navigator, call, chat. */
 export function Tile({ icon, title, onPress, hot }: { icon: IconName; title: string; onPress: () => void; /** amber: what the counting depends on */ hot?: boolean }) {
+  // a small phone has no height to spare: the sign stands beside its word
+  const low = useWindowDimensions().height < 700;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: 64, borderRadius: 16, backgroundColor: hot ? AMBER_BG : BG, alignItems: 'center', justifyContent: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
-      <Icon name={icon} size={22} color={hot ? CASH_INK : G} />
-      <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{title}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: low ? 48 : 58, flexDirection: low ? 'row' : 'column', borderRadius: 16, backgroundColor: hot ? AMBER_BG : BG, alignItems: 'center', justifyContent: 'center', gap: low ? 5 : 2, opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={low ? 17 : 22} color={hot ? CASH_INK : G} />
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: INK, fontFamily: B7, fontSize: low ? 12.5 : 13.5 }}>{title}</Text>
     </Pressable>
   );
 }
@@ -476,14 +478,22 @@ export function WeekBars({ days, ru, unit }: { days: { date: string; total: numb
 }
 
 /** The next order, taken while the current one is still going on. */
-export function NextBox({ label, price, title, sub, onPress, slim }: { /** two short lines: over the taximeter */ slim?: boolean; label: string; price?: string | null; title: string; sub?: string | null; onPress?: () => void }) {
+export function NextBox({ label, price, title, sub, onPress, slim }: { /** one line: over the taximeter */ slim?: boolean; label: string; price?: string | null; title: string; sub?: string | null; onPress?: () => void }) {
+  if (slim)
+    return (
+      <View style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 14, paddingHorizontal: 12 }}>
+        <Text style={{ color: G, fontFamily: B7, fontSize: 12, letterSpacing: 0.2 }}>{label}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 14 }}>{title}</Text>
+        {price ? <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{price}</Text> : null}
+      </View>
+    );
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 16, paddingHorizontal: 12, paddingVertical: slim ? 7 : 12, gap: slim ? 0 : 3, opacity: pressed ? 0.8 : 1 })}>
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12, gap: 3, opacity: pressed ? 0.8 : 1 })}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}><Icon name="check" size={16} color={G} width={2.6} /><Text numberOfLines={1} style={{ flexShrink: 1, color: G, fontFamily: B7, fontSize: 12, letterSpacing: 0.2 }}>{label}</Text></View>
         {price ? <Text numberOfLines={1} style={{ flexShrink: 0, color: G, fontFamily: B7, fontSize: 15.5 }}>{price}</Text> : null}
       </View>
-      <Text numberOfLines={slim ? 1 : 2} style={{ color: INK, fontFamily: B7, fontSize: slim ? 14 : 15.5 }}>{title}</Text>
+      <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 15.5 }}>{title}</Text>
       {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13 }}>{sub}</Text> : null}
     </Pressable>
   );

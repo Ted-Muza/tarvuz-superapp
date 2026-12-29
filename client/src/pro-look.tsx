@@ -23,7 +23,7 @@ export function Btn({ title, onPress, bg = G, fg = '#fff', border, busy, big }: 
  * A step of the order is confirmed by dragging the knob to the right end, not by a tap: a phone in a holder gets touched by
  * accident, and a trip must not start or end from that.
  */
-export function Slide({ title, onDone, color = G, busy, locked }: { title: string; onDone: () => void; color?: string; busy?: boolean; /** why the step cannot be made now: said on the slider itself, which is grey and does not move */ locked?: string | null }) {
+export function Slide({ title, onDone, color = G, busy, locked, onLocked, lockedHint }: { title: string; onDone: () => void; color?: string; busy?: boolean; /** why the step will not be taken now: said on the slider itself, which is grey */ locked?: string | null; /** what a tap on the grey slider does, and its words */ onLocked?: () => void; lockedHint?: string }) {
   const K = 56;
   const x = useRef(new Animated.Value(0)).current;
   const max = useRef(1);
@@ -50,9 +50,10 @@ export function Slide({ title, onDone, color = G, busy, locked }: { title: strin
   ).current;
   if (locked)
     return (
-      <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={{ minHeight: 64, borderRadius: 32, backgroundColor: '#D5DDD8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 }}>
+      <Pressable onPress={busy ? undefined : onLocked} accessibilityRole="button" style={{ minHeight: 64, borderRadius: 32, backgroundColor: '#D5DDD8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 }}>
         <Text style={{ color: '#33443B', fontFamily: B7, fontSize: 16, textAlign: 'center' }}>{locked}</Text>
-      </View>
+        {lockedHint ? <Text style={{ color: '#33443B', fontFamily: B6, fontSize: 13, textAlign: 'center' }}>{lockedHint}</Text> : null}
+      </Pressable>
     );
   return (
     <View onLayout={(e) => (max.current = Math.max(1, e.nativeEvent.layout.width - K - 8))} style={{ height: 64, borderRadius: 32, backgroundColor: color, justifyContent: 'center', padding: 4, overflow: 'hidden', opacity: busy ? 0.7 : 1 }}>

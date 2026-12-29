@@ -67,7 +67,7 @@ export default function DeliveriesScreen() {
     setError(null);
     try {
       await api.patch(`/couriers/me/deliveries/${orderId}/prioritize`);
-      await load();
+      openOnMain(orderId); // the one made first is the one on the map
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('courier.prioritizeError'));
     } finally {

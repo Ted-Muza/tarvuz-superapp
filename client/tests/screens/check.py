@@ -197,7 +197,7 @@ def one_order_from_offer_to_delivered(p):
 
     ph.tap('Принять заказ')
     ph.wait(2500)
-    ph.sees('accepted: the way to the restaurant, the contents, the three buttons', 'Едете в заведение · заказ № 104512', 'К заведению', 'К клиенту', 'Вручение', 'ЗАБРАТЬ ЗАКАЗ', 'Oshxona Demo · Марказ', 'Состав заказа · 5 шт.', 'Плов чайханский', 'без лука', 'Навигатор', 'Позвонить', 'Чат', 'Потом доставить', 'Я на месте')
+    ph.sees('accepted: the way to the restaurant, the contents, the three buttons', 'Едете в заведение · заказ № 104512', 'К заведению', 'К клиенту', 'Вручение', 'ЗАБРАТЬ ЗАКАЗ', 'Oshxona Demo · Марказ', 'Состав заказа · 5 шт.', 'Плов чайханский', 'Салат ачичук: без лука', 'Показать', 'Навигатор', 'Позвонить', 'Чат', 'Потом доставить', 'Я на месте')
     ph.sees('the bottom menu stays during an order', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('3-в-заведение')
     top, low = ph.pull_sheet()
@@ -230,6 +230,11 @@ def one_order_from_offer_to_delivered(p):
     ph.shot('4-проверьте-заказ')
     ph.sees('"picked up" a kilometre away: the slider is locked and says why', 'Подъезжайте ближе: 1,1 км')
     check('…and nothing is sent', steps(f, 'o1') == [], str(steps(f, 'o1')))
+    ph.tap('Уже на месте? Нажмите')
+    ph.wait(2500)
+    ph.slide()
+    ph.wait(2500)
+    ph.sees('the phone may be wrong about the place: he may try, and the server says no in its own words', 'Проверьте заказ', 'нажимается только у заведения')
 
     ph.move((SHOP[0] + 0.0003, SHOP[1] + 0.0002))
     ph.wait(4500)
@@ -239,10 +244,16 @@ def one_order_from_offer_to_delivered(p):
     ph.sees('the arrow leads back to the map', 'Вы у заведения · заказ № 104512')
     ph.slide()
     ph.wait(1200)
+    ph.move((SHOP[0] + 0.0055, SHOP[1]))
+    ph.wait(4500)
+    ph.sees_no('the position jumps away inside the building: "picked up" is not locked, he was at the door a moment ago', 'Подъезжайте ближе')
+    ph.sees('…the slider is there', 'Забрал заказ')
+    ph.move((SHOP[0] + 0.0003, SHOP[1] + 0.0002))
+    ph.wait(4500)
 
     ph.slide()
     ph.wait(3000)
-    check('"picked up" sends both steps of the server: picked up, on the way', steps(f, 'o1') == ['pickup', 'start'] and f.orders['o1']['status'] == 'IN_DELIVERY', str(steps(f, 'o1')))
+    check('"picked up" sends both steps of the server: picked up, on the way', steps(f, 'o1') == ['pickup', 'pickup', 'start'] and f.orders['o1']['status'] == 'IN_DELIVERY', str(steps(f, 'o1')))
     ph.sees('to the client: the address with the flat, the client, his note, what to take', 'Везёте клиенту · заказ № 104512', 'Навоий, 12', 'кв. 17 · подъезд 2 · этаж 5', 'Клиент: Азиз', 'домофон 17К', 'Возьмите с клиента наличными', '86 000 сум', 'Клиент даст 100 000 · сдача 14 000', 'Я на месте')
     ph.sees_no('…the refusal of the step before is not this step\'s news', 'нажимается только у заведения')
     ph.shot('5-к-клиенту')
@@ -266,7 +277,7 @@ def one_order_from_offer_to_delivered(p):
     ph.sees('delivered: while the pay is being counted the screen says so', 'Заказ № 104512 доставлен', 'заработок считается', 'С клиента получено наличными: 86 000 сум')
     ph.wait(5000)
     ph.sees('…and then shows it', '9 000', 'ВЫ ЗАРАБОТАЛИ', 'Готово')
-    check('the five steps went to the server in order', steps(f, 'o1') == ['pickup', 'start', 'arrived', 'delivered'], str(steps(f, 'o1')))
+    check('the five steps went to the server in order', steps(f, 'o1') == ['pickup', 'pickup', 'start', 'arrived', 'delivered'], str(steps(f, 'o1')))
     ph.shot('7-доставлено')
 
     ph.tap('Готово')
@@ -601,8 +612,22 @@ def one_line_for_taxi_and_deliveries(p):
     ph.wait(600)
     ph.sees('one list: the passenger of a lower class with its own commission, and the delivery', 'Заказов: 2', 'Старт', 'Вам 22 800 сум', 'поездка ≈ 6,1 км · 12 мин', 'Доставка', '9 000', 'вам за доставку', 'Взять доставку')
     ph.shot('taxi-10-эфир-общий')
+    f.refuse_accept = 'Offer has already been responded to'
     ph.tap('Взять доставку')
-    ph.wait(4500)
+    ph.wait(1000)
+    ph.sees('a delivery gone to another: said so, and not "check the internet"', 'Эту доставку уже не взять')
+    ph.sees_no('…in our words', 'Проверьте интернет', 'already been')
+    ph.wait(2500)
+    check('…and passengers are offered again', not f.driver['onBreak'], str(f.driver['onBreak']))
+    f.refuse_accept = None
+    f.slow_accept = 4  # the order is written over to him only some seconds after "accepted"
+    ph.tap('Взять доставку')
+    seen = []
+    for _ in range(16):
+        ph.wait(500)
+        seen.append(bool(f.driver['onBreak']))
+    f.slow_accept = 0
+    check('the break does not fall while the delivery is being written over to him', True in seen and all(seen[seen.index(True):]), str(seen))
     check('the taxi is on a break while he delivers', f.driver['onBreak'] and f.driver['breakReason'] == 'delivery', str(f.driver['onBreak']))
     ph.sees('…and the delivery is worked on the courier\'s screen', 'Едете в заведение · заказ № 104800')
     f.orders['g1']['status'] = 'CANCELLED'
@@ -641,7 +666,7 @@ def the_next_order_by_the_end_of_the_trip(p):
     check('it is taken at the server', 'POST /orders/83/accept' in f.log and f.driver['next']['state'] == 'assigned', str(f.driver['next']))
     ph.tap('Карта')
     ph.wait(500)
-    ph.sees('…and waits over the taximeter', 'СЛЕДУЮЩИЙ ВЗЯТ', 'Центр, Мира, 7 → Базар', 'Завершить поездку')
+    ph.sees('…and waits over the taximeter', 'ДАЛЕЕ', 'Центр, Мира, 7 → Базар', 'Завершить поездку')
     ph.shot('taxi-13-взят-следом')
     ph.slide()
     ph.wait(3500)
@@ -806,7 +831,7 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph.tap('Открыть')
     f.driver['order'].update(state='in_trip', startedAt=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), destination={'text': 'Автовокзал Бока', 'lat': SHOP[0], 'lon': SHOP[1]})
     ph.wait(3500)
-    ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'Ждём сигнал GPS', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
+    ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'Ждём GPS: расстояние не считается', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
     ph.shot('taxi-8-поездка')
     ph.tap('расчёт')
     ph.wait(500)

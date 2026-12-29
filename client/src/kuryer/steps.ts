@@ -89,7 +89,7 @@ export type ShopState = {
   metres: number | null;
   /** at the door: the screen shows the order number and the contents to check */
   near: boolean;
-  /** the server will take "picked up" from here (true when it cannot be measured: the server then does not refuse either) */
+  /** the server will take "picked up" from here (true when it cannot be measured: the step then goes, and the server says what it lacks) */
   canPick: boolean;
 };
 

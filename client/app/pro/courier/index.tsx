@@ -47,7 +47,7 @@ import { useL } from '@/l';
 import { AMBER_BG, AMBER_INK, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
 import { NavPoint, openExternalNav } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
-import { pauseTaxi, resumeTaxi } from '@/both';
+import { pauseTaxi, resumeTaxi, takingDelivery } from '@/both';
 import { NavRoute, TaxiError } from '@/taxiDriver';
 import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, Icon, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useStayAwake, useWorkBack, WeekBars } from '@/pro-kit';
 
@@ -95,7 +95,8 @@ export default function CourierHome() {
   const config = usePublicConfig();
   const insets = useSafeAreaInsets();
   /** a small phone: less air between the parts, one line where there are two */
-  const low = useWindowDimensions().height < 700;
+  const winH = useWindowDimensions().height;
+  const low = winH < 700;
   const params = useLocalSearchParams<{ order?: string; from?: string }>();
 
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -147,9 +148,13 @@ export default function CourierHome() {
     return at != null && Date.now() - at < 30000;
   };
   const lastStart = useRef(0);
+  /** when he was last seen at the restaurant of this order: the server looks at the best place of the last three minutes, not at the last one */
+  const wasNear = useRef<{ id: string; at: number }>({ id: '', at: 0 });
+  /** the order for which he has asked to try "picked up" anyway: the phone's place may be wrong, the server decides */
+  const [tryPick, setTryPick] = useState<string | null>(null);
   const lastAddress = useRef<string | null>(null);
 
-  const say = (e: unknown) => setError(e instanceof ApiError ? e.message : L('Internetni tekshiring', 'Проверьте интернет'));
+  const say = (e: unknown) => setError(e instanceof ApiError ? e.message : e instanceof TaxiError ? (e.status === 409 ? L('Taksida buyurtmangiz bor yoki taksi javob bermadi. Taksi ekranini tekshiring.', 'У вас заказ такси, или такси не дало паузу. Проверьте экран такси.') : e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
   // an error says what has just gone wrong: it does not stay on the screen once that is long past
   useEffect(() => {
     if (!error) return;
@@ -551,17 +556,25 @@ export default function CourierHome() {
   const fromTaxi = params.from === 'taxi';
   useEffect(() => {
     if (!idle) return;
-    const timer = setTimeout(() => {
+    const timer = setInterval(() => {
+      // just taken on the taxi's screen: it is his, though the list does not name it yet
+      if (takingDelivery()) return;
+      clearInterval(timer);
       resumeTaxi().catch(() => undefined);
       if (!fromTaxi || tab !== 'map') return;
       if (router.canGoBack()) router.back();
       else router.replace('/pro/taxi');
     }, 3500); // the list and the offers have been asked at least once by then
-    return () => clearTimeout(timer);
+    return () => clearInterval(timer);
   }, [idle, fromTaxi, tab]);
   // an order the office put on him counts too: the taxi is told he is busy
+  // said again while the order is in his hands: one answer lost on the way must not leave him open to passengers
   useEffect(() => {
-    if (selected) pauseTaxi().catch(() => undefined);
+    if (!selected) return;
+    const say2 = () => void pauseTaxi().catch(() => undefined);
+    say2();
+    const timer = setInterval(say2, 20000);
+    return () => clearInterval(timer);
   }, [selected]);
   useWorkBack(tab === 'map', () => setTab('map'), () => {
     if (chat) setChat(false);
@@ -666,13 +679,13 @@ export default function CourierHome() {
         >
           {(mine.courierPay == null || Number(o.deliveryFeeWaived ?? 0) > 0) && !!pay && <Text style={{ color: G, fontFamily: B7, fontSize: 14, marginTop: -6 }}>{pay}</Text>}
           <Place icon="bag" color={GD} label={L('OLIB KETISH', 'ЗАБРАТЬ')} title={from.name || '—'} sub={from.address || null} />
+          <Place icon="pin" color={RED} label={L('YETKAZISH', 'ДОСТАВИТЬ')} title={to.main || '—'} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: BG, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Icon name="doc" size={19} color={G} />
             <Text numberOfLines={low ? 1 : 2} style={{ flex: 1, color: INK, fontFamily: B6, fontSize: 14 }}>
               {count > 0 ? `${L('Tarkibi', 'Состав')} · ${count} ${L('dona', 'шт.')}: ${names}` : L('Faqat yetkazib berish', 'Только доставка')}
             </Text>
           </View>
-          <Place icon="pin" color={RED} label={L('YETKAZISH', 'ДОСТАВИТЬ')} title={to.main || '—'} />
           {!!o.comment && <Small>{`${L('Izoh', 'Комментарий')}: ${o.comment}`}</Small>}
         </BottomSheet>
       </View>
@@ -773,12 +786,23 @@ export default function CourierHome() {
   // ---- at the counter: what must be in the bag, line by line, and "picked up" ----
   const count = order ? itemCount(order) : 0;
   const tooFar = shop ? shopState(pos.current, shop.point) : null;
+  if (order && tooFar?.metres != null && tooFar.canPick) wasNear.current = { id: order.id, at: Date.now() };
+  const pickLocked = !!order && tooFar?.metres != null && !tooFar.canPick && tryPick !== order.id && !(wasNear.current.id === order.id && Date.now() - wasNear.current.at < 170000);
+  /** the grey "picked up" was pressed: the place is read again, and the step is left to him and to the server */
+  const checkPlace = async () => {
+    if (!order) return;
+    setLocating('busy');
+    const p = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), 5000)),
+    ]);
+    if (p) pos.current = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy ?? null };
+    setLocating(null);
+    setTryPick(order.id);
+  };
   const farNote =
     stage === 'toShop' && tooFar?.metres != null && !tooFar.canPick ? (
-      <Notice
-        title={L(`Muassasagacha ${distanceText(tooFar.metres, false)}`, `До заведения ${distanceText(tooFar.metres, true)}`)}
-        text={L('«Buyurtmani oldim» faqat muassasa yonida (300 m ichida) qabul qilinadi.', '«Забрал заказ» принимается только у заведения (в пределах 300 м).')}
-      />
+      <Text style={{ color: MUTE, fontFamily: B6, fontSize: 13.5, textAlign: 'center' }}>{L('«Buyurtmani oldim» faqat muassasa yonida qabul qilinadi', '«Забрал заказ» принимается только у заведения')}</Text>
     ) : null;
   // other orders to take from the same restaurant: both in one visit
   const sameShop = settings.groupPickupByBranch && order?.branch?.id && stage === 'toShop' ? (deliveries ?? []).filter((d) => d.order.id !== order.id && d.order.branch?.id === order.branch?.id && ['ASSIGNED', 'COURIER_ACCEPTED'].includes(d.order.status)) : [];
@@ -800,7 +824,6 @@ export default function CourierHome() {
           <Text style={{ color: '#fff', fontFamily: B6, fontSize: 14, textAlign: 'center' }}>{[shop.name, order.posNumber ? `${L('Restoran cheki', 'Чек ресторана')} № ${order.posNumber}` : null].filter(Boolean).join(' · ')}</Text>
         </View>
         {err}
-        {farNote}
         {sameShopEl}
         {lines.length > 0 ? (
           <Box style={{ borderRadius: 20, paddingVertical: 4 }}>
@@ -833,7 +856,8 @@ export default function CourierHome() {
       </>,
       <>
         {lines.length > 0 && ticked.length < lines.length && <Text style={{ color: MUTE, fontFamily: B6, fontSize: 13.5, textAlign: 'center' }}>{`${L('Belgilandi', 'Отмечено')} ${ticked.length} ${L('/', 'из')} ${lines.length}`}</Text>}
-        <Slide title={L('Buyurtmani oldim', 'Забрал заказ')} busy={busy === 'pickup'} locked={tooFar?.metres != null && !tooFar.canPick ? L(`Yaqinroq boring: ${distanceText(tooFar.metres, false)}`, `Подъезжайте ближе: ${distanceText(tooFar.metres, true)}`) : null} onDone={() => step('pickup')} />
+        {farNote}
+        <Slide title={L('Buyurtmani oldim', 'Забрал заказ')} busy={busy === 'pickup' || locating === 'busy'} lockedHint={locating === 'busy' ? L('Joy aniqlanmoqda…', 'Проверяем место…') : L('Shu yerdamisiz? Bosing', 'Уже на месте? Нажмите')} onLocked={checkPlace} locked={pickLocked && tooFar?.metres != null ? L(`Yaqinroq boring: ${distanceText(tooFar.metres, false)}`, `Подъезжайте ближе: ${distanceText(tooFar.metres, true)}`) : null} onDone={() => step('pickup')} />
       </>,
     );
   }
@@ -878,12 +902,15 @@ export default function CourierHome() {
         ) : null;
       const composition =
         count > 0 ? (
-          <View style={{ backgroundColor: BG, borderRadius: 16, padding: 14, gap: 8 }}>
+          <View style={{ backgroundColor: BG, borderRadius: 16, padding: 12, gap: 4 }}>
             <Pressable onPress={() => setContents((v) => !v)} accessibilityRole="button" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <Text style={{ flex: 1, color: MUTE, fontFamily: B7, fontSize: 13 }}>{`${L('Buyurtma tarkibi', 'Состав заказа')} · ${count} ${L('dona', 'шт.')}`}</Text>
-              {(order.items ?? []).length > 4 && <Text style={{ color: G, fontFamily: B7, fontSize: 13.5 }}>{contents ? L('Yopish', 'Скрыть') : L('Hammasi', 'Все')}</Text>}
+              {<Text style={{ color: G, fontFamily: B7, fontSize: 13.5 }}>{contents ? L('Yopish', 'Скрыть') : L('Ochish', 'Показать')}</Text>}
             </Pressable>
-            {(contents ? order.items ?? [] : (order.items ?? []).slice(0, 4)).map((item, i) => (
+            {/* folded: the names in a line and, always whole, what was asked to be done differently */}
+            {!contents && <Text numberOfLines={1} style={{ color: INK, fontFamily: B6, fontSize: 14.5 }}>{(order.items ?? []).map((x) => x.product.name).join(', ')}</Text>}
+            {!contents && (order.items ?? []).filter((x) => x.comment).map((x, i) => <Text key={`c${i}`} style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{`${x.product.name}: ${x.comment}`}</Text>)}
+            {(contents ? order.items ?? [] : []).map((item, i) => (
               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <View style={{ backgroundColor: '#DCEAE1', borderRadius: 8, minWidth: 34, height: 26, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: G, fontFamily: B7, fontSize: 13.5 }}>{`${item.quantity}×`}</Text></View>
                 <Text style={{ flex: 1, color: INK, fontFamily: B6, fontSize: 15 }}>
@@ -964,6 +991,7 @@ export default function CourierHome() {
             key={order.id}
             step={stage}
             onHeight={setSheetH}
+            maxBody={Math.round(winH * (late || moved ? 0.28 : winH < 700 ? 0.28 : 0.235))}
             head={
               <>
                 <Steps names={[L('Muassasaga', 'К заведению'), L('Mijozga', 'К клиенту'), L('Topshirish', 'Вручение')]} at={beforePickup ? 0 : atDoor ? 2 : 1} />
@@ -976,7 +1004,7 @@ export default function CourierHome() {
                     label={atDoor ? L('TOPSHIRISH', 'ОТДАТЬ') : L('YETKAZISH', 'ДОСТАВИТЬ')}
                     title={drop.main || '—'}
                     sub={drop.details || null}
-                    note={drop.note || null}
+                    note={[drop.note, order.comment !== drop.note ? order.comment : null].filter(Boolean).join('\n') || null}
                     right={atDoor ? clock(waited) : minutes}
                     rightSub={atDoor ? L('kutish', 'ожидание') : far}
                     hot={late}
@@ -1014,7 +1042,6 @@ export default function CourierHome() {
               <>
                 {payEl}
                 {tiles}
-                {words([order.comment !== drop.note ? order.comment : null])}
                 {!!client.name && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${client.forSomeoneElse ? L('Qabul qiluvchi', 'Получатель') : L('Mijoz', 'Клиент')}: ${client.name}`}</Text>}
                 {client.forSomeoneElse && <Small>{L('Buyurtma boshqa odam uchun: qabul qiluvchiga qo‘ng‘iroq qiling.', 'Заказ для другого человека: звоните получателю.')}</Small>}
                 {composition}
@@ -1200,7 +1227,8 @@ export default function CourierHome() {
                     <View style={{ flex: 1 }}>
                       <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{x.from.name}</Text>
                       {!!x.to && <Text numberOfLines={2} style={{ color: INK, fontFamily: B6, fontSize: 14.5 }}>{`→ ${x.to}`}</Text>}
-                      <Small>{[new Date(x.finishedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), x.distanceKm != null ? `${String(x.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null, x.status === 'DELIVERED' ? null : L('yetkazilmadi', 'не доставлен')].filter(Boolean).join(' · ')}</Small>
+                      <Small>{[new Date(x.finishedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), x.distanceKm != null ? `${String(x.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null].filter(Boolean).join(' · ')}</Small>
+                      {x.status !== 'DELIVERED' && <Text style={{ color: RED, fontFamily: B6, fontSize: 13 }}>{L('yetkazilmadi', 'не доставлен')}</Text>}
                     </View>
                     {x.courierPay != null && <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`+${money(x.courierPay)}`}</Text>}
                   </Pressable>

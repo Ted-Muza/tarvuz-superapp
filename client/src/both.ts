@@ -20,6 +20,10 @@ import { driverLogout, driverToken, DriverState, TaxiError, taxiDriver } from '@
 /** The courier's shift was opened from the taxi's screen: only such a shift is closed from there. */
 const SHIFT = 'pro.deliveryShiftFromTaxi.v1';
 
+/** A delivery is being taken, or has just been: until then the list of his deliveries may still be empty, and the break must stay. */
+let takingUntil = 0;
+export const takingDelivery = () => Date.now() < takingUntil;
+
 /** Before a delivery is taken: the taxi stops offering. Refuses when a passenger's order is already his. */
 export async function pauseTaxi(): Promise<void> {
   if (!(await driverToken())) return;
@@ -153,7 +157,7 @@ export function useDeliverySide(me: DriverState | null, front: boolean, texts: {
         setHeld(deliveries.length);
         // an order for him alone, or one the office has put on him: that is the courier's screen, with its countdown and steps
         if (own || deliveries.length) mine.current();
-        else if (paused) await resumeTaxi().catch(() => undefined);
+        else if (paused && !takingDelivery()) await resumeTaxi().catch(() => undefined);
       } catch {
         /* the last list stays */
       }
@@ -171,14 +175,25 @@ export function useDeliverySide(me: DriverState | null, front: boolean, texts: {
 
 /** Takes a free delivery from the taxi's screen. true: it is his, the courier's screen goes on from here. */
 export async function takeDelivery(offer: Offer): Promise<boolean> {
-  await pauseTaxi();
+  takingUntil = Date.now() + 40000; // the answer of a slow network is waited for
+  try {
+    await pauseTaxi();
+  } catch (e) {
+    takingUntil = 0;
+    throw e;
+  }
   try {
     await willTake(offer.delivery.order.id, shopOf(offer.delivery.order).name).catch(() => undefined);
     const r = await courierApi.post<{ accepted: boolean }>(`/couriers/offers/${offer.id}/respond`, { accept: true });
+    takingUntil = r.accepted ? Date.now() + 15000 : 0;
     if (!r.accepted) await resumeTaxi().catch(() => undefined);
     return r.accepted;
   } catch (e) {
-    await resumeTaxi().catch(() => undefined);
+    // refused: free again at once. No answer: it may be his all the same, the list of his deliveries will tell
+    if (e instanceof ApiError) {
+      takingUntil = 0;
+      await resumeTaxi().catch(() => undefined);
+    } else takingUntil = Date.now() + 15000;
     throw e;
   }
 }

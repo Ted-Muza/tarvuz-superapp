@@ -16,6 +16,7 @@ import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter
 import { getToken as courierToken } from '@/kuryer/api';
 import { signOutCourier, takeDelivery, useDeliverySide } from '@/both';
 import { dropOf, itemCount, metres, payOf, shopOf } from '@/kuryer/steps';
+import { ApiError } from '@/kuryer/api';
 import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, PastOrder, TaxiError, taxiDriver, WeekDay } from '@/taxiDriver';
 import { Field } from '@/ui';
 // the look (colours, letters, the button, the slider) is shared with the courier's section
@@ -113,6 +114,13 @@ export default function TaxiDriver() {
 
   /** What the taxi server refuses with, in Uzbek: it speaks Russian only. A refusal not known here is shown as it is. */
   const UZ: [RegExp, string][] = [
+    [/заказ такси или вы не на линии/i, 'Sizda taksi buyurtmasi bor yoki siz liniyada emassiz'],
+    [/выйдите на линию/i, 'Avval liniyaga chiqing'],
+    [/уже продолжен/i, 'Bu safar allaqachon davom ettirilgan'],
+    [/продолжить можно/i, 'Faqat hozirgina tugagan safarni davom ettirish mumkin'],
+    [/уже закрыт/i, 'Buyurtma yopilgan'],
+    [/занят другим/i, 'Sizda boshqa buyurtma bor'],
+    [/из другой группы/i, 'Bu sinf sizga ochilmagan'],
     [/уже взят|нельзя перейти|другому водителю/i, 'Buyurtmani boshqa haydovchi oldi'],
     [/не открыт/i, 'Bu sinf sizga ochilmagan'],
     [/баланс ниже/i, 'Balans past: hisobni to‘ldiring'],
@@ -126,8 +134,15 @@ export default function TaxiDriver() {
     [/отказаться/i, 'Endi voz kechib bo‘lmaydi: operatorga qo‘ng‘iroq qiling'],
     [/лиценз/i, 'Litsenziya muddati tugagan yoki kiritilmagan: operatorga ayting'],
   ];
-  const words = (text: string) => (text === 'TAXI_ORDER' ? L('Sizda taksi buyurtmasi bor: avval uni yakunlang', 'У вас заказ такси: сначала закончите его') : ruRef.current ? text : UZ.find(([re]) => re.test(text))?.[1] ?? text);
-  const say = (e: unknown) => setError(e instanceof TaxiError ? words(e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
+  const words = (text: string) => (text === 'TAXI_ORDER' ? L('Sizda taksi buyurtmasi bor: avval uni yakunlang', 'У вас заказ такси: сначала закончите его') : ruRef.current ? (/нельзя перейти/i.test(text) ? 'Заказ уже взял другой водитель' : text) : UZ.find(([re]) => re.test(text))?.[1] ?? text);
+  /** Tarvuz Go refuses a delivery: its own words, only the English ones are said in ours. */
+  const goWords = (text: string) => (/already been responded|not found|has expired|cancell?ed|только что взял/i.test(text) ? L('Bu yetkazishni endi olib bo‘lmaydi: uni boshqa kuryer oldi yoki vaqti tugadi', 'Эту доставку уже не взять: её забрал другой курьер или вышло время') : text);
+  /** when a refusal was said: the screen asks the server every two seconds, and a good answer must not wipe it before it is read */
+  const saidAt = useRef(0);
+  const say = (e: unknown) => {
+    saidAt.current = Date.now();
+    setError(e instanceof TaxiError ? words(e.message) : e instanceof ApiError ? goWords(e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
+  };
 
   const load = useCallback(async () => {
     if (!(await driverToken())) return setSigned(false);
@@ -135,7 +150,7 @@ export default function TaxiDriver() {
     try {
       const m = await taxiDriver.me();
       setMe(m);
-      setError(null);
+      if (Date.now() - saidAt.current > 6000) setError(null);
       // the background service follows the line state the server reports (also after the app is restarted, and when the
       // server itself took a silent driver off the line)
       if (wasOnline.current !== m.online) {
@@ -596,7 +611,7 @@ export default function TaxiDriver() {
         </Box>
         </ScrollView>
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(16, insets.bottom + 8), gap: 10 }}>
-          {(!o || (o.state === 'assigned' && !next)) && <Btn title={L('Mijoz yana ketyapti: safarni davom ettirish', 'Клиент едет дальше: продолжить поездку')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => streetTrip(done.id)} />}
+          {(!o || (o.state === 'assigned' && !next)) && <Btn title={L('Safarni davom ettirish', 'Продолжить поездку')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => streetTrip(done.id)} />}
           <Btn big title={o ? L('Keyingi yo‘lovchiga', 'К следующему пассажиру') : L('Tayyor', 'Готово')} onPress={() => setDone(null)} />
         </View>
       </View>
@@ -646,6 +661,8 @@ export default function TaxiDriver() {
       const freeS = (tariff.freeWaitMin ?? 0) * 60;
       const paid = Math.max(0, (waitS - freeS) / 60) * (tariff.waitPriceMin ?? 0);
       const arrived = o.state === 'arrived';
+      // on a small phone it stands before the buttons, where it is seen without scrolling
+      const toRide = o.destination ? <Place icon="pin" color={RED} label={L('KEYIN OLIB BORISH', 'ПОТОМ ВЕЗТИ')} title={o.destination.text} /> : null;
       const slide = arrived ? (
         <Slide key="start" title={L('Mijoz mashinada · boshlash', 'Клиент в машине · начать')} busy={busy === 'start'} onDone={() => startTrip(o)} />
       ) : (
@@ -656,6 +673,7 @@ export default function TaxiDriver() {
           key={o.id}
           step={`${o.state}${refusing ? ':refuse' : ''}`}
           onHeight={setSheetH}
+          maxBody={win.height < 700 ? 196 : undefined}
           head={
             <>
               <Steps names={steps} at={0} />
@@ -670,17 +688,18 @@ export default function TaxiDriver() {
           }
         >
           {arrived && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: paid > 0 ? AMBER_BG : SOFT, borderRadius: 14, padding: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: paid > 0 ? AMBER_BG : SOFT, borderRadius: 14, paddingHorizontal: 14, paddingVertical: win.height < 700 ? 8 : 14 }}>
               <Text style={{ flex: 1, color: paid > 0 ? AMBER_INK : G, fontFamily: B7, fontSize: 14.5 }}>{waitS < freeS ? `${L('Bepul yana', 'Бесплатно ещё')} ${clock(freeS - waitS)}` : `${L('Pullik kutish', 'Платное ожидание')} · ${money(tariff.waitPriceMin ?? 0)} / ${L('daq', 'мин')}`}</Text>
               {paid > 0 && <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 18 }}>{`+${money(paid)} ${SUM}`}</Text>}
             </View>
           )}
+          {win.height < 700 && toRide}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {!arrived && <Tile icon="nav" title={L('Navigator', 'Навигатор')} onPress={() => openNav(o.pickup)} />}
             <Tile icon="phone" title={L('Qo‘ng‘iroq', 'Позвонить')} onPress={() => call(o)} />
             {arrived && <Tile icon="close" title={L('Mijoz chiqmadi', 'Клиент не вышел')} onPress={() => Alert.alert(L('Mijoz chiqmadi', 'Клиент не вышел'), L('Buyurtma yopiladi', 'Заказ будет закрыт'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: () => act('noshow', () => taxiDriver.noShow(o.id)) }])} />}
           </View>
-          {o.destination && <Place icon="pin" color={RED} label={L('KEYIN OLIB BORISH', 'ПОТОМ ВЕЗТИ')} title={o.destination.text} />}
+          {win.height >= 700 && toRide}
           <Small>{`${L('Taxminan', 'Примерно')}: ${money(o.estimate)} ${SUM}${o.surcharges.length ? ` · ${o.surcharges.map((x) => x.name).join(', ')}` : ''}${o.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(o.pickupAt)}` : ''} · ${o.contactPhone || o.client.phone}`}</Small>
           {refusing ? (
             <View style={{ gap: 8 }}>
@@ -742,10 +761,11 @@ export default function TaxiDriver() {
             </View>}
             <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: B7, fontSize: 13.5 }}>{bill ? L('yopish', 'скрыть') : L('hisob', 'расчёт')}</Text>
           </View>
+          {live != null && live.accuracy == null && <Text style={{ alignSelf: 'stretch', textAlign: 'center', backgroundColor: AMBER_BG, borderRadius: 10, paddingVertical: 5, paddingHorizontal: 8, marginTop: 6, color: AMBER_INK, fontFamily: B7, fontSize: 13 }}>{L('GPS kutilmoqda: masofa hisoblanmayapti', 'Ждём GPS: расстояние не считается')}</Text>}
         </Pressable>
       );
       // over the taximeter where there is room for it; on a small phone it is in the part that folds away
-      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYINGISI OLINDI', 'СЛЕДУЮЩИЙ ВЗЯТ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} /> : null;
+      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYIN', 'ДАЛЕЕ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} /> : null;
       const stopBtn = (
         <Pressable onPress={pressStop} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 56, borderRadius: 18, backgroundColor: stopOn ? AMBER_INK : AMBER_BG, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: pressed ? 0.85 : 1 })}>
           <Text style={{ color: stopOn ? AMBER : AMBER_INK, fontFamily: B7, fontSize: 17 }}>{stopOn ? L('Yo‘lda davom etish', 'Продолжить поездку') : L('To‘xtash', 'Остановка')}</Text>
@@ -757,7 +777,7 @@ export default function TaxiDriver() {
           key={o.id}
           step={stopOn ? 'stop' : 'trip'}
           onHeight={setSheetH}
-          maxBody={Math.min(130, Math.round(win.height * 0.14))}
+          maxBody={win.height < 700 ? 126 : Math.min(130, Math.round(win.height * 0.14))}
           head={
             <>
               {win.height >= 700 && nextBox}
@@ -780,9 +800,8 @@ export default function TaxiDriver() {
             </>
           }
         >
-          {win.height < 700 && nextBox}
-          {live != null && live.accuracy == null && <Small color={RED}>{L('GPS signali kutilmoqda: masofa hali hisoblanmayapti', 'Ждём сигнал GPS: расстояние пока не считается')}</Small>}
           {o.destination && <Place icon="pin" color={RED} label={L('OLIB BORISH', 'ВЕЗТИ')} title={o.destination.text} right={minutes} rightSub={far} />}
+          {win.height < 700 && nextBox}
           {rc && bill && (
             <View style={{ backgroundColor: BG, borderRadius: 16, padding: 14, gap: 8 }}>
               {row(L('O‘tirish', 'Посадка'), rc.boarding)}

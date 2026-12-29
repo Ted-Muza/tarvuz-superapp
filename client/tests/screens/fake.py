@@ -46,6 +46,7 @@ class Fake:
         self.gone = {}            # id -> http status for orders that are not his any more
         self.log = []
         self.fail = {}            # 'POST /orders/x/start' -> (status, message), once
+        self.refuse_accept = None  # what the server says instead of giving a free order (as the real one: 400 with its words)
         self.pay_after = 0        # seconds after "delivered" until the pay is known
         self.slow_accept = 0      # seconds between "accepted" and the order becoming the courier's on the server
         self.driver = None        # the taxi driver's state on the taxi server, when a driver is signed in
@@ -208,6 +209,8 @@ class Fake:
             off = next((o for o in self.offers if o['id'] == m.group(1)), None)
             if not off:
                 return 404, {'message': 'Offer not found'}
+            if body.get('accept') and self.refuse_accept:
+                return 400, {'message': self.refuse_accept}
             self.offers.remove(off)
             if body.get('accept'):
                 o = off['delivery']['order']
