@@ -337,7 +337,7 @@ def orders_the_office_gives_and_takes(p):
     # "I cannot deliver it": before the pick-up the order goes back to the office, with the reason
     f.give('a3', 104602, status='COURIER_ACCEPTED')
     ph.wait(6500)
-    ph.tap('Не могу доставить — сообщить диспетчеру')
+    ph.tap('Не могу доставить')
     ph.wait(500)
     ph.sees('the reasons to choose from', 'Проблема с транспортом', 'Здоровье', 'Другое', 'Отправить диспетчеру')
     ph.tap('Здоровье')
@@ -352,7 +352,7 @@ def orders_the_office_gives_and_takes(p):
     # with the bag in hand the dispatcher is told, and the order stays on the screen
     f.give('a4', 104603, status='IN_DELIVERY')
     ph.wait(6500)
-    ph.tap('Не могу доставить — сообщить диспетчеру')
+    ph.tap('Не могу доставить')
     ph.wait(500)
     ph.sees('with the bag in hand the screen says what will happen', 'Заказ у вас: диспетчер пришлёт другого курьера')
     ph.tap('Отправить диспетчеру')
@@ -372,7 +372,7 @@ def several_orders_and_how_they_are_paid(p):
     f.give('b2', 104701, status='COURIER_ACCEPTED', source='PARTNER_COURIER', items=[], total='12000.00', comment='Торт, везти аккуратно', deliveryAddress=None, deliveryComment='Истиқлол, 3', payment=None, paymentMethod='CASH')
     f.give('b3', 104702, status='COURIER_ACCEPTED', paymentMethod='CARD', payment={'method': 'CARD', 'status': 'PENDING'}, comment=None)
     ph.open(wait=8000)
-    ph.sees('three orders: the stops in the order they are best made, what waits near by first', '1 | Забрать | Oshxona Demo · Марказ | 2 | Забрать | Oshxona Demo · Марказ | 3 | Отвезти | Бунёдкор, 7, у ворот', 'Едете в заведение · заказ № 104701')
+    ph.sees('three orders: the stops in the order they are best made, what waits near by first', '1 · Забрать ×2 | Oshxona Demo · Марказ | 2 · Отвезти | Бунёдкор, 7, у ворот', 'Едете в заведение · заказ № 104701')
     ph.shot('8a-три-остановки')
     ph.stop('№ 104700')
     ph.wait(2500)
@@ -382,10 +382,10 @@ def several_orders_and_how_they_are_paid(p):
 
     ph.stop('№ 104701')
     ph.wait(2500)
-    ph.sees('a restaurant\'s call for a courier: only the delivery, priced by the meter', 'Едете в заведение · заказ № 104701', 'Заказ ресторана — только доставка', 'Получить с получателя', '14 500 сум', 'Вам: 12 300 сум')
+    ph.sees('a restaurant\'s call for a courier: only the delivery, priced by the meter', 'Едете в заведение · заказ № 104701', 'Заказ ресторана — только доставка', 'Получить с получателя', '14 500 сум', '12 300 сум')
     ph.sees('two orders from one restaurant: take both in one visit', 'Здесь же заберите ещё: № 104702')
 
-    ph.stop('№ 104702')
+    ph.stop('№ 104701')  # the same stop once more: its second order
     ph.wait(2500)
     ph.move(SHOP)
     ph.wait(4500)
@@ -673,7 +673,7 @@ def the_next_order_by_the_end_of_the_trip(p):
     f.driver = driver(order=taxi_order(77, 'in_trip'), nextRadiusM=500)
     f.driver['air'] = [{'id': 82, 'groupId': 3, 'pickup': 'Центр, Мира, 7', 'destination': 'Базар', 'estimate': 12000, 'distanceM': 450, 'lat': SHOP[0] + 0.003, 'lon': SHOP[1], 'tripM': 2400, 'payMethod': 'cash'}]
     ph = phone_of_driver(p, f)
-    ph.sees('the trip goes on', 'В пути · заказ 77')
+    ph.sees('the trip goes on', 'В пути · 3 мин · 1,2 км')
     ph.tap('Эфир')
     ph.wait(500)
     ph.sees('during a trip: only the orders by its end, taken as the next one', 'не дальше 500 м', 'От точки Б', 'Центр, Мира, 7 → Базар', 'Взять следом')
@@ -853,12 +853,45 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph.tap('Открыть')
     f.driver['order'].update(state='in_trip', startedAt=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), destination={'text': 'Автовокзал Бока', 'lat': SHOP[0], 'lon': SHOP[1]})
     ph.wait(3500)
-    ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'Ждём GPS: расстояние не считается', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
+    ph.sees('the trip: the taximeter on the sheet', 'В пути · 3 мин · 1,2 км', 'Тариф', 'Ждём GPS: расстояние не считается', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
     ph.shot('taxi-8-поездка')
     ph.tap('расчёт')
     ph.wait(500)
     ph.sees('a tap on the sum opens what it is made of', 'Посадка', 'Окончательную сумму считает сервер')
     ph.done('taxi')
+
+
+def the_taxi_card_and_a_lost_order(p):
+    """What the acceptance check of 30 December found: "take" on the card while the app knows nothing yet, and an order that is gone."""
+    f = Fake()
+    f.driver = driver()
+    ph = phone_of_driver(p, f)
+    ph.page.evaluate("history.pushState({}, '', '/pro/taxi?accept=501'); dispatchEvent(new PopStateEvent('popstate'))")
+    ph.wait(2500)
+    ph.sees_no('"take" on the card, the order is not known to the screen yet: it waits', 'Этого заказа уже нет')
+    f.driver.update(order=taxi_order(501, 'offered'), offerLeftS=14)
+    ph.wait(4000)
+    check('…and takes it when it is there', 'POST /orders/501/accept' in f.log, str([x for x in f.log if '501' in x]))
+
+    f.driver.update(order=taxi_order(501, 'assigned'), offerLeftS=None)
+    ph.wait(3000)
+    f.past_taxi = [{'id': 501, 'state': 'cancelled'}]
+    f.driver.update(order=None)
+    ph.wait(3500)
+    ph.sees('cancelled by the office: said', 'Заказ отменён. К этому клиенту ехать не нужно')
+
+    f.driver.update(order=taxi_order(502, 'in_trip'), next=taxi_order(503, 'assigned'))
+    ph.wait(9000)
+    f.past_taxi = [{'id': 503, 'state': 'cancelled'}]
+    f.driver.update(next=None)
+    ph.wait(3000)
+    ph.sees('the next order is cancelled while he still drives: said too', 'Заказ отменён')
+    ph.wait(7000)
+    f.past_taxi = [{'id': 502, 'state': 'done'}]
+    f.driver.update(order=None)
+    ph.wait(3500)
+    ph.sees_no('the operator has closed the trip: not called a cancelled order', 'Заказ отменён', 'снят с вас')
+    ph.done('taxi card')
 
 
 def a_call_from_the_map_and_the_card(p):
@@ -888,7 +921,7 @@ def a_call_from_the_map_and_the_card(p):
     ph.shot('10c-шторка-внизу')
     o['status'] = 'IN_DELIVERY'
     ph.wait(5000)
-    ph.sees('no address yet: the dispatcher is to be phoned', 'Адрес сообщит диспетчер — позвоните', 'Диспетчер', 'Позвонить')
+    ph.sees('no address yet: the dispatcher is to be phoned', 'Адрес уточняется', 'Диспетчер', 'Клиенту')
     ph.sees_no('…and no navigator to nowhere', 'Навигатор', 'Manzilni')
     ph.shot('10d-нет-адреса')
     ph.done('call from the map')
@@ -912,7 +945,7 @@ if __name__ == '__main__':
     web.serve(ROOT, PORT)
     with sync_playwright() as playwright:
         for scenario in (free_on_the_line, one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads, one_sign_in_for_the_driver_and_the_courier,
-                         the_taxi_drivers_screen_with_the_shared_look, one_line_for_taxi_and_deliveries, the_next_order_by_the_end_of_the_trip, cargo_and_masters, a_call_from_the_map_and_the_card):
+                         the_taxi_drivers_screen_with_the_shared_look, one_line_for_taxi_and_deliveries, the_next_order_by_the_end_of_the_trip, cargo_and_masters, a_call_from_the_map_and_the_card, the_taxi_card_and_a_lost_order):
             if os.environ.get('ONLY') and os.environ['ONLY'] not in scenario.__name__:
                 continue
             before = len(failed)

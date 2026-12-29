@@ -39,9 +39,9 @@ class OfferAlertModule : Module() {
     )
   }
 
-  private fun session(api: String, token: String, ru: Boolean) {
+  private fun session(api: String, token: String, ru: Boolean, offset: Double) {
     val c = context ?: return
-    OfferAlert.prefs(c).edit().putString("api", api).putString("token", token).putBoolean("ru", ru).apply()
+    OfferAlert.prefs(c).edit().putString("api", api).putString("token", token).putBoolean("ru", ru).putLong("offset", offset.toLong()).apply()
   }
 
   /** Xiaomi has switches of its own: windows from the background and over the lock screen. */
@@ -65,7 +65,15 @@ class OfferAlertModule : Module() {
     }
 
     // for a push that comes while the app is closed: where "skip" is said, and in which language
-    Function("session") { api: String, token: String, ru: Boolean -> session(api, token, ru) }
+    Function("session") { api: String, token: String, ru: Boolean, offset: Double -> session(api, token, ru, offset) }
+
+    Function("showCard") { offer: String ->
+      context?.let { OfferAlert.showCard(it, JSONObject(offer)) }
+    }
+
+    Function("hideCard") {
+      context?.let { OfferAlert.hideCard(it) }
+    }
 
     Function("status") { status() }
 

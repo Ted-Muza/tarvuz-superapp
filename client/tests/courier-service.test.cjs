@@ -191,9 +191,10 @@ test('a new offer rings once, with the long sound, however long it stays', async
   assert.deepEqual(state.rings[0].data, { type: 'courier', offerId: 'mine-1' }, 'a personal offer comes before an open one');
   assert.deepEqual(state.rings[0].trigger, { channelId: 'new-orders-v2' });
   assert.equal(state.channels['new-orders-v2'].sound, 'offer_alert_long.wav');
-  assert.equal(state.channels.urgent.sound, 'order_cancelled.wav', 'the server names this channel for a cancelled order: another sound');
+  assert.equal(state.channels['order-cancelled-v1'].sound, 'order_cancelled.wav');
+  assert.equal(state.channels.urgent, undefined, 'the channel that got the ring of a new order in the earlier builds is not made again');
   assert.equal(state.channels.orders.sound, 'default');
-  assert.deepEqual(state.deleted, ['courier-offers'], 'the channel of the first test builds is removed');
+  assert.deepEqual(state.deleted, ['urgent', 'courier-offers'], 'the channel of the first test builds is removed');
   // the personal one is gone: the open order rings, once; then both come and go in turns without ringing again
   state.offers = [offer('open-1', true)];
   await run(6);
@@ -260,7 +261,7 @@ test('with the card of our own: shown over other apps, rings until answered, fal
   assert.ok(state.cards[1].expiresAt <= state.now + 25000);
 });
 
-test('a cancelled order stops whatever rings and is said once by the screen and the service together', async () => {
+test('a cancelled order is said once by the screen and the service together, and does not silence a new one that rings', async () => {
   const { alert, state, run } = phone({ card: true });
   state.deliveries = [['a', 'COURIER_ACCEPTED']];
   await run(16);
@@ -270,7 +271,7 @@ test('a cancelled order stops whatever rings and is said once by the screen and 
   await run(30);
   assert.equal(state.rings.length, 1);
   assert.equal(state.rings[0].sound, 'order_cancelled.wav');
-  assert.deepEqual(state.stops, [null]);
+  assert.deepEqual(state.stops, []);
 });
 
 // ---- with a push from the server on this phone
@@ -430,7 +431,7 @@ test('an order cancelled or taken away rings; one the courier delivered does not
     ['Buyurtma bekor qilindi · Заказ отменён', 'b'],
     ['Buyurtma sizdan olindi · Заказ снят с вас', undefined],
   ]);
-  assert.deepEqual(state.rings.map((r) => [r.sound, r.trigger.channelId]), [['order_cancelled.wav', 'urgent'], ['order_cancelled.wav', 'urgent']], 'not the ring of a new order');
+  assert.deepEqual(state.rings.map((r) => [r.sound, r.trigger.channelId]), [['order_cancelled.wav', 'order-cancelled-v1'], ['order_cancelled.wav', 'order-cancelled-v1']], 'not the ring of a new order');
   // no answer about a vanished order: asked again, rung for when the answer comes
   state.deliveries = [];
   state.orders = { d: new ApiError(0, 'no internet') };
@@ -443,7 +444,7 @@ test('an order cancelled or taken away rings; one the courier delivered does not
   assert.equal(state.rings.length, 3);
 });
 
-test('with a push: a cancelled order the server has just told about is not said twice', async () => {
+test('with a push: a cancelled order is said with its own sound all the same (the push has only the ordinary one)', async () => {
   const { state, run } = phone({ push: 'fcm-address' });
   state.deliveries = [['a', 'COURIER_ACCEPTED'], ['b', 'COURIER_ACCEPTED']];
   await run(16);
@@ -451,14 +452,14 @@ test('with a push: a cancelled order the server has just told about is not said 
   state.orders = { a: 'CANCELLED' };
   serverPush(state, 'Tarvuz'); // "order … was cancelled", from the server
   await run(15);
-  assert.equal(state.rings.length, 0);
+  assert.equal(state.rings.length, 1);
   // ten minutes later another one is cancelled and no push comes for it: the phone says it
   state.shade = [];
   await run(600);
   state.deliveries = [];
   state.orders = { b: 'CANCELLED' };
   await run(15);
-  assert.equal(state.rings.length, 1);
+  assert.equal(state.rings.length, 2);
   assert.equal(state.rings[0].title, 'Buyurtma bekor qilindi · Заказ отменён');
 });
 

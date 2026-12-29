@@ -210,7 +210,7 @@ export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPr
 export function BottomSheet({ children, head, foot, mini, more, step, maxBody, onHeight, inset = 0 }: { children?: ReactNode; head?: ReactNode; foot?: ReactNode; mini?: ReactNode; more?: ReactNode; step?: string | number; maxBody?: number; onHeight?: (h: number) => void; inset?: number }) {
   const L = useL();
   const win = useWindowDimensions();
-  const tall = Math.round(win.height * 0.54);
+  const tall = Math.round(win.height * (win.height < 700 ? 0.6 : 0.54));
   const [first, setFirst] = useState(0);
   const [all, setAll] = useState(0);
   const [at, setAt] = useState<'down' | 'mid' | 'up'>('mid');
@@ -244,6 +244,14 @@ export function BottomSheet({ children, head, foot, mini, more, step, maxBody, o
     const n = now.current;
     if (!n.drag && !(n.at === 'up' && n.y > n.up && n.over > 0)) settle(n.at, n.y === 0);
   }, [mid, up, settle]);
+  // something in it was folded: no empty place is left where it stood
+  useEffect(() => {
+    const n = now.current;
+    if (!n.drag && n.y > n.up + n.over) {
+      n.y = n.up + n.over;
+      slip.setValue(-n.over);
+    }
+  }, [all, slip]);
   const seen = useRef(step);
   useEffect(() => {
     if (seen.current === step) return;
@@ -330,12 +338,12 @@ export function BottomSheet({ children, head, foot, mini, more, step, maxBody, o
         </Animated.View>
       ) : null}
       {hidden && at === 'mid' ? (
-        <Pressable onPress={() => settle('up')} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 6 }}>
+        <Pressable onPress={() => settle('up')} accessibilityRole="button" style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 42 }}>
           <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{L('Batafsil', 'Подробнее')}</Text>
           <View style={{ transform: [{ rotate: '-90deg' }] }}><Icon name="chev" size={15} color={G} width={2.4} /></View>
         </Pressable>
       ) : null}
-      {foot ? <View style={{ gap: 8, paddingTop: hidden && at === 'mid' ? 8 : 12 }}>{foot}</View> : null}
+      {foot ? <View style={{ gap: 8, paddingTop: hidden && at === 'mid' ? 2 : 12 }}>{foot}</View> : null}
     </View>
   );
 }
@@ -350,24 +358,23 @@ export function MiniLine({ title, right }: { title: string; right?: string | nul
   );
 }
 
-export type Stop = { id: string; take: boolean; place: string; number: string };
+export type Stop = { id: string; take: boolean; place: string; number: string; /** orders taken at this one stop */ ids: string[] };
 /** Several orders in hand: the stops in the order they are to be made, the one on the map filled in. A tap changes it. */
 export function StopsBar({ stops, value, onPick }: { stops: Stop[]; value: string | null; onPick: (id: string) => void }) {
   const L = useL();
-  const wide = stops.length < 3;
+  const wide = stops.length <= 3;
   const row = stops.map((s, i) => {
-    const on = s.id === value;
+    const on = !!value && s.ids.includes(value);
+    // a second tap on a stop with several orders goes to the next of them
+    const next = on ? s.ids[(s.ids.indexOf(value!) + 1) % s.ids.length] : s.ids[0];
     return (
-      <Pressable key={s.id} onPress={() => onPick(s.id)} accessibilityRole="button" accessibilityLabel={s.number} accessibilityState={{ selected: on }} style={{ flex: wide ? 1 : undefined, width: wide ? undefined : 168, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: on ? G : '#fff', borderRadius: 16, paddingVertical: 8, paddingHorizontal: 10, minHeight: 52, shadowColor: '#14211A', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 }}>
-        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: on ? '#fff' : SOFT, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{i + 1}</Text></View>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ color: on ? '#D5E6DA' : MUTE, fontFamily: B6, fontSize: 12 }}>{s.take ? L('Olish', 'Забрать') : L('Yetkazish', 'Отвезти')}</Text>
-          <Text numberOfLines={1} style={{ color: on ? '#fff' : INK, fontFamily: B7, fontSize: 14 }}>{s.place}</Text>
-        </View>
+      <Pressable key={s.id} onPress={() => onPick(next)} accessibilityRole="button" accessibilityLabel={s.number} accessibilityState={{ selected: on }} style={{ flex: wide ? 1 : undefined, width: wide ? undefined : 122, backgroundColor: on ? G : '#fff', borderRadius: 16, paddingVertical: 7, paddingHorizontal: 10, minHeight: 50, justifyContent: 'center', shadowColor: '#14211A', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 }}>
+        <Text numberOfLines={1} style={{ color: on ? '#D5E6DA' : MUTE, fontFamily: B7, fontSize: 12 }}>{`${i + 1} · ${s.take ? L('Olish', 'Забрать') : L('Yetkazish', 'Отвезти')}${s.ids.length > 1 ? ` ×${s.ids.length}` : ''}`}</Text>
+        <Text numberOfLines={1} style={{ color: on ? '#fff' : INK, fontFamily: B7, fontSize: 14 }}>{s.place}</Text>
       </Pressable>
     );
   });
-  return wide ? <View style={{ flexDirection: 'row', gap: 8 }}>{row}</View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>{row}</ScrollView>;
+  return wide ? <View style={{ flexDirection: 'row', gap: 6 }}>{row}</View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 6 }}>{row}</ScrollView>;
 }
 
 /** Where the order is: a green bar over every step that is behind or going on now. */
@@ -385,13 +392,16 @@ export function Steps({ names, at }: { names: string[]; at: number }) {
 }
 
 /** One place of the order: its sign, what to do there, the address, and how far it is. */
+/** "Навоий, 12": the number stays with its street when the line is broken. */
+const whole = (v: string) => v.replace(/ (\d[\dа-яa-z/-]*)$/i, '\u00a0$1');
+
 export function Place({ icon, color, label, title, sub, note, right, rightSub, hot }: { /** what the client wrote about the place */ note?: string | null; icon: IconName; color: string; label: string; title: string; sub?: string | null; right?: string | null; rightSub?: string | null; hot?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={24} color="#fff" /></View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
-        <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
+        <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{whole(title)}</Text>
         {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{sub}</Text> : null}
         {note ? <Text style={{ marginTop: 4, color: INK, fontFamily: B7, fontSize: 14.5 }}>{note}</Text> : null}
       </View>

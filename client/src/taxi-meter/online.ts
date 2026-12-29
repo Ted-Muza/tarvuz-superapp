@@ -3,7 +3,7 @@ import { TAXI_CORE_URL } from '@/config';
 import { hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { AppState } from 'react-native';
 import { stopOffer } from '@/offer-alert';
-import { notifyLost, notifyOrder, watchHeld } from './notify';
+import { goneWords, notifyLost, notifyOrder, watchHeld } from './notify';
 
 /**
  * While the taxi driver is on the line, his position goes to the dispatch server even with the screen off or the app in the
@@ -42,7 +42,12 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
     ringing = null;
   }
   // with the app open the screen says it itself
-  if (AppState.currentState !== 'active' && (await watchHeld(me.order))) await notifyLost(ru ? 'Заказ отменён' : 'Buyurtma bekor qilindi', ru ? 'К этому клиенту ехать не нужно' : 'Bu mijozga borish shart emas');
+  if (AppState.currentState === 'active') return;
+  for (const id of await watchHeld(me)) {
+    const p = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me/orders`, { headers: { Authorization: `Bearer ${token}` } });
+    const words = goneWords(id, p.ok ? ((await p.json()) as { id: number; state: string }[]) : [], !!ru);
+    if (words) await notifyLost(...words);
+  }
 }
 
 const withServer = oneAtATime();

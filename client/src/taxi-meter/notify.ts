@@ -68,27 +68,38 @@ export async function notifyOrder(o: TaxiOffer): Promise<void> {
   }
 }
 
-// ---- the order he holds: its disappearance is said, unless it was his own doing
+// ---- the orders he holds (the current one and the next): one that disappears is said, unless it was his own doing
 
-const HELD = 'taxiDriver.held.v1';
-let held: number | null | undefined; // undefined: not read from the disk yet
+const HELD = 'taxiDriver.held.v2';
+let held: number[] | undefined; // undefined: not read from the disk yet
 const own = new Set<number>();
+type Holding = { order?: { id: number; state: string } | null; next?: { id: number; state: string } | null };
 
-/** Called with every answer of the server. true: the order he held was cancelled or taken away just now. */
-export async function watchHeld(order: { id: number; state: string } | null | undefined): Promise<boolean> {
-  if (held === undefined) held = Number(await AsyncStorage.getItem(HELD).catch(() => null)) || null;
-  if (order && order.id === held) return false;
-  const now = order && order.state !== 'offered' ? order.id : null;
-  if (now === held) return false;
-  const lost = held !== null && !own.has(held);
+/** Called with every answer of the server: the orders he held a moment ago and does not hold now. */
+export async function watchHeld(me: Holding): Promise<number[]> {
+  if (!held) held = (JSON.parse((await AsyncStorage.getItem(HELD).catch(() => null)) || '[]') as number[]) ?? [];
+  const before = held;
+  // an answer asked a moment before he took the order still calls it "offered": it is his all the same
+  const now = [me.order, me.next].flatMap((o) => (o && (o.state !== 'offered' || before.includes(o.id)) ? [o.id] : []));
+  if (now.join() === before.join()) return [];
   held = now;
-  await AsyncStorage.setItem(HELD, String(now ?? '')).catch(() => undefined);
-  return lost;
+  await AsyncStorage.setItem(HELD, JSON.stringify(now)).catch(() => undefined);
+  return before.filter((id) => !now.includes(id) && !own.has(id));
 }
 
-/** He has finished, refused or closed it himself: nothing is said when it is gone. */
-export function releaseHeld(orderId: number): void {
+/** He is finishing, refusing or closing it himself. Gives back the way to take it back when the server has not agreed. */
+export function releaseHeld(orderId: number): () => void {
   own.add(orderId);
+  return () => own.delete(orderId);
+}
+
+/** What to say about an order that is gone; null: it was finished (the operator can close a trip too). `past`: his last orders. */
+export function goneWords(id: number, past: { id: number; state: string }[], ru: boolean): [string, string] | null {
+  const state = past.find((x) => x.id === id)?.state;
+  if (state === 'done' || state === 'no_show') return null;
+  return state === 'cancelled'
+    ? [ru ? 'Заказ отменён' : 'Buyurtma bekor qilindi', ru ? 'К этому клиенту ехать не нужно' : 'Bu mijozga borish shart emas']
+    : [ru ? 'Заказ снят с вас' : 'Buyurtma sizdan olindi', ru ? 'Его передал диспетчер' : 'Uni dispetcher boshqaga berdi'];
 }
 
 /** Two falling notes, once. */

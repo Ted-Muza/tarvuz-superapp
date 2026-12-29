@@ -78,7 +78,7 @@ async function watchDeliveries(now: number): Promise<void> {
   const open: Watched = {};
   for (const d of list) open[d.order.id] = { status: d.order.status, name: d.order.partner?.name ?? '', rung: before?.[d.order.id]?.rung };
   for (const [id, at] of taking) if (now - at > TAKING_MS || now < at) taking.delete(id);
-  const rings: [string, string, Record<string, string>, boolean?][] = [];
+  const rings: [string, string, Record<string, string>, 'gone'?][] = [];
   if (before) {
     for (const [id, d] of Object.entries(open)) {
       if (!before[id] && !taking.has(id)) {
@@ -110,8 +110,8 @@ async function watchDeliveries(now: number): Promise<void> {
         status = 'TAKEN';
       }
       if (status === 'CANCELLED') {
-        if (firstWord(id, now)) rings.push(['Buyurtma bekor qilindi · Заказ отменён', d.name, { orderId: id }, true]);
-      } else if (status !== 'DELIVERED' && firstWord(id, now)) rings.push(['Buyurtma sizdan olindi · Заказ снят с вас', d.name, {}, true]);
+        if (firstWord(id, now)) rings.push(['Buyurtma bekor qilindi · Заказ отменён', d.name, { orderId: id }, 'gone']);
+      } else if (status !== 'DELIVERED' && firstWord(id, now)) rings.push(['Buyurtma sizdan olindi · Заказ снят с вас', d.name, {}, 'gone']);
     }
   }
   await AsyncStorage.setItem(WATCH, JSON.stringify(open));

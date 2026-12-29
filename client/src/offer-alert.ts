@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { AppState } from 'react-native';
 import { storage } from '@/go/web/storage';
 
 /**
@@ -9,7 +10,9 @@ import { storage } from '@/go/web/storage';
 type Native = {
   show(offer: string): boolean;
   stop(id: string | null): void;
-  session(api: string, token: string, ru: boolean): void;
+  showCard(offer: string): void;
+  hideCard(): void;
+  session(api: string, token: string, ru: boolean, offset: number): void;
   status(): { overlay?: boolean; fullScreen?: boolean; battery?: boolean; xiaomi?: boolean };
   askBattery(): boolean;
   openOverlay(): boolean;
@@ -41,11 +44,24 @@ export type OfferShown = {
   token?: string | null;
 };
 
+/** What was shown last: when he leaves the app while it rings, its card goes over what he has opened. */
+let last: { id: string; until: number; json: string } | null = null;
+if (phone)
+  AppState.addEventListener('change', (state) => {
+    try {
+      if (state === 'active') phone?.hideCard();
+      else if (state === 'background' && last && last.until > Date.now()) phone?.showCard(last.json);
+    } catch {
+      /* the signal goes on without the card */
+    }
+  });
+
 /** Shown and rung once for an id, whoever calls first (the screen, the service, a push). */
 export function showOffer(o: OfferShown): void {
   const ru = inRussian();
+  const json = JSON.stringify({ ...o, token: o.token ?? '', accept: ru ? 'Принять' : 'Qabul qilish', decline: ru ? 'Пропустить' : 'O‘tkazib yuborish', seconds: ru ? 'с' : 's' });
   try {
-    phone?.show(JSON.stringify({ ...o, token: o.token ?? '', accept: ru ? 'Принять' : 'Qabul qilish', decline: ru ? 'Пропустить' : 'O‘tkazib yuborish', seconds: ru ? 'с' : 's' }));
+    if (phone?.show(json)) last = { id: o.id, until: o.expiresAt, json };
   } catch {
     /* the screen still shows the order */
   }
@@ -53,6 +69,7 @@ export function showOffer(o: OfferShown): void {
 
 /** Answered, run out or gone to another: silence at once. Without an id: whatever is ringing. */
 export function stopOffer(id: string | null = null): void {
+  if (!id || last?.id === id) last = null;
   try {
     phone?.stop(id);
   } catch {
@@ -61,9 +78,9 @@ export function stopOffer(id: string | null = null): void {
 }
 
 /** For a push that finds the app closed. An empty token: signed out. */
-export function offerSession(api: string, token: string, ru: boolean): void {
+export function offerSession(api: string, token: string, ru: boolean, clockOffset: number): void {
   try {
-    phone?.session(api, token, ru);
+    phone?.session(api, token, ru, clockOffset);
   } catch {
     /* no module */
   }

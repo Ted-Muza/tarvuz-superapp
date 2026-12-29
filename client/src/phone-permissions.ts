@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
-import { Alert, AppState, Platform } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, AppState, Linking, Platform } from 'react-native';
 import { phone } from '@/offer-alert';
 
 /**
@@ -55,8 +56,10 @@ export async function askPhone(L: Say, again = false): Promise<void> {
     };
     const place = await Location.getForegroundPermissionsAsync().catch(() => null);
     if (place && !place.granted && place.canAskAgain) await Location.requestForegroundPermissionsAsync().catch(() => undefined);
+    else if (place && !place.granted && again) return void Linking.openSettings();
     const bell = await Notifications.getPermissionsAsync().catch(() => null);
     if (bell && !bell.granted && bell.canAskAgain) await Notifications.requestPermissionsAsync().catch(() => undefined);
+    else if (bell && !bell.granted && again) return void Linking.openSettings();
     if (!phone) return;
     if (!phone.status().battery) await once('battery', async () => phone?.askBattery() && (await back()));
     if (!phone.status().overlay)
@@ -75,4 +78,25 @@ export async function askPhone(L: Say, again = false): Promise<void> {
   } finally {
     running = false;
   }
+}
+
+/** What an order cannot do without: looked at when the app comes to the front. null: all is allowed. */
+export function usePhoneLacks(): 'bell' | 'place' | null {
+  const [lacks, setLacks] = useState<'bell' | 'place' | null>(null);
+  const look = useCallback(async () => {
+    if (Platform.OS === 'web' || running) return;
+    const bell = await Notifications.getPermissionsAsync().catch(() => null);
+    const place = await Location.getForegroundPermissionsAsync().catch(() => null);
+    setLacks(bell && !bell.granted ? 'bell' : place && !place.granted ? 'place' : null);
+  }, []);
+  useEffect(() => {
+    void look();
+    const sub = AppState.addEventListener('change', (s) => void (s === 'active' && look()));
+    const timer = setInterval(() => void look(), 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [look]);
+  return lacks;
 }

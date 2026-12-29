@@ -13,11 +13,13 @@ import { offerCard, OfferShown, showOffer, stopOffer } from '@/offer-alert';
  */
 
 /**
- * The server names the channel of each push (fcm.service.ts): 'urgent' — a cancelled or changed order (an offer comes to this
- * app as data and rings by itself, offer-alert.ts); 'orders' — the rest. So 'urgent' has the sound of a cancelled order, and a
- * new one rings on a channel of its own: the two must not be mixed up by ear.
+ * The server names the channel of each push (fcm.service.ts): 'orders', or 'urgent' for a cancelled or changed order. An
+ * offer comes to this app as data and rings by itself (offer-alert.ts). The earlier builds made 'urgent' with the ring of a
+ * new order, and Android never lets the sound of a channel be changed: so it is removed here and not made again — such a
+ * push then has the phone's ordinary sound — and a cancelled order has a channel of its own.
  */
 export const URGENT = 'urgent';
+export const CANCELLED = 'order-cancelled-v1';
 export const ORDERS = 'orders';
 export const NEW_ORDER = 'new-orders-v2';
 const OFFER_SOUND = 'offer_alert_long.wav';
@@ -41,7 +43,7 @@ export async function channels(): Promise<void> {
   if (channelsReady || Platform.OS !== 'android') return;
   channelsReady = true;
   try {
-    await Notifications.setNotificationChannelAsync(URGENT, {
+    await Notifications.setNotificationChannelAsync(CANCELLED, {
       name: 'Bekor qilindi / Отмена заказа',
       importance: Notifications.AndroidImportance.MAX,
       sound: CANCEL_SOUND,
@@ -68,6 +70,7 @@ export async function channels(): Promise<void> {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       lightColor: '#0a4f3c',
     });
+    await Notifications.deleteNotificationChannelAsync(URGENT).catch(() => undefined);
     await Notifications.deleteNotificationChannelAsync(OLD_CHANNEL).catch(() => undefined);
   } catch {
     channelsReady = false; // tried again with the next notification
@@ -84,13 +87,12 @@ export async function ring(title: string, body: string, data: Record<string, str
   });
 }
 
-/** An order cancelled or taken away: two falling notes, once — nothing like the ring of a new one, and nothing keeps ringing. */
+/** An order cancelled or taken away: two falling notes, once — nothing like the ring of a new one, which goes on if one is ringing beside it. */
 export async function ringCancelled(title: string, body: string, data: Record<string, string>): Promise<void> {
-  stopOffer();
   await channels();
   await Notifications.scheduleNotificationAsync({
     content: { title, body, sound: CANCEL_SOUND, priority: Notifications.AndroidNotificationPriority.MAX, data: { type: 'courier', ...data } },
-    trigger: Platform.OS === 'android' ? { channelId: URGENT } : null,
+    trigger: Platform.OS === 'android' ? { channelId: CANCELLED } : null,
   });
 }
 
@@ -109,10 +111,10 @@ export async function hushOffer(offerId?: string): Promise<void> {
 }
 
 /** A courier notification with the ordinary sound: something to know, nothing to answer within seconds. */
-export async function note(title: string, body: string): Promise<void> {
+export async function note(title: string, body: string, data: Record<string, string> = {}): Promise<void> {
   await channels();
   await Notifications.scheduleNotificationAsync({
-    content: { title, body, sound: 'default', data: { type: 'courier' } },
+    content: { title, body, sound: 'default', data: { type: 'courier', ...data } },
     trigger: Platform.OS === 'android' ? { channelId: ORDERS } : null,
   });
 }
@@ -228,12 +230,14 @@ export async function offerNoticed(offerId: string, title: string, body: string,
  * The service has noticed something about an order that the server also sends a push about (given by the dispatcher,
  * cancelled, taken away). With a push on this phone that has just told the courier, nothing more; otherwise the phone rings.
  */
-export async function orderNoticed(title: string, body: string, data: Record<string, string>, now = Date.now(), gone = false): Promise<void> {
+export async function orderNoticed(title: string, body: string, data: Record<string, string>, now = Date.now(), kind: 'new' | 'gone' | 'changed' = 'new'): Promise<void> {
+  // cancelled: always with its own sound, the push has only the ordinary one
+  if (kind === 'gone') return ringCancelled(title, body, data).catch(() => undefined);
   if (await pushAddress()) {
     await lookInShade();
     if (pushed.order >= now - ORDER_PUSH_MS) return;
   }
-  await (gone ? ringCancelled : ring)(title, body, data).catch(() => undefined);
+  await (kind === 'changed' ? note : ring)(title, body, data).catch(() => undefined);
 }
 
 /** The end of an order is said once: by the screen that shows it or by the service that watches his deliveries. */

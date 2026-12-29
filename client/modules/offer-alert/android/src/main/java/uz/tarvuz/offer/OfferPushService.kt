@@ -16,7 +16,7 @@ class OfferPushService : ExpoFirebaseMessagingService() {
     val data = remoteMessage.data
     when (data["type"]) {
       "offer" -> if (!OfferAlert.inFront()) offer(data) // the open screen shows and rings by itself
-      "offer_stop" -> OfferAlert.stop(applicationContext, null)
+      "offer_stop" -> OfferAlert.stop(applicationContext, data["offerId"]?.let { "go:$it" })
       else -> super.onMessageReceived(remoteMessage)
     }
   }
@@ -35,7 +35,9 @@ class OfferPushService : ExpoFirebaseMessagingService() {
     val ru = prefs.getBoolean("ru", false)
     val api = prefs.getString("api", "") ?: ""
     val pool = data["pool"] == "1"
-    val until = time(data["expiresAt"])
+    // the server's time by this phone's clock
+    val said = time(data["expiresAt"])
+    val until = if (said > 0) said - prefs.getLong("offset", 0L) else 0L
     val title = if (pool) (if (ru) "Свободный заказ" else "Bo‘sh buyurtma") else (if (ru) "Новый заказ" else "Yangi buyurtma")
     val o = JSONObject()
     o.put("id", "go:$id")

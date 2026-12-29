@@ -46,6 +46,7 @@ class Fake:
         self.gone = {}            # id -> http status for orders that are not his any more
         self.log = []
         self.fail = {}            # 'POST /orders/x/start' -> (status, message), once
+        self.past_taxi = None     # the taxi driver's last orders, when a scenario needs its own
         self.refuse_accept = None  # what the server says instead of giving a free order (as the real one: 400 with its words)
         self.pay_after = 0        # seconds after "delivered" until the pay is known
         self.slow_accept = 0      # seconds between "accepted" and the order becoming the courier's on the server
@@ -104,6 +105,8 @@ class Fake:
                 t = datetime.date.today()
                 return 200, [{'date': str(t - datetime.timedelta(days=6 - i)), 'orders': 2 + i, 'total': n, 'net': round(n * 0.9)} for i, n in enumerate([120000, 86000, 0, 143000, 97000, 160000, 31000])]
             if path == '/drivers/me/orders':
+                if self.past_taxi is not None:
+                    return 200, [{'at': iso(), 'pickup': 'Ленина, 5', 'destination': None, 'groupId': 3, 'payMethod': 'cash', 'reason': None, 'total': None, 'net': None, 'km': None, **x} for x in self.past_taxi]
                 return 200, [{'id': 75, 'state': 'done', 'at': iso(), 'pickup': 'Школа 3', 'destination': 'Вокзал', 'groupId': 3, 'payMethod': 'cash', 'reason': None, 'total': 24000, 'net': 21600, 'km': 5.2},
                              {'id': 74, 'state': 'no_show', 'at': iso(), 'pickup': 'Базар', 'destination': None, 'groupId': 1, 'payMethod': 'cash', 'reason': None, 'total': None, 'net': None, 'km': None}]
             m = re.match(r'^/drivers/\d+/takes$', path)

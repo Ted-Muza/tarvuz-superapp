@@ -44,6 +44,8 @@ object OfferAlert {
   private val main = Handler(Looper.getMainLooper())
   private var overlay: View? = null
   private var app: Context? = null
+  /** a second order for him alone that came while the first one rings: shown when the first is answered */
+  private var waiting: JSONObject? = null
   private val timeUp = Runnable { app?.let { stop(it, null) } }
 
   fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("tarvuz_offer", Context.MODE_PRIVATE)
@@ -83,7 +85,11 @@ object OfferAlert {
     return true
   }
 
-  fun current(context: Context): String? = prefs(context).getString("current", null)
+  /** The offer that rings now; one left behind by a process that was killed does not count after its time. */
+  fun current(context: Context): String? {
+    val p = prefs(context)
+    return if (p.getLong("until", 0L) > System.currentTimeMillis()) p.getString("current", null) else null
+  }
 
   fun show(context: Context, offer: JSONObject): Boolean {
     val c = context.applicationContext
@@ -91,11 +97,19 @@ object OfferAlert {
     val id = offer.optString("id")
     val now = System.currentTimeMillis()
     val until = offer.optLong("expiresAt", 0L)
-    if (id.isEmpty() || (until in 1L..now) || !firstTime(c, id)) return false
+    if (id.isEmpty() || (until in 1L..now)) return false
+    val busy = current(c)
+    if (busy != null && busy != id && prefs(c).getBoolean("insist", false)) {
+      // an order for him alone is ringing: a free one must not silence it, another one for him waits its turn
+      if (offer.optBoolean("insist", true)) waiting = offer
+      return false
+    }
+    if (!firstTime(c, id)) return false
     channel(c)
-    prefs(c).edit().putString("current", id).apply()
+    // never longer than two minutes, whatever the two clocks say
+    val left = if (until > now) minOf(until - now, 120_000L) else 30_000L
+    prefs(c).edit().putString("current", id).putLong("until", now + left).putBoolean("insist", offer.optBoolean("insist", true)).apply()
 
-    val left = if (until > now) until - now else 30_000L
     offer.put("expiresAt", now + left)
     val immutable = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     val screen = Intent(c, OfferActivity::class.java).putExtra(EXTRA, offer.toString())
@@ -173,18 +187,37 @@ object OfferAlert {
     }
   }
 
+  /** He has left the app while the order rings: the card goes over what he has opened. */
+  fun showCard(context: Context, offer: JSONObject) {
+    val c = context.applicationContext
+    app = c
+    if (current(c) == offer.optString("id") && canDraw(c) && !locked(c)) main.post { putOver(c, offer, offer.optLong("expiresAt")) }
+  }
+
+  /** The app is in front again: it shows the order itself. */
+  fun hideCard(context: Context) {
+    val c = context.applicationContext
+    main.post { takeOff(c) }
+  }
+
   /** Answered, run out, or gone to another: silence, and nothing on the screen. `id`: only if it is this one. */
   fun stop(context: Context, id: String?) {
     val c = context.applicationContext
-    if (id != null && current(c) != id) return
-    prefs(c).edit().remove("current").apply()
+    if (id != null && waiting?.optString("id") == id) waiting = null
+    if (id != null && prefs(c).getString("current", null) != id) return
+    prefs(c).edit().remove("current").remove("until").remove("insist").apply()
     main.removeCallbacks(timeUp)
     try {
       manager(c)?.cancel(NOTIFICATION_ID)
     } catch (e: Exception) {
       // nothing to cancel
     }
-    main.post { takeOff(c) }
+    main.post {
+      takeOff(c)
+      val next = waiting
+      waiting = null
+      if (next != null) show(c, next)
+    }
   }
 
   private fun openIntent(context: Context, offer: JSONObject, take: Boolean): Intent {

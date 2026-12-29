@@ -49,12 +49,12 @@ export function cardOf(offer: Offer, card: boolean): Omit<OfferShown, 'id' | 'ti
 
 /** The order on the screen has been cancelled or taken away: heard at once, and once. */
 export async function notifyGone(title: string, body: string, orderId: string): Promise<void> {
-  if (firstWord(orderId)) await orderNoticed(title, body, { orderId }, Date.now(), true);
+  if (firstWord(orderId)) await orderNoticed(title, body, { orderId }, Date.now(), 'gone');
 }
 
 /** Something changed in an order the courier is carrying (the client moved the point): said loudly, once. */
 export async function notifyOrderChange(title: string, body: string, orderId: string): Promise<void> {
-  await orderNoticed(title, body, { orderId });
+  await orderNoticed(title, body, { orderId }, Date.now(), 'changed');
 }
 
 /**

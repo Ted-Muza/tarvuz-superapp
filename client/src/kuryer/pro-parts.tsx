@@ -68,7 +68,7 @@ export function Items({ items, limit }: { items: NonNullable<CourierOrder['items
  * What the courier takes from the client at the door, said so that it cannot be misread: cash is amber with the sum in
  * large figures (and the change to give back), a paid order is green and says to take nothing.
  */
-export function PayBox({ pay, unit, L }: { pay: Pay; unit: string; L: Say }) {
+export function PayBox({ pay, unit, L, short }: { pay: Pay; unit: string; L: Say; /** on the way: the sum alone, the note and the change are for the door */ short?: boolean }) {
   if (pay.kind === 'meter') return null; // a courier call: its own meter is on the screen
   if (pay.kind === 'cash')
     return (
@@ -77,7 +77,7 @@ export function PayBox({ pay, unit, L }: { pay: Pay; unit: string; L: Say }) {
           <Text style={{ flex: 1, color: AMBER_INK, fontFamily: B6, fontSize: 14 }}>{L('Mijozdan naqd oling', 'Получить наличными')}</Text>
           <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 22 }}>{`${money(pay.amount)} ${unit}`}</Text>
         </View>
-        {pay.given != null && (
+        {!short && pay.given != null && (
           <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 15 }}>
             {pay.change != null ? `${L('Mijoz beradi', 'Клиент даст')} ${money(pay.given)} · ${L('qaytim', 'сдача')} ${money(pay.change)}` : `${L('Mijoz beradi', 'Клиент даст')} ${money(pay.given)}`}
           </Text>
@@ -131,9 +131,10 @@ export function Meter({ orderId, unit, L, details }: { orderId: string; unit: st
         : L('Siz hozircha shahardasiz — narx qat’iy', 'Вы пока в городе — цена фиксированная');
   if (details)
     return (
-      <View style={{ gap: 2 }}>
-        <Small>{`${L('Hisoblagich', 'Счётчик')} · ${road}`}</Small>
-        {meter.courierPay != null && <Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{`${L('Sizga', 'Вам')}: ${money(meter.courierPay)} ${unit}`}</Text>}
+      <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}><Small>{L('Qabul qiluvchidan oling', 'Получить с получателя')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${money(meter.fee)} ${unit}`}</Text></View>
+        {meter.courierPay != null && <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}><Small>{L('Sizga', 'Вам')}</Small><Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{`${money(meter.courierPay)} ${unit}`}</Text></View>}
+        <Small>{road}</Small>
       </View>
     );
   return (

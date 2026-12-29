@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Platform } from 'react-native';
 import { offerCard, offerSession, inRussian } from '@/offer-alert';
 import { api, apiBaseUrl, getToken } from './api';
+import { clockOffset } from './clock';
 import { channels, notePush, notePushTapped, pushAddress, setPushAddress } from './notify';
 
 /**
@@ -33,7 +34,7 @@ let listeningForAddress = false;
  * server this phone's push address when the build can have one.
  */
 export async function registerPush(): Promise<void> {
-  offerSession(apiBaseUrl(), getToken() ?? '', inRussian());
+  offerSession(apiBaseUrl(), getToken() ?? '', inRussian(), clockOffset());
   await channels();
   const current = await Notifications.getPermissionsAsync();
   const granted = current.granted || (await Notifications.requestPermissionsAsync()).granted;
@@ -66,7 +67,7 @@ export async function pushStatus(): Promise<'off' | 'none' | 'on'> {
 
 /** Signing out: this phone stops getting this courier's pushes. Call while the session is still there. */
 export async function forgetPush(): Promise<void> {
-  offerSession(apiBaseUrl(), '', inRussian());
+  offerSession(apiBaseUrl(), '', inRussian(), clockOffset());
   const token = await pushAddress();
   if (token) await api.post('/push/device/forget', { token }).catch(() => undefined);
   await setPushAddress(null);
