@@ -3,23 +3,31 @@ import { Animated, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { useCart } from '@/go/lib/cart-context';
-import { TranslationKey, useLocale } from '@/go/lib/i18n';
+import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
-import { BagIcon, BoxIcon, HomeIcon, PersonIcon } from '@/go/ui/icons';
+import { router } from 'expo-router';
+import { BagIcon, BoxIcon, HomeIcon } from '@/go/ui/icons';
+import { ScooterIcon } from '@/icons';
 import { w } from '@/go/ui/theme';
 import CartBar from './CartBar';
 
-const TABS: Record<string, { Icon: typeof HomeIcon; label: TranslationKey }> = {
-  '(home)': { Icon: HomeIcon, label: 'nav.home' },
-  orders: { Icon: BoxIcon, label: 'nav.orders' },
-  cart: { Icon: BagIcon, label: 'nav.cart' },
-  profile: { Icon: PersonIcon, label: 'nav.profile' },
+/** The delivery's own home wears the courier's scooter, so it is not taken for the super app's home. */
+const DeliveryIcon = ({ color }: { active?: boolean; color: string; size?: number }) => <ScooterIcon size={26} primary={color} accent={color} detail="transparent" />;
+
+const TABS: Record<string, { Icon: typeof HomeIcon; uz: string; ru: string }> = {
+  '(home)': { Icon: DeliveryIcon as typeof HomeIcon, uz: 'Yetkazish', ru: 'Доставка' },
+  cart: { Icon: BagIcon, uz: 'Savat', ru: 'Корзина' },
+  orders: { Icon: BoxIcon, uz: 'Buyurtmalar', ru: 'Заказы' },
 };
 
-/** components/BottomNav.tsx — Home / Orders / Cart (with the count badge) / Profile. */
+/**
+ * The bar of the delivery section inside the super app: the super app's home first (the way back), then the delivery's
+ * own screens — its home, the cart (with the count badge), its orders. The profile is the super app's (MainNav).
+ */
 function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { t } = useLocale();
+  const { locale } = useLocale();
+  const ru = locale === 'ru';
   const { c } = useTheme();
   const { lines } = useCart();
   const cartCount = lines.reduce((sum, l) => sum + l.quantity, 0);
@@ -56,7 +64,12 @@ function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
     shadowColor: 'transparent',
     }}
     >
-      {state.routes.map((route, index) => {
+      <Pressable style={{ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 6 }} onPress={() => router.navigate('/')} accessibilityRole="tab">
+        <HomeIcon active={false} color={c.muted} />
+        <Text style={[{ fontSize: 12, color: c.muted }, w(700)]}>{ru ? 'Главная' : 'Asosiy'}</Text>
+      </Pressable>
+      {[...state.routes].sort((x, y) => Object.keys(TABS).indexOf(x.name) - Object.keys(TABS).indexOf(y.name)).map((route) => {
+        const index = state.routes.indexOf(route);
         const tab = TABS[route.name];
         if (!tab) return null;
         const active = state.index === index;
@@ -93,7 +106,7 @@ function BottomNav({ state, emitter, navigateToTab }: BottomTabBarProps) {
                 </Animated.View>
               )}
             </View>
-            <Text style={[{ fontSize: 12, color }, w(active ? 800 : 700)]}>{t(tab.label)}</Text>
+            <Text style={[{ fontSize: 12, color }, w(active ? 800 : 700)]}>{ru ? tab.ru : tab.uz}</Text>
           </Pressable>
         );
       })}

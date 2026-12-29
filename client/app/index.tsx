@@ -27,7 +27,7 @@ const GREEN = '#0a4f3c';
 const SANTA = '#b3122f';
 
 /** The order of the services on the home screen: the four seen at once come first. */
-const SERVICE_ORDER: ServiceKind[] = ['yuk', 'shaharlararo', 'hushyor', 'quvvat', 'usta', 'texnika', 'elonlar', 'yangiliklar', 'qorbobo'];
+const SERVICE_ORDER: ServiceKind[] = ['yuk', 'usta', 'shaharlararo', 'texnika', 'hushyor', 'quvvat', 'elonlar', 'yangiliklar', 'qorbobo'];
 
 const serviceIcon: Record<ServiceKind, (p: IconProps) => ReactNode> = {
   usta: WrenchIcon,

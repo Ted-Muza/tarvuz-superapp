@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { useTheme } from '@/go/lib/theme-context';
@@ -56,8 +57,9 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
 
 export function Screen({ children }: { children: ReactNode }) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: Math.max(insets.bottom, 48) + 24 }} keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   );

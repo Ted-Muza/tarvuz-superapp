@@ -36,7 +36,7 @@ export function useHomeData() {
       }
       let alive = true;
       api
-        .get<{ items: OrderSummary[] }>('/delivery/orders')
+        .get<{ items: OrderSummary[] }>('/orders')
         .then((r) => {
           if (!alive) return;
           setDelivery(r.items.filter((o) => !DONE.includes(o.status)));

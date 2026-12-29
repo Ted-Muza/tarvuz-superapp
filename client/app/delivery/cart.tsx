@@ -350,7 +350,7 @@ function CartContent() {
     setError(null);
     try {
       checkoutKey.current ??= `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-      const order = await api.post<{ id: string }>('/delivery/orders', {
+      const order = await api.post<{ id: string }>('/orders', {
         idempotencyKey: checkoutKey.current,
         partnerId: cart.partnerId,
         branchId: cart.branchId,

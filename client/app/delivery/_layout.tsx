@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import BottomNav from '@/go/components/BottomNav';
 import CityPicker from '@/go/components/CityPicker';
 import { useTheme } from '@/go/lib/theme-context';
+import MainNav from '@/MainNav';
 
 /** Delivery: the Tarvuz Go client screens (home, orders, cart, profile) inside the super app. */
 export default function DeliveryLayout() {
@@ -10,7 +11,8 @@ export default function DeliveryLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Tabs
-        tabBar={(props) => <BottomNav {...props} />}
+        // The profile is one for the whole super app: under it stands the super app's own bar, not the delivery's.
+        tabBar={(props) => (props.state.routes[props.state.index]?.name === 'profile' ? <MainNav active="profile" /> : <BottomNav {...props} />)}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, lazy: true, freezeOnBlur: true }}
       >
         <Tabs.Screen name="(home)" />

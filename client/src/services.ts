@@ -165,8 +165,8 @@ export const services: ServiceInfo[] = [
     // A moderated feed, not an open group chat: every post is checked before it is shown (docs/services.md).
     kind: 'yangiliklar',
     live: { pathname: '/board', params: { kind: 'NEWS' } },
-    title: ['Tuman yangiliklari', 'Новости района'],
-    sub: ['Bo‘ka tumanida nima gap', 'Что происходит в Букинском районе'],
+    title: ['Shahar yangiliklari', 'Новости города'],
+    sub: ['Shaharda nima gap', 'Что происходит в городе'],
     price: ['Xabar yuborish bepul, tekshiruvdan keyin chiqadi', 'Отправить новость бесплатно, она выходит после проверки'],
     categories: [
       ['Yo‘llar', 'Дороги'],
@@ -176,7 +176,7 @@ export const services: ServiceInfo[] = [
       ['Ob-havo', 'Погода'],
     ],
     steps: [
-      ['Tumanda nima bo‘layotganini o‘qing', 'Читайте, что происходит в районе'],
+      ['Shaharda nima bo‘layotganini o‘qing', 'Читайте, что происходит в городе'],
       ['O‘zingiz xabar va rasm yuboring', 'Отправьте свою новость и фото'],
       ['Operator tekshiradi va chiqaradi', 'Оператор проверяет и публикует'],
       ['Noto‘g‘ri xabarga shikoyat qiling', 'На неверную новость можно пожаловаться'],

@@ -17,7 +17,7 @@ import { Button } from '@/ui';
 import { BOOKING_STATUS, cat, isSpecial, JOB_STATUS, kindName, marketApi } from '@/market';
 import { WrenchIcon } from '@/icons';
 
-type Item = { key: string; at: number; taxi: boolean; service?: boolean; title: string; sub: string; sum: string; open: () => void };
+type Item = { key: string; at: number; taxi: boolean; service?: boolean; title: string; sub: string; sum: string; open: () => void; route?: string };
 
 const sum = (n: number) => `${Math.round(n).toLocaleString('ru-RU')} so‘m`;
 
@@ -36,7 +36,7 @@ export default function Orders() {
     useCallback(() => {
       if (!client) return;
       let alive = true;
-      Promise.allSettled([api.get<{ items: OrderSummary[] }>('/delivery/orders'), withTaxi((tk) => taxiApi.history(tk)), marketApi.myJobs(), marketApi.myBookings()]).then(([d, x, mj, mb]) => {
+      Promise.allSettled([api.get<{ items: OrderSummary[] }>('/orders'), withTaxi((tk) => taxiApi.history(tk)), marketApi.myJobs(), marketApi.myBookings()]).then(([d, x, mj, mb]) => {
         if (!alive) return;
         const list: Item[] = [];
         if (d.status === 'fulfilled')
@@ -56,7 +56,8 @@ export default function Orders() {
               key: `t${o.order_id}`,
               at: Date.parse(o.time) || 0,
               taxi: true,
-              title: o.to || o.from || L('Taksi', 'Такси'),
+              title: 'Tarvuz Taxi',
+              route: [o.from, o.to].filter(Boolean).join(' → '),
               sub: o.finished ? L('Safar yakunlandi', 'Поездка завершена') : L('Bekor qilingan', 'Отменён'),
               sum: o.finished && o.sum ? sum(o.sum) : '',
               open: () => router.push({ pathname: '/taxi/[id]', params: { id: String(o.order_id) } }),
@@ -123,6 +124,11 @@ export default function Orders() {
               <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
                 {o.title}
               </Text>
+              {!!o.route && (
+                <Text style={[{ color: c.ink, fontSize: 13.5, lineHeight: 18 }, w(600)]} numberOfLines={2}>
+                  {o.route}
+                </Text>
+              )}
               <Text style={[{ color: c.muted, fontSize: 13 }, w(600)]} numberOfLines={1}>
                 {[date(o.at), o.sub].filter(Boolean).join(' · ')}
               </Text>

@@ -153,7 +153,9 @@ export default function HomeScreen() {
         <View style={s.headerTop}>
           {/* Superapp: the brand takes the client back to the Tarvuz home screen (taxi, services). */}
           <Press style={s.brand} onPress={() => router.navigate('/')} accessibilityLabel="Tarvuz">
-            <Text style={s.brandText}>‹</Text>
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#fff', fontSize: 24, lineHeight: 28, marginTop: -2 }}>‹</Text>
+            </View>
             <Image source={require('@/go/ui/tarvuz-icon.png')} style={s.logo} contentFit="contain" />
             <Text style={s.brandText}>Tarvuz</Text>
           </Press>

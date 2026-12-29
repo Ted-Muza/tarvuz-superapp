@@ -69,7 +69,7 @@ function ProfileContent() {
 
   useFocusEffect(
     useCallback(() => {
-      api.get<{ items: OrderSummary[] }>('/delivery/orders').then((r) => setOrderCount(r.items.length)).catch(() => undefined);
+      api.get<{ items: OrderSummary[] }>('/orders').then((r) => setOrderCount(r.items.length)).catch(() => undefined);
       api.get<AddressPreview[]>('/clients/me/addresses').then(setAddresses).catch(() => undefined);
       api.get<{ balance: number }>('/loyalty-cashback/balance').then((r) => setLoyaltyBalance(r.balance)).catch(() => undefined);
     }, []),

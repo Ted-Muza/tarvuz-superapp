@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { ApiError } from '@/go/lib/api';
 import { useAuth } from '@/go/lib/auth-context';
@@ -45,14 +45,27 @@ export default function JobNew() {
   const [to, setTo] = useState<Spot>({ text: '' });
   const [loaders, setLoaders] = useState(0);
   const [asap, setAsap] = useState(!words?.later);
+  // Father Frost comes on four days of the season: 30 and 31 December, 1 and 2 January. Days already gone are not offered.
+  const santaDays = useMemo(() => {
+    if (!santa) return undefined;
+    const now = new Date();
+    const y = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return [new Date(y, 11, 30), new Date(y, 11, 31), new Date(y + 1, 0, 1), new Date(y + 1, 0, 2)].filter((d) => d.getTime() >= start);
+  }, [santa]);
   const [when, setWhen] = useState<Date | null>(() => {
     if (!words?.later) return null;
-    // Father Frost is called for an evening: today at the next full hour, or tomorrow at 18:00 when today is nearly over
-    const d = new Date();
-    if (d.getHours() >= 20) d.setDate(d.getDate() + 1), d.setHours(18, 0, 0, 0);
-    else d.setHours(Math.max(10, d.getHours() + 2), 0, 0, 0);
-    return d;
+    // the first day that can still be chosen; today — from the next half hour that is at least an hour away
+    const now = new Date();
+    const first = santaDays?.[0] ? new Date(santaDays[0]) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const sameDay = first.toDateString() === now.toDateString();
+    const minutes = sameDay ? Math.ceil((now.getHours() * 60 + now.getMinutes() + 60) / 30) * 30 : 10 * 60;
+    if (sameDay && minutes > 22 * 60) return null;
+    first.setHours(Math.floor(Math.max(minutes, 10 * 60) / 60), Math.max(minutes, 10 * 60) % 60, 0, 0);
+    return first;
   });
+  // The number the executor calls: the client's own by default, another one if he is ordering for somebody else.
+  const [phone, setPhone] = useState(client?.phone ?? '');
   const [price, setPrice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,13 +93,14 @@ export default function JobNew() {
     if (from.text.trim().length < 3) return setError(L('Manzilni kiriting', 'Укажите адрес'));
     if (kind === 'YUK' && category !== 'loaders' && to.text.trim().length < 3) return setError(L('Qayerga? Manzilni kiriting', 'Укажите, куда везти'));
     if (!asap && !when) return setError(L('Vaqtni tanlang', 'Выберите время'));
+    if (words && phone.replace(/\D/g, '').length < 9) return setError(L('Telefon raqamini kiriting', 'Укажите номер телефона'));
     setBusy(true);
     setError(null);
     try {
       const res = await marketApi.createJob({
         kind,
         category,
-        description: description.trim(),
+        description: words ? `${description.trim()}\n${L('Telefon', 'Телефон')}: ${phone.trim()}` : description.trim(),
         photos,
         address: from.text.trim(),
         ...(from.lat != null && from.lng != null ? { latitude: from.lat, longitude: from.lng } : {}),
@@ -148,7 +162,14 @@ export default function JobNew() {
 
       <Label>{L('Qachon', 'Когда')}</Label>
       <Chips items={[['asap', L('Iloji boricha tezroq', 'Как можно скорее')], ['later', L('Vaqtni tanlash', 'Выбрать время')]]} value={asap ? 'asap' : 'later'} onChange={(v) => setAsap(v === 'asap')} />
-      {!asap && <DayHour value={when} onChange={setWhen} firstHour={santa ? 10 : 6} />}
+      {!asap && <DayHour value={when} onChange={setWhen} firstHour={santa ? 10 : 6} dates={santaDays} step={words ? 30 : 60} />}
+
+      {words && (
+        <View style={{ gap: 6 }}>
+          <Label>{L('Bog‘lanish uchun telefon', 'Телефон для связи')}</Label>
+          <Field value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+998 90 123 45 67" maxLength={20} />
+        </View>
+      )}
 
       {kind === 'YUK' && (
         <Card style={{ backgroundColor: c.okBg }}>

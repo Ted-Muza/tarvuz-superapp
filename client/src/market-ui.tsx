@@ -95,21 +95,28 @@ const DAYS_UZ = ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
 const DAYS_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
 /** A day (today and the next six) and an hour — enough for "when should the master come" and "when does the trip leave". */
-export function DayHour({ value, onChange, firstHour = 6 }: { value: Date | null; onChange: (d: Date) => void; firstHour?: number }) {
+export function DayHour({ value, onChange, firstHour = 6, dates, step = 60 }: { value: Date | null; onChange: (d: Date) => void; firstHour?: number; /** only these days can be chosen (a season: Father Frost comes on four days) */ dates?: Date[]; /** minutes between the times offered */ step?: 30 | 60 }) {
   const { c } = useTheme();
   const L = useL();
   const ru = L('uz', 'ru') === 'ru';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const days = Array.from({ length: 7 }, (_, n) => new Date(today.getTime() + n * 86_400_000));
+  const days = dates?.length ? dates : Array.from({ length: 7 }, (_, n) => new Date(today.getTime() + n * 86_400_000));
   const day = value ? new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime() : null;
-  const hour = value ? value.getHours() : null;
-  const set = (d: number, h: number) => {
+  /** minutes from midnight */
+  const time = value ? value.getHours() * 60 + value.getMinutes() : null;
+  const times = Array.from({ length: Math.floor(((23 - firstHour) * 60) / step) + 1 }, (_, n) => firstHour * 60 + n * step);
+  const set = (d: number, minutes: number) => {
     const next = new Date(d);
-    next.setHours(h, 0, 0, 0);
+    next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
     onChange(next);
   };
+  const dayName = (d: Date) => {
+    const diff = Math.round((d.getTime() - today.getTime()) / 86_400_000);
+    return diff === 0 ? L('Bugun', 'Сегодня') : diff === 1 ? L('Ertaga', 'Завтра') : (ru ? DAYS_RU : DAYS_UZ)[d.getDay()];
+  };
   const pill = (on: boolean) => ({ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14, backgroundColor: on ? c.crust : c.surface, alignItems: 'center' as const, minWidth: 52 });
+  const label = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
   return (
     <View style={{ gap: 8 }}>
@@ -117,19 +124,19 @@ export function DayHour({ value, onChange, firstHour = 6 }: { value: Date | null
         {days.map((d, n) => {
           const on = d.getTime() === day;
           return (
-            <Press key={n} onPress={() => set(d.getTime(), hour ?? Math.min(22, Math.max(7, new Date().getHours() + 2)))} style={pill(on)}>
-              <Text style={[{ color: on ? '#fff' : c.muted, fontSize: 11.5 }, w(700)]}>{n === 0 ? L('Bugun', 'Сегодня') : n === 1 ? L('Ertaga', 'Завтра') : (ru ? DAYS_RU : DAYS_UZ)[d.getDay()]}</Text>
+            <Press key={n} onPress={() => set(d.getTime(), time ?? Math.min(22, Math.max(firstHour, new Date().getHours() + 2)) * 60)} style={pill(on)}>
+              <Text style={[{ color: on ? '#fff' : c.muted, fontSize: 11.5 }, w(700)]}>{dayName(d)}</Text>
               <Text style={[{ color: on ? '#fff' : c.ink, fontSize: 15 }, w(800)]}>{d.getDate()}</Text>
             </Press>
           );
         })}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} contentOffset={{ x: hour != null ? Math.max(0, (hour - firstHour - 1) * 68) : 0, y: 0 }}>
-        {Array.from({ length: 24 - firstHour }, (_, n) => n + firstHour).map((h) => {
-          const on = h === hour && day != null;
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} contentOffset={{ x: time != null ? Math.max(0, (times.indexOf(time) - 1) * 68) : 0, y: 0 }}>
+        {times.map((minutes) => {
+          const on = minutes === time && day != null;
           return (
-            <Press key={h} onPress={() => set(day ?? days[0].getTime(), h)} style={pill(on)}>
-              <Text style={[{ color: on ? '#fff' : c.ink, fontSize: 14 }, w(800)]}>{`${String(h).padStart(2, '0')}:00`}</Text>
+            <Press key={minutes} onPress={() => set(day ?? days[0].getTime(), minutes)} style={pill(on)}>
+              <Text style={[{ color: on ? '#fff' : c.ink, fontSize: 14 }, w(800)]}>{label(minutes)}</Text>
             </Press>
           );
         })}

@@ -104,7 +104,7 @@ export default function BoardFeed() {
             <FlatList
               data={visible}
               keyExtractor={(p) => p.id}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: (kind === 'NEWS' ? 0 : insets.bottom) + 96, gap: 10 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: (kind === 'NEWS' ? 0 : Math.max(insets.bottom, 48)) + 96, gap: 10 }}
               onEndReached={() => hasMore && load(true)}
               ListEmptyComponent={<Body muted style={{ textAlign: 'center', marginTop: 40 }}>{kind === 'NEWS' ? L('Hali yangilik yo‘q', 'Новостей пока нет') : L('Hali e’lon yo‘q — birinchi bo‘ling', 'Объявлений пока нет — будьте первым')}</Body>}
               renderItem={({ item }) => (
@@ -112,13 +112,15 @@ export default function BoardFeed() {
                   {item.photos[0] ? (
                     <Image source={{ uri: thumbUrl(item.photos[0], 92, 92) }} style={{ width: 92, height: 92, borderRadius: 14, backgroundColor: c.line }} contentFit="cover" />
                   ) : null}
-                  <View style={{ flex: 1, minWidth: 0, justifyContent: 'space-between', paddingVertical: 2 }}>
-                    <Text style={[{ color: c.ink, fontSize: 15, lineHeight: 20 }, w(800)]} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-                    {kind === 'LISTING' ? (
-                      <Text style={{ color: c.accent, fontFamily: font.h800, fontSize: 14 }}>{priceText(item.price, ru)}</Text>
-                    ) : (
+                  <View style={{ flex: 1, minWidth: 0, justifyContent: 'space-between', paddingVertical: 2, gap: 4 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                      <Text style={[{ color: c.ink, fontSize: 15, lineHeight: 20, flex: 1 }, w(800)]} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      {kind === 'LISTING' && <Text style={{ color: c.accent, fontFamily: font.h800, fontSize: 14, lineHeight: 20 }}>{priceText(item.price, ru)}</Text>}
+                    </View>
+                    {/* what the author wrote: for a car this is where its year and mileage are */}
+                    {!!item.body && (
                       <Text style={[{ color: c.muted, fontSize: 13.5, lineHeight: 18 }, w(600)]} numberOfLines={2}>
                         {item.body}
                       </Text>
@@ -131,7 +133,7 @@ export default function BoardFeed() {
               )}
             />
           )}
-          <View style={{ position: 'absolute', left: 16, right: 16, bottom: (kind === 'NEWS' ? 0 : insets.bottom) + 14, flexDirection: 'row', gap: 10 }}>
+          <View style={{ position: 'absolute', left: 16, right: 16, bottom: (kind === 'NEWS' ? 0 : Math.max(insets.bottom, 48)) + 14, flexDirection: 'row', gap: 10 }}>
             <Button title={kind === 'NEWS' ? L('Yangilik yuborish', 'Отправить новость') : L('E’lon berish', 'Подать объявление')} onPress={write} style={{ flex: 1 }} />
             {!!client && <Button title={L('Meniki', 'Мои')} kind="ghost" onPress={() => router.push('/board/mine')} style={{ borderWidth: 1, borderColor: c.line }} />}
           </View>
