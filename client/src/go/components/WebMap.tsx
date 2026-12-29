@@ -12,9 +12,9 @@ export interface MapMarker {
   id: string;
   lat: number;
   lng: number;
-  /** 'pin' (the delivery point), 'shop' (the restaurant), 'courier' (a moving dot), 'me' */
-  kind?: 'pin' | 'shop' | 'courier' | 'me';
-  /** the courier's photo or an emoji inside the marker */
+  /** 'pin' (the delivery point), 'shop' (the restaurant), 'courier' (a moving dot), 'me'; 'pro' (Tarvuz Pro: a square sign, `label` says which) */
+  kind?: 'pin' | 'shop' | 'courier' | 'me' | 'pro';
+  /** the courier's photo or an emoji inside the marker; for 'pro': bike, car (the worker himself), bag, user (where to go first), drop (where to bring) */
   label?: string;
   /** a pin that can be dragged to correct the point */
   draggable?: boolean;
@@ -33,6 +33,9 @@ export interface MapState {
   focus?: number;
   /** navigator: keep the marker 'me' in view as it moves, and draw the route as a solid line */
   follow?: boolean;
+  /** how many points of the map are covered from above and from below (a plate, a sheet): what matters is shown between them */
+  top?: number;
+  bottom?: number;
 }
 
 /**
@@ -110,6 +113,7 @@ function buildHtml(state: MapState, pickable: boolean, interactive: boolean) {
 .tz-shop,.tz-me{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 3px 10px rgba(0,0,0,.25);border:2px solid #fff}
 .tz-shop{background:#0a4f3c}.tz-me{background:#1fa94c}
 .tz-courier{width:38px;height:38px;border-radius:50%;background:#e8194b;border:3px solid #fff;box-shadow:0 0 0 6px rgba(232,25,75,.22),0 4px 12px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden}
+.tz-pro{width:42px;height:42px;border-radius:14px;border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-sizing:border-box;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 .tz-courier img{width:100%;height:100%;object-fit:cover}</style></head>
 <body><div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -120,7 +124,9 @@ var map=L.map('map',{zoomControl:false,attributionControl:true,dragging:${intera
 var osm=function(){L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',updateWhenIdle:true,keepBuffer:4}).addTo(map);};
 if(window.protomapsL){try{protomapsL.leafletLayer({url:'${OUR_MAP_URL}',flavor:'light',lang:'uz',maxDataZoom:14}).addTo(map);}catch(e){osm();}}else{osm();}
 var PIN='<img class="tz-pin" src="https://app.tarvuzgo.uz/brand/tarvuz-icon.png" alt="">';
+var PRO={bike:['#0F4D2E','M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15h5l3-6h-3m3 0 4 6m-4-9h2.5'],car:['#0F4D2E','M5.5 17v2m13-2v2M4 17h16v-4.5l-2-5.5H6l-2 5.5V17Zm0-4.5h16M7.5 14.75h.01m9 0h.01'],bag:['#0A3520','M6 8.5h12l1 11.5H5L6 8.5Zm3 0V7a3 3 0 0 1 6 0v1.5'],user:['#0A3520','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8.5a7.5 7.5 0 0 1 15 0'],drop:['#D62839','M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z']};
 function icon(m){
+  if(m.kind==='pro'){var q=PRO[m.label]||PRO.drop,me=m.label==='bike'||m.label==='car';return L.divIcon({className:'',html:'<div class="tz-pro" style="background:'+q[0]+(me?';box-shadow:0 0 0 9px rgba(15,77,46,.2),0 3px 10px rgba(0,0,0,.3)':'')+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+q[1]+'"/></svg></div>',iconSize:[42,42],iconAnchor:[21,21]});}
   if(!m.kind||m.kind==='pin')return L.divIcon({className:'',html:PIN,iconSize:[44,44],iconAnchor:[22,42]});
   if(m.kind==='courier'){var inner=m.label&&/^https?:/.test(m.label)?'<img src="'+m.label+'">':(m.label||'🛵');return L.divIcon({className:'',html:'<div class="tz-courier">'+inner+'</div>',iconSize:[38,38],iconAnchor:[19,19]});}
   return L.divIcon({className:'',html:'<div class="tz-'+m.kind+'">'+(m.label||(m.kind==='shop'?'🍽':''))+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
@@ -130,7 +136,7 @@ window.applyState=function(s){
   var seen={};
   (s.markers||[]).forEach(function(m){
     seen[m.id]=1;var k=markers[m.id];
-    if(!k){k=L.marker([m.lat,m.lng],{icon:icon(m),draggable:!!m.draggable,zIndexOffset:m.kind==='courier'?1000:0}).addTo(map);k._kind=m.kind+'|'+(m.label||'');
+    if(!k){k=L.marker([m.lat,m.lng],{icon:icon(m),draggable:!!m.draggable,zIndexOffset:m.kind==='courier'||m.id==='me'?1000:0}).addTo(map);k._kind=m.kind+'|'+(m.label||'');
       if(m.draggable)k.on('dragend',function(){var p=k.getLatLng();post({type:'pick',lat:p.lat,lng:p.lng});});
       markers[m.id]=k;}
     else{k.setLatLng([m.lat,m.lng]);if(k._kind!==m.kind+'|'+(m.label||'')){k.setIcon(icon(m));k._kind=m.kind+'|'+(m.label||'');}}
@@ -139,11 +145,17 @@ window.applyState=function(s){
   if(line){map.removeLayer(line);line=null;}
   if(s.route&&s.route.length>1)line=L.polyline(s.route,s.follow?{color:'#0F4D2E',weight:6,opacity:.85}:{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
   var pts=(s.markers||[]).map(function(m){return [m.lat,m.lng];});
-  var key=(s.markers||[]).map(function(m){return m.id;}).join(',');
-  if(s.fit&&pts.length>1&&key!==fitKey){fitKey=key;map.fitBounds(pts,{padding:[40,40],maxZoom:16});}
-  else if(pts.length===1&&key!==fitKey){fitKey=key;map.setView(pts[0],Math.max(map.getZoom(),16));}
+  var top=s.top||0,bot=s.bottom||0;
+  var key=(s.markers||[]).map(function(m){return m.id;}).join(',')+(top||bot?'|'+top+'|'+bot:'');
+  // the middle of the part of the map that is seen
+  var see=function(ll,z){map.setView(ll,z,{animate:false});if(top||bot)map.panBy([0,(bot-top)/2],{animate:false});};
+  var foot=document.querySelector('.leaflet-bottom.leaflet-right');if(foot)foot.style.bottom=bot+'px';
+  if(s.fit&&pts.length>1&&key!==fitKey){fitKey=key;map.fitBounds(pts,{paddingTopLeft:[40,40+top],paddingBottomRight:[40,40+bot],maxZoom:16});}
+  else if(pts.length===1&&key!==fitKey){fitKey=key;see(pts[0],Math.max(map.getZoom(),16));}
   else if(!pts.length&&s.center){map.setView(s.center,s.zoom||map.getZoom());}
-  if(s.follow&&markers.me){var mp=markers.me.getLatLng();if(!map.getBounds().pad(-0.25).contains(mp))map.panTo(mp);}
+  if(s.follow&&markers.me){var mp=markers.me.getLatLng();
+    if(top||bot){var c=map.latLngToContainerPoint(mp),z=map.getSize();if(c.x<30||c.x>z.x-30||c.y<30+top||c.y>z.y-30-bot)map.panBy([c.x-z.x/2,c.y-(top+z.y-bot)/2]);}
+    else if(!map.getBounds().pad(-0.25).contains(mp))map.panTo(mp);}
   if(s.focus!=null&&s.focus!==lastFocus){var first=lastFocus!==null;lastFocus=s.focus;if(first&&pts[0])map.setView(pts[0],17);}
 };
 window.flyTo=function(lat,lng,z){map.setView([lat,lng],z||17);};

@@ -16,7 +16,7 @@ interface ChatMessage {
 }
 
 /** components/OrderChat.tsx — the chat with the courier while the order is on its way. */
-export default function OrderChat({ orderId, mySide = 'CLIENT' }: { orderId: string; mySide?: 'CLIENT' | 'COURIER' }) {
+export default function OrderChat({ orderId, mySide = 'CLIENT', fill }: { orderId: string; mySide?: 'CLIENT' | 'COURIER'; /** takes the whole screen it is given */ fill?: boolean }) {
   const { t } = useLocale();
   const { c } = useTheme();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -50,13 +50,13 @@ export default function OrderChat({ orderId, mySide = 'CLIENT' }: { orderId: str
   }
 
   return (
-    <View style={{ borderRadius: 14, marginTop: 14, backgroundColor: c.surface, overflow: 'hidden' }}>
-      <View style={{ paddingVertical: 10, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: c.border }}>
+    <View style={{ borderRadius: fill ? 0 : 14, marginTop: fill ? 0 : 14, flex: fill ? 1 : undefined, backgroundColor: c.surface, overflow: 'hidden' }}>
+      {!fill && <View style={{ paddingVertical: 10, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: c.border }}>
         <Txt weight={700} style={{ fontSize: 14 }}>💬 {mySide === 'CLIENT' ? t('chat.titleWithCourier') : t('chat.titleWithClient')}</Txt>
-      </View>
+      </View>}
       <ScrollView
         ref={listRef}
-        style={{ maxHeight: 220 }}
+        style={fill ? { flex: 1 } : { maxHeight: 220 }}
         nestedScrollEnabled
         contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14, gap: 6 }}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}

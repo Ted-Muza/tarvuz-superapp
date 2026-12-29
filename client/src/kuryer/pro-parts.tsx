@@ -71,9 +71,9 @@ export function PayBox({ pay, unit, L }: { pay: Pay; unit: string; L: Say }) {
   if (pay.kind === 'meter') return null; // a courier call: its own meter is on the screen
   if (pay.kind === 'cash')
     return (
-      <View style={{ backgroundColor: AMBER_BG, borderRadius: 16, padding: 16, borderWidth: 2, borderColor: AMBER_LINE, gap: 2 }}>
-        <Small color={AMBER_INK}>{L('Mijozdan naqd oling', 'Возьмите с клиента наличными')}</Small>
-        <Text style={{ color: AMBER_INK, fontFamily: H, fontSize: 30, lineHeight: 38 }}>{`${money(pay.amount)} ${unit}`}</Text>
+      <View style={{ backgroundColor: AMBER_BG, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, gap: 2 }}>
+        <Text style={{ color: AMBER_INK, fontFamily: B6, fontSize: 14 }}>{L('Mijozdan naqd oling', 'Возьмите с клиента наличными')}</Text>
+        <Text style={{ color: AMBER_INK, fontFamily: H, fontSize: 26, lineHeight: 34 }}>{`${money(pay.amount)} ${unit}`}</Text>
         {pay.given != null && (
           <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 15 }}>
             {pay.change != null ? `${L('Mijoz beradi', 'Клиент даст')} ${money(pay.given)} · ${L('qaytim', 'сдача')} ${money(pay.change)}` : `${L('Mijoz beradi', 'Клиент даст')} ${money(pay.given)}`}

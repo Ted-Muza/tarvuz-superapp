@@ -29,7 +29,8 @@ from mapfix import MAP_JS  # noqa: E402
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/web-pro'
 SHOTS = sys.argv[2] if len(sys.argv) > 2 else None
-BASE = 'http://127.0.0.1:3210'
+PORT = int(os.environ.get('PORT', '3210'))  # several scenarios at once: each run takes its own
+BASE = f'http://127.0.0.1:{PORT}'
 CORS = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'}
 FAR = (SHOP[0] + 0.009, SHOP[1] - 0.004)  # about a kilometre from the restaurant
 
@@ -60,6 +61,7 @@ class Phone:
             self.ctx.add_init_script(MAP_JS)
         self.ctx.route('**/*', self.route)
         self.page = self.ctx.new_page()
+        self.page.set_default_timeout(8000)
         self.errors = []
         self.page.on('pageerror', lambda e: self.errors.append('page error: ' + str(e)))
         # the browser's own remark about vibration before the first tap is not the app's error
@@ -103,7 +105,7 @@ class Phone:
 
     def slide(self):
         """Drags the knob of the step slider to its right end, as a thumb does."""
-        box = self.page.get_by_text('›››').last.bounding_box()
+        box = self.page.get_by_text('››').last.bounding_box()
         x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
         self.page.mouse.move(x, y)
         self.page.mouse.down()
@@ -111,6 +113,21 @@ class Phone:
             self.page.mouse.move(x + i * 16, y)
             self.page.wait_for_timeout(15)
         self.page.mouse.up()
+
+    def pull_sheet(self, up=False):
+        """Drags the white sheet by its bar, as a thumb does; gives back how tall it was and is."""
+        bar = self.page.get_by_role('button', name='Поднять шторку' if up else 'Опустить шторку')
+        before = bar.bounding_box()
+        x, y = before['x'] + before['width'] / 2, before['y'] + before['height'] / 2
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        for d in [2, 5, 9, 12, *range(20, 280, 18)]:  # a thumb starts slowly: the mouse is still over the sheet when the drag begins
+            self.page.mouse.move(x, y + (-d if up else d))
+            self.page.wait_for_timeout(15)
+        self.page.mouse.up()
+        self.page.wait_for_timeout(600)
+        after = self.page.get_by_role('button', name='Опустить шторку' if up else 'Поднять шторку').bounding_box()
+        return before['y'], after['y']
 
     def shot(self, name):
         if SHOTS:
@@ -134,12 +151,18 @@ def steps(fake, order_id):
     return [line.split('/')[-1] for line in fake.log if line.startswith(f'POST /orders/{order_id}/')]
 
 
-def one_order_from_offer_to_delivered(p):
+def free_on_the_line(p):
     f = Fake()
     ph = Phone(p, f, picture_map=True)
     ph.open()
     ph.sees('on the line, nothing to do: the screen waits for an order', 'На линии', 'Уйти с линии', 'Ищем заказы рядом', 'СЕГОДНЯ', 'Доставок: 3', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('1-на-линии')
+
+    top, low = ph.pull_sheet()
+    check('the sheet goes down under the thumb', low > top + 60, f'{top} -> {low}')
+    ph.shot('1a-шторка-внизу')
+    low, top = ph.pull_sheet(up=True)
+    check('…and comes back up', top < low - 60, f'{low} -> {top}')
 
     f.offer('pool', 104500, pool=True, seconds=120, pay=7000, total='41000.00', paymentMethod='ONLINE', payment={'method': 'ONLINE', 'status': 'PAID'})
     ph.wait(2600)
@@ -158,6 +181,14 @@ def one_order_from_offer_to_delivered(p):
     ph.shot('1d-профиль')
     ph.tap('Карта')
 
+    ph.done('free on the line')
+
+
+def one_order_from_offer_to_delivered(p):
+    f = Fake()
+    ph = Phone(p, f, picture_map=True)
+    ph.open()
+    f.offer('pool', 104500, pool=True, seconds=120, pay=7000, total='41000.00')
     f.offer('o1', 104512, seconds=20, pay=9000)
     ph.wait(2600)
     ph.sees('an order for this courier takes the whole screen, with the countdown', 'Пропустить', 'НОВЫЙ ЗАКАЗ', '9 000', 'вам', 'ЗАБРАТЬ', 'Состав · 5 шт.: Плов чайханский ×2', 'ДОСТАВИТЬ', 'С клиента наличными: 86 000 сум', 'Принять заказ')
@@ -166,22 +197,50 @@ def one_order_from_offer_to_delivered(p):
 
     ph.tap('Принять заказ')
     ph.wait(2500)
-    ph.sees('accepted: the way to the restaurant, its phone, the number, the contents', 'Едете в заведение · заказ № 104512', 'Навигатор', 'Позвонить в заведение', 'Номер заказа — назовите в заведении', 'Чек ресторана № 47', 'Плов чайханский', 'без лука', 'Потом доставить', 'Забрал заказ')
-    ph.sees('far from the restaurant the screen says "picked up" will not be taken', 'принимается только у заведения')
+    ph.sees('accepted: the way to the restaurant, the contents, the three buttons', 'Едете в заведение · заказ № 104512', 'К заведению', 'К клиенту', 'Вручение', 'ЗАБРАТЬ ЗАКАЗ', 'Oshxona Demo · Марказ', 'Состав заказа · 5 шт.', 'Плов чайханский', 'без лука', 'Навигатор', 'Позвонить', 'Чат', 'Потом доставить', 'Я на месте')
+    ph.sees('the bottom menu stays during an order', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('3-в-заведение')
+    top, low = ph.pull_sheet()
+    check('the sheet of the order goes down', low > top + 100, f'{top} -> {low}')
+    check('…its slider stays on the screen', ph.page.get_by_text('Я на месте').first.bounding_box()['y'] < 844 - 68)
+    ph.shot('3b-шторка-внизу')
+    ph.pull_sheet(up=True)
+
+    f.offer('pool2', 104520, pool=True, seconds=120, pay=8000)
+    ph.wait(2600)
+    ph.tap('Эфир')
+    ph.wait(500)
+    ph.sees('the free orders open during an order', 'Свободные заказы', 'Заказ № 104512 · Едете за ним', 'сначала закончите тот, что на руках', '8 000', 'Взять следом')
+    ph.shot('3c-эфир-во-время-заказа')
+    ph.tap('Заказы')
+    ph.wait(1200)
+    ph.sees('my orders: the one in hand and what is done today', 'СЕЙЧАС', 'Заказ № 104512', 'Открыть', 'Навоий, 12', '9 000')
+    ph.shot('3d-мои-заказы')
+    ph.tap('Открыть')
+    ph.wait(600)
+    ph.sees('…and "open" leads back to the order', 'Едете в заведение · заказ № 104512')
+    f.offers = [o for o in f.offers if o['id'] != 'offer-pool2']
 
     ph.slide()
+    ph.wait(1200)
+    ph.sees('at the counter: the number to say and the list to check', 'Проверьте заказ', 'Номер заказа — назовите в заведении', '№ 104512', 'Чек ресторана № 47', 'Плов чайханский', '+ большая порция', 'без лука', '2×', 'Чего-то нет? Позвонить в заведение', 'Отмечено 0 из 3', 'Забрал заказ')
+    ph.sees('far from the restaurant the screen says "picked up" will not be taken', 'принимается только у заведения')
+    ph.tap('Плов чайханский')
+    ph.sees('a line is ticked by a tap', 'Отмечено 1 из 3')
+    ph.shot('4-проверьте-заказ')
+    ph.slide()
     ph.wait(2500)
-    ph.sees('"picked up" a kilometre away: the server refuses, the screen shows why and stays', 'Едете в заведение', 'нажимается только у заведения')
+    ph.sees('"picked up" a kilometre away: the server refuses, the screen shows why and stays', 'Проверьте заказ', 'нажимается только у заведения')
     check('…and nothing after it was sent', steps(f, 'o1') == ['pickup'], str(steps(f, 'o1')))
 
     ph.move((SHOP[0] + 0.0003, SHOP[1] + 0.0002))
     ph.wait(4500)
-    ph.sees('at the restaurant: the number and the contents come first', 'Вы у заведения · заказ № 104512 | ')
-    seen = ph.text()
-    check('…the number is above the map', seen.index('Номер заказа') < seen.index('Навигатор'), seen)
     ph.sees_no('…the far-away hint and the refusal for being far are gone', 'принимается только у заведения', 'нажимается только у заведения')
-    ph.shot('4-у-заведения')
+    ph.page.get_by_role('button', name='Назад').click()
+    ph.wait(500)
+    ph.sees('the arrow leads back to the map', 'Вы у заведения · заказ № 104512')
+    ph.slide()
+    ph.wait(1200)
 
     ph.slide()
     ph.wait(3000)
@@ -192,15 +251,15 @@ def one_order_from_offer_to_delivered(p):
 
     ph.tap('Чат')
     ph.wait(1500)
-    ph.sees('the chat with the client opens on the same screen', 'Здравствуйте! Домофон не работает', 'Скрыть чат')
-    ph.tap('Скрыть чат')
+    ph.sees('the chat with the client opens over the whole screen', 'Чат с клиентом', 'Здравствуйте! Домофон не работает')
+    ph.shot('5b-чат')
+    ph.tap('‹')
+    ph.wait(500)
 
     ph.move((DOOR[0] + 0.0001, DOOR[1]))
     ph.slide()
     ph.wait(3000)
-    ph.sees('at the door: the waiting clock, then what to take, then whom to give it to', 'Вы у клиента · заказ № 104512', 'Ожидание', 'Возьмите с клиента наличными', 'Отдать', 'Доставил · получил 86 000')
-    seen = ph.text()
-    check('…the money is above the address', seen.index('Возьмите с клиента') < seen.index('Отдать'), seen)
+    ph.sees('at the door: the waiting clock, whom to give it to, what to take', 'Вы у клиента · заказ № 104512', 'ожидание', 'ОТДАТЬ', 'Возьмите с клиента наличными', 'Доставил · получил 86 000')
     ph.shot('6-у-клиента')
 
     f.pay_after = 3
@@ -208,7 +267,7 @@ def one_order_from_offer_to_delivered(p):
     ph.wait(1200)
     ph.sees('delivered: while the pay is being counted the screen says so', 'Заказ № 104512 доставлен', 'заработок считается', 'С клиента получено наличными: 86 000 сум')
     ph.wait(5000)
-    ph.sees('…and then shows it', '9 000', 'ваш заработок', 'Готово')
+    ph.sees('…and then shows it', '9 000', 'ВЫ ЗАРАБОТАЛИ', 'Готово')
     check('the five steps went to the server in order', steps(f, 'o1') == ['pickup', 'pickup', 'start', 'arrived', 'delivered'], str(steps(f, 'o1')))
     ph.shot('7-доставлено')
 
@@ -222,6 +281,7 @@ def orders_the_office_gives_and_takes(p):
     f = Fake()
     ph = Phone(p, f)
     ph.open()
+    ph.tap('Профиль')
     f.give('a1', 104600, status='ASSIGNED')
     ph.wait(6500)
     ph.sees('an order left waiting for his "accept" is shown', 'Заказ назначен вам · заказ № 104600')
@@ -297,6 +357,8 @@ def several_orders_and_how_they_are_paid(p):
     ph.wait(2500)
     ph.move(SHOP)
     ph.wait(4500)
+    ph.slide()
+    ph.wait(1200)
     f.fail['POST /orders/b3/start'] = (0, '')  # the network drops right after "picked up"
     ph.slide()
     ph.wait(2500)
@@ -306,13 +368,17 @@ def several_orders_and_how_they_are_paid(p):
     ph.wait(9000)
     check('…and the lost step is sent again by itself', f.orders['b3']['status'] == 'IN_DELIVERY', f.orders['b3']['status'] + ' ' + str(steps(f, 'b3')))
 
+    ph.tap('Заказы')
+    ph.wait(800)
+    ph.sees('my orders: all three of them', '№ 104700', '№ 104701', '№ 104702')
+    ph.shot('8-три-заказа')
     ph.tap('Доставки')
     ph.wait(2500)
     ph.sees('the list of deliveries', 'Мои доставки', 'ТЕКУЩАЯ ДОСТАВКА', 'Сделать первым')
     ph.tap('№ 104701 · 12 000 сум')
     ph.wait(3000)
     ph.sees('an order tapped in the list opens on the main screen', 'Вы у заведения · заказ № 104701', 'Заказ ресторана — только доставка')
-    check('…the main screen itself, not a second copy of it', ph.page.get_by_text('Заработок', exact=True).count() == 1, str(ph.page.get_by_text('Заработок', exact=True).count()))
+    check('…the main screen itself, not a second copy of it', ph.page.get_by_text('Эфир', exact=True).count() == 1, str(ph.page.get_by_text('Эфир', exact=True).count()))
     ph.done('several orders')
 
 
@@ -335,12 +401,17 @@ def the_moment_after_accepting_and_the_navigator(p):
     ph.tap('Навигатор', last=True)
     ph.wait(1500)
     ph.slide()  # the slider under the navigator's map
+    ph.wait(1200)
+    ph.sees('"I am here" from the navigator opens the list to check', 'Проверьте заказ')
+    ph.slide()
     ph.wait(3000)
-    check('"picked up" from the navigator, without leaving the map', f.orders['s1']['status'] == 'IN_DELIVERY', f.orders['s1']['status'])
+    check('"picked up" after it', f.orders['s1']['status'] == 'IN_DELIVERY', f.orders['s1']['status'])
+    ph.tap('Навигатор', last=True)
+    ph.wait(1500)
     ph.slide()
     ph.wait(3000)
     check('"I am here" from the navigator too', f.orders['s1']['status'] == 'ARRIVED', f.orders['s1']['status'])
-    ph.sees('at the door there is nowhere to drive: the navigator has closed', 'Вы у клиента · заказ № 104900', 'Ожидание')
+    ph.sees('at the door there is nowhere to drive: the navigator has closed', 'Вы у клиента · заказ № 104900', 'ожидание')
     ph.done('the navigator')
 
 
@@ -350,7 +421,7 @@ def no_route_server(p):
     ph = Phone(p, f)
     f.give('r1', 105100, status='COURIER_ACCEPTED')
     ph.open(wait=6000)
-    ph.sees('the route server is silent: the order is worked all the same, the distance is given as the crow flies', 'Едете в заведение · заказ № 105100', '≈ 1,1 км', 'По прямой', 'Навигатор', 'Забрал заказ')
+    ph.sees('the route server is silent: the order is worked all the same, the distance is given as the crow flies', 'Едете в заведение · заказ № 105100', '≈ 1,1 км', 'Навигатор', 'Я на месте')
     ph.done('no routes')
 
 
@@ -402,7 +473,7 @@ def one_sign_in_for_the_driver_and_the_courier(p):
     ph = Phone(p, f, signed_in=False, picture_map=True)
     ph.open('/pro')
     ph.sees('signed out: one sign-in by phone and password', 'Вход в Tarvuz Pro', 'Номер телефона', 'Пароль', 'Войти', 'Заявка: стать курьером')
-    ph.sees_no('no SMS code, no PIN, no Telegram', 'СМС', 'ПИН', 'Telegram', 'Логин')
+    ph.sees_no('no SMS code, no PIN, no Telegram', 'СМС', 'ПИН', 'Telegram', 'Логин', 'Мастера')
     ph.shot('вход-1')
     ph.open('/pro/courier')
     ph.sees('the courier section of a signed-out phone leads to the same sign-in', 'Вход в Tarvuz Pro')
@@ -509,20 +580,36 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     f.driver['order'] = {'id': 77, 'state': 'assigned', 'source': 'phone', 'client': {'phone': '+998000000401', 'name': 'Клиент'}, 'contactPhone': None, 'pickup': {'text': 'Навоий, 12', 'lat': DOOR[0], 'lon': DOOR[1]},
                          'destination': None, 'comment': None, 'surcharges': [], 'estimate': 9000, 'total': None, 'payMethod': 'cash', 'createdAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())}
     ph.wait(3500)
-    ph.sees('an order: on the way to the client, with the slider', 'Едете к клиенту · заказ 77', 'Навоий, 12', 'Я на месте')
+    ph.sees('an order: on the way to the client, with the slider', 'Едете к клиенту · заказ 77', 'ПОДАЧА', 'Навоий, 12', 'Позвонить', 'Я на месте')
+    ph.shot('taxi-6b-к-клиенту')
     ph.slide()
     ph.wait(3500)
     check('the slider sends the step', 'POST /orders/77/arrived' in f.log, str([line for line in f.log if 'orders' in line]))
-    ph.sees('…and the screen moves on', 'Ждёте клиента · заказ 77', 'Клиент в машине · начать')
+    ph.sees('…and the screen moves on', 'Ждёте клиента · заказ 77', 'ожидание', 'Клиент в машине · начать', 'Клиент не вышел')
+    ph.shot('taxi-7-ждёт')
+    top, low = ph.pull_sheet()
+    check('the sheet of the driver\'s order goes down too', low > top + 60, f'{top} -> {low}')
+    ph.pull_sheet(up=True)
+    ph.tap('Эфир')
+    ph.wait(500)
+    ph.sees('the free orders during a trip: said plainly why there are none', 'Вы на заказе', 'Вернуться к заказу')
+    ph.tap('Заказы')
+    ph.wait(500)
+    ph.sees('my orders: the one in hand', 'Заказ 77', 'Навоий, 12', 'Открыть')
+    ph.tap('Открыть')
+    f.driver['order'].update(state='in_trip', startedAt=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), destination={'text': 'Автовокзал Бока', 'lat': SHOP[0], 'lon': SHOP[1]})
+    ph.wait(3500)
+    ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'GPS', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
+    ph.shot('taxi-8-поездка')
     ph.done('taxi')
 
 
 if __name__ == '__main__':
     if not os.path.isfile(os.path.join(ROOT, 'index.html')):
         sys.exit(f'{ROOT} has no web export of Tarvuz Pro: see the top of this file')
-    web.serve(ROOT)
+    web.serve(ROOT, PORT)
     with sync_playwright() as playwright:
-        for scenario in (one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads, one_sign_in_for_the_driver_and_the_courier,
+        for scenario in (free_on_the_line, one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads, one_sign_in_for_the_driver_and_the_courier,
                          the_taxi_drivers_screen_with_the_shared_look):
             if os.environ.get('ONLY') and os.environ['ONLY'] not in scenario.__name__:
                 continue

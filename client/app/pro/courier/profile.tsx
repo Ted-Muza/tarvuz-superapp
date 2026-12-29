@@ -39,6 +39,7 @@ export default function CourierProfileScreen() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingVehicle, setSavingVehicle] = useState(false);
   const [vehicleError, setVehicleError] = useState<string | null>(null);
+  const [tech, setTech] = useState(false);
   const [pushState, setPushState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   /** The transport whose request screen is open (scooter, bicycle and car go through a request; walking is free). */
   const [requestFor, setRequestFor] = useState<TransportTarget | null>(null);
@@ -216,13 +217,15 @@ export default function CourierProfileScreen() {
           <Pressable onPress={() => Linking.openURL(`${SITE_URL}/account-deletion`)} hitSlop={8}>
             <Txt muted style={{ fontSize: 13, textDecorationLine: 'underline' }}>{locale === 'uz' ? "Akkauntni o'chirish" : 'Удалить аккаунт'}</Txt>
           </Pressable>
+          <Pressable onLongPress={() => setTech((v) => !v)}>
           <Txt muted style={{ fontSize: 11, textAlign: 'center' }}>
             {`Tarvuz Pro ${PRO_BUILD}`}
-            {state
+            {state && tech
               ? `\n${uz ? "Yo'l" : 'Путь'}: ${state.batches === null ? (uz ? 'hali yuborilmagan' : 'ещё не отправлялся') : state.batches ? (uz ? 'toʻliq, paketlar bilan' : 'целиком, пакетами') : uz ? 'eski usulda, oxirgi nuqta' : 'по-старому, последняя точка'}${state.waiting ? ` · ${uz ? 'navbatda' : 'ждёт связи'}: ${state.waiting}` : ''}` +
                 `\nPush: ${state.push === 'on' ? (uz ? 'yoqilgan' : 'включён') : state.push === 'none' ? (uz ? 'manzil olinmagan' : 'телефон не дал адрес') : uz ? 'bu yigʻmada yoʻq' : 'в этой сборке нет'}`
               : ''}
           </Txt>
+          </Pressable>
         </View>
       </View>
     </ScrollView>

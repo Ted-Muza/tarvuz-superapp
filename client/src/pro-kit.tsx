@@ -1,6 +1,8 @@
-import { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { useL } from '@/l';
 import { AMBER_BG, B5, B6, B7, BG, G, GD, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
 
 /**
@@ -10,7 +12,7 @@ import { AMBER_BG, B5, B6, B7, BG, G, GD, H, INK, LINE, MUTE, RED, SOFT } from '
  */
 export const RED_DARK = '#B01F2E', RED_SOFT = '#FBE4E6', RED_LINE = '#E8B7BC', CASH_INK = '#4A3800';
 
-export type IconName = 'map' | 'list' | 'doc' | 'user' | 'power' | 'close' | 'clock' | 'wallet' | 'check' | 'chev' | 'pin' | 'eye' | 'lock' | 'car' | 'bag';
+export type IconName = 'map' | 'list' | 'doc' | 'user' | 'power' | 'close' | 'clock' | 'wallet' | 'check' | 'chev' | 'pin' | 'eye' | 'lock' | 'car' | 'bag' | 'nav' | 'phone' | 'chat' | 'help' | 'back' | 'swap';
 const PATHS: Record<IconName, string> = {
   map: 'M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13.5m6-11v13.5',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
@@ -26,6 +28,12 @@ const PATHS: Record<IconName, string> = {
   lock: 'M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5V12a1.5 1.5 0 0 1 1.5-1.5Z',
   car: 'M5.5 17v2m13-2v2M4 17h16v-4.5l-2-5.5H6l-2 5.5V17Zm0-4.5h16M7.5 14.75h.01m9 0h.01',
   bag: 'M6 8.5h12l1 11.5H5L6 8.5Zm3 0V7a3 3 0 0 1 6 0v1.5',
+  nav: 'M12 3.5 19 20l-7-4-7 4 7-16.5Z',
+  phone: 'M6.5 3.5h3L11 8 9 9.5a12 12 0 0 0 5.5 5.5l1.5-2 4.5 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2Z',
+  chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4.5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
+  help: 'M4.5 13.5V12a7.5 7.5 0 0 1 15 0v1.5M6 12.5h1.5V18H6a1.5 1.5 0 0 1-1.5-1.5V14A1.5 1.5 0 0 1 6 12.5Zm12 0h-1.5V18H18a1.5 1.5 0 0 0 1.5-1.5V14a1.5 1.5 0 0 0-1.5-1.5Z',
+  back: 'M19 12H5m6-6-6 6 6 6',
+  swap: 'M4 8h15l-3-3M20 16H5l3 3',
   pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
 };
 export function Icon({ name, size = 22, color = INK, width = 2 }: { name: IconName; size?: number; color?: string; width?: number }) {
@@ -160,13 +168,186 @@ export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPr
   );
 }
 
-/** The white sheet that rises from the bottom over the map. */
-export function BottomSheet({ children, style }: { children: ReactNode; style?: object }) {
+/**
+ * The white sheet over the map. It is dragged by the thumb: down, and only its head and its button stay (the map is seen
+ * whole); up, and everything is back. A tap on the grey bar does the same. `head` and `foot` are always on the screen — the
+ * action of the step is never hidden — and `children` is the part that folds away; when there is more of it than fits, it
+ * scrolls. `step`: when it changes the sheet opens again, so what is new is not missed. `onHeight` tells the map how much of
+ * it is covered.
+ */
+export function BottomSheet({ children, head, foot, step, maxBody, onHeight, inset = 0 }: { children?: ReactNode; head?: ReactNode; foot?: ReactNode; step?: string | number; maxBody?: number; onHeight?: (h: number) => void; inset?: number }) {
+  const L = useL();
+  const win = useWindowDimensions();
+  const max = maxBody ?? Math.round(win.height * 0.4);
+  const [content, setContent] = useState(0);
+  const [open, setOpen] = useState(true);
+  const full = Math.min(content, max);
+  const scrolls = content > max + 1;
+  const h = useRef(new Animated.Value(0)).current;
+  const now = useRef({ full: 0, open: true, at: 0, from: 0, scrolls: false, drag: false, dragged: 0 });
+  now.current.full = full;
+  now.current.scrolls = scrolls;
+
+  const settle = useCallback(
+    (to: boolean, fast = false) => {
+      const n = now.current;
+      n.open = to;
+      n.drag = false;
+      setOpen(to);
+      const value = to ? n.full : 0;
+      n.at = value;
+      if (fast) h.setValue(value);
+      else Animated.timing(h, { toValue: value, duration: 200, useNativeDriver: false }).start();
+    },
+    [h],
+  );
+  // the content has become taller or shorter: an open sheet follows it, a folded one stays folded
+  useEffect(() => {
+    const n = now.current;
+    if (n.open && !n.drag) settle(true, n.at === 0);
+  }, [full, settle]);
+  useEffect(() => {
+    if (!now.current.open) settle(true);
+  }, [step, settle]);
+
+  const make = (anywhere: boolean) =>
+    PanResponder.create({
+      // a list longer than the sheet scrolls under the thumb; the sheet itself is then dragged by its head
+      onMoveShouldSetPanResponder: (_, g) => (anywhere || !now.current.scrolls) && now.current.full > 0 && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+      onPanResponderGrant: () => {
+        now.current.drag = true;
+        now.current.from = now.current.at;
+      },
+      onPanResponderMove: (_, g) => {
+        const n = now.current;
+        n.at = Math.max(0, Math.min(n.full, n.from - g.dy));
+        h.setValue(n.at);
+      },
+      onPanResponderRelease: (_, g) => {
+        now.current.dragged = Date.now();
+        settle(g.vy > 0.35 ? false : g.vy < -0.35 ? true : now.current.at > now.current.full / 2);
+      },
+      onPanResponderTerminate: () => settle(now.current.at > now.current.full / 2),
+    });
+  const headPan = useRef(make(true)).current;
+  const bodyPan = useRef(make(false)).current;
+  const told = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(told.current), []);
+
   return (
-    <View style={[{ backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, gap: 12, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: -6 }, elevation: 12 }, style]}>
-      <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: LINE }} />
-      {children}
+    <View
+      onLayout={(e) => {
+        // told once it has come to rest, not at every frame of the drag
+        const height = Math.round(e.nativeEvent.layout.height);
+        clearTimeout(told.current);
+        told.current = setTimeout(() => onHeight?.(height), 250);
+      }}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: 16 + inset, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: -6 }, elevation: 12 }}
+    >
+      <View {...headPan.panHandlers}>
+        <Pressable
+          onPress={() => Date.now() - now.current.dragged > 400 && settle(!now.current.open)} // the end of a drag is not a tap
+          disabled={!children}
+          accessibilityRole="button"
+          accessibilityLabel={open ? L('Pastga tushirish', 'Опустить шторку') : L('Yuqoriga ko‘tarish', 'Поднять шторку')}
+          style={{ height: 28, marginHorizontal: -20, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: '#C9D3CD' }} />
+        </Pressable>
+        {head ? <View style={{ gap: 10 }}>{head}</View> : null}
+      </View>
+      {children ? (
+        <Animated.View {...bodyPan.panHandlers} style={{ height: h, overflow: 'hidden' }}>
+          <ScrollView style={{ height: full || undefined, flexGrow: 0 }} scrollEnabled={scrolls} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setContent(Math.ceil(y))}>
+            <View style={{ gap: 12, paddingTop: 12 }}>{children}</View>
+          </ScrollView>
+        </Animated.View>
+      ) : null}
+      {foot ? <View style={{ gap: 8, paddingTop: 12 }}>{foot}</View> : null}
     </View>
+  );
+}
+
+/** Where the order is: a green bar over every step that is behind or going on now. */
+export function Steps({ names, at }: { names: string[]; at: number }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 6 }}>
+      {names.map((n, i) => (
+        <View key={n} style={{ flex: 1, gap: 5 }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: i <= at ? G : LINE }} />
+          <Text numberOfLines={1} style={{ color: i === at ? INK : MUTE, fontFamily: i === at ? B7 : B5, fontSize: 13 }}>{n}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One place of the order: its sign, what to do there, the address, and how far it is. */
+export function Place({ icon, color, label, title, sub, right, rightSub, hot }: { icon: IconName; color: string; label: string; title: string; sub?: string | null; right?: string | null; rightSub?: string | null; hot?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={24} color="#fff" /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
+        <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
+        {sub ? <Text numberOfLines={2} style={{ color: MUTE, fontFamily: B5, fontSize: 13.5 }}>{sub}</Text> : null}
+      </View>
+      {right ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={{ color: hot ? RED : G, fontFamily: B7, fontSize: 20 }}>{right}</Text>
+          {rightSub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13 }}>{rightSub}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** A square button with a sign over its word: navigator, call, chat. */
+export function Tile({ icon, title, onPress }: { icon: IconName; title: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: 64, borderRadius: 16, backgroundColor: BG, alignItems: 'center', justifyContent: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={22} color={G} />
+      <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** The white plate over the map during an order: what is going on, with whom, and the call to the dispatcher. */
+export function OrderPlate({ small, title, onHelp, helpTitle }: { small: string; title: string; onHelp?: () => void; helpTitle?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 20, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, minHeight: 66, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ color: MUTE, fontFamily: B6, fontSize: 13 }}>{small}</Text>
+        <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
+      </View>
+      {onHelp ? (
+        <Pressable onPress={onHelp} accessibilityRole="button" accessibilityLabel={helpTitle} style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: BG, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+          <Icon name="help" size={24} color={G} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The phone's own "back" on a working screen: from another tab to the map, and from the map the app is put away, as other
+ * drivers' apps do — it never throws a working person out to the choice of the section. `close` is asked first: it returns
+ * true when it had something open to close.
+ */
+export function useWorkBack(onMap: boolean, toMap: () => void, close?: () => boolean) {
+  const now = useRef({ onMap, toMap, close });
+  now.current = { onMap, toMap, close };
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        const n = now.current;
+        if (n.close?.()) return true;
+        if (n.onMap) BackHandler.exitApp();
+        else n.toMap();
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
   );
 }
 

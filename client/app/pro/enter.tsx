@@ -12,9 +12,6 @@ import { Icon, IconName } from '@/pro-kit';
 import { B5, B6, B7, BG, G, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
 import { driverLogout, driverToken, TaxiError, taxiDriver } from '@/taxiDriver';
 
-/** On the first look after the app is opened a person with one role goes straight to his work; later he comes here to choose. */
-let openedOnce = false;
-
 type Roles = { driver: boolean; courier: boolean };
 
 /**
@@ -35,7 +32,7 @@ export default function Enter() {
   const [applying, setApplying] = useState(false);
   const [shown, setShown] = useState(false);
 
-  const go = (r: 'driver' | 'courier') => router.push(r === 'driver' ? '/pro/taxi' : '/pro/courier');
+  const go = (r: 'driver' | 'courier') => router.replace(r === 'driver' ? '/pro/taxi' : '/pro/courier');
 
   useFocusEffect(
     useCallback(() => {
@@ -45,9 +42,8 @@ export default function Enter() {
         if (gone) return;
         setRoles(found);
         setForm(!found.driver && !found.courier);
-        const first = !openedOnce;
-        openedOnce = true;
-        if (first && found.driver !== found.courier) go(found.driver ? 'driver' : 'courier');
+        // with one role there is nothing to choose: straight to the work
+        if (found.driver !== found.courier) go(found.driver ? 'driver' : 'courier');
       })();
       return () => {
         gone = true;
@@ -186,9 +182,6 @@ export default function Enter() {
           {(!any || form) && <Pressable onPress={() => setApplying(true)} accessibilityRole="button" style={({ pressed }) => ({ height: 56, borderRadius: 18, borderWidth: 2, borderColor: G, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
             <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{L('Kuryer bo‘lish uchun ariza', 'Заявка: стать курьером')}</Text>
           </Pressable>}
-          <Pressable onPress={() => router.push({ pathname: '/pro', params: { exec: '1' } })} accessibilityRole="button" style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14, textDecorationLine: 'underline' }}>{L('Usta, yuk tashish, texnika', 'Мастера, грузоперевозки, техника')}</Text>
-          </Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
