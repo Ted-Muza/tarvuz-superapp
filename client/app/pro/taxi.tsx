@@ -2,6 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Switch, Text, Vibration, View } from 'react-native';
 import WebMap from '@/go/components/WebMap';
 import { useLocale } from '@/go/lib/i18n';
@@ -17,6 +18,7 @@ import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiErro
 import { Field } from '@/ui';
 // the look (colours, letters, the button, the slider) is shared with the courier's section
 import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
+import { BottomSheet, CountBtn, FeedCard, LineBar, PayBadge, Row, SkipPill, TabBar, TabItem, TodayStrip } from '@/pro-kit';
 
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -27,6 +29,9 @@ const hms = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.f
 const hm = (d: string) => new Date(d).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 type Live = { meter: MeterResult; receipt: Receipt; stopS: number; seconds: number; accuracy: number | null; fixes: number };
+type Tab = 'map' | 'air' | 'orders' | 'profile';
+/** Bo‘ka: where the map opens until the phone knows where it is. */
+const BOKA_CENTER: [number, number] = [40.8111, 69.1986];
 type Ledger = { at: string; amount: number; kind: string; orderId: number | null; note: string | null }[];
 
 
@@ -37,7 +42,8 @@ type Ledger = { at: string; amount: number; kind: string; orderId: number | null
 export default function TaxiDriver() {
   useKeepAwake(); // the screen stays on while the driver works: an order must be seen at once
   const L = useL();
-  const { locale } = useLocale();
+  const { locale, setLocale } = useLocale();
+  const insets = useSafeAreaInsets();
   const ru = locale === 'ru';
   const SUM = ru ? 'сум' : 'so‘m';
   const KM = ru ? 'км' : 'km';
@@ -65,6 +71,8 @@ export default function TaxiDriver() {
   const [navHave, setNavHave] = useState<NavApp[] | null>(null);
   const pos = useRef<{ lat: number; lon: number; acc: number | null } | null>(null);
   const lastOffer = useRef<number | null>(null);
+  const [tab, setTab] = useState<Tab>('map');
+  const offerSpan = useRef<{ id: number; total: number }>({ id: 0, total: 15 });
   const wasOnline = useRef<boolean | null>(null);
   const meRef = useRef<DriverState | null>(null);
   meRef.current = me;
@@ -360,6 +368,8 @@ export default function TaxiDriver() {
 
   const stopOn = me?.order?.state === 'in_trip' && stopSince != null;
   const title = <Stack.Screen options={{ title: stopOn ? L('TO‘XTASH', 'ОСТАНОВКА') : L('Taksi', 'Такси'), headerStyle: { backgroundColor: me?.order?.state === 'offered' ? G : stopOn ? AMBER : BG }, headerTintColor: me?.order?.state === 'offered' ? '#fff' : stopOn ? AMBER_INK : INK }} />;
+  // the map screens have no header of their own: the map goes up to the top of the phone
+  const noHead = <Stack.Screen options={{ headerShown: false }} />;
   const err = error ? <Text style={{ color: RED, fontFamily: B6, fontSize: 14 }}>{error}</Text> : null;
 
   if (signed === null) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center' }}>{title}<ActivityIndicator color={G} /></View>;
@@ -386,45 +396,54 @@ export default function TaxiDriver() {
     </View>
   );
 
-  // ---- a new order: the whole screen, as in the mockup ----
+  // ---- a new order: the map, "skip" at the top, the order and the accept button with the countdown at the bottom ----
   if (o?.state === 'offered') {
     const mine = o.estimate == null ? null : o.estimate - Math.round((o.estimate * me.commissionPercent) / 100) - me.commissionFixed;
+    // the whole time given for the answer is not sent by the server: the first number seen for this offer is taken as it
+    if (offerSpan.current.id !== o.id) offerSpan.current = { id: o.id, total: Math.max(1, left ?? me.offerLeftS ?? 15) };
+    else if ((left ?? 0) > offerSpan.current.total) offerSpan.current.total = left ?? offerSpan.current.total;
+    const marks = [
+      ...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier' as const, label: '🚕' }] : []),
+      ...(o.pickup.lat != null && o.pickup.lon != null ? [{ id: 'from', lat: o.pickup.lat, lng: o.pickup.lon, kind: 'shop' as const, label: 'A' }] : []),
+      ...(o.destination?.lat != null && o.destination?.lon != null ? [{ id: 'to', lat: o.destination.lat, lng: o.destination.lon, kind: 'pin' as const }] : []),
+    ];
+    const tags = [me.group, o.source === 'app' ? L('Ilovadan', 'Из приложения') : L('Telefon orqali', 'По телефону'), o.pickupAt ? `${L('Vaqtga', 'Ко времени')} ${hm(o.pickupAt)}` : null, ...o.surcharges.map((s) => s.name)].filter(Boolean) as string[];
+    const place = (label: string, text: string, color: string, letter: string) => (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontFamily: B7, fontSize: 16 }}>{letter}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
+          <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{text}</Text>
+        </View>
+      </View>
+    );
     return (
-      <ScrollView style={{ flex: 1, backgroundColor: G }} contentContainerStyle={{ padding: 20, gap: 16, flexGrow: 1 }}>
-        {title}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: '#fff', fontFamily: H, fontSize: 14 }}>TARVUZ {L('HAYDOVCHI', 'ВОДИТЕЛЬ')}</Text>
-          {pill}
+      <View style={{ flex: 1, backgroundColor: BG }}>
+        {noHead}
+        <WebMap style={{ flex: 1 }} state={{ markers: marks, center: BOKA_CENTER, zoom: 14, fit: true }} />
+        <View style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 14 }}>
+          <SkipPill title={L('O‘tkazib yuborish', 'Пропустить')} busy={busy === 'refuse'} onPress={() => act('refuse', () => taxiDriver.refuse(o.id))} />
         </View>
-        <View style={{ alignItems: 'center', gap: 2 }}>
-          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 14 }}>{L('Yangi buyurtma · javob bering', 'Новый заказ · ответьте за')}</Text>
-          <Text style={{ color: '#fff', fontFamily: H, fontSize: 56, lineHeight: 64 }}>{left ?? 0}</Text>
-          <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 14 }}>{L('soniya', 'секунд')}</Text>
-        </View>
-        <Box style={{ gap: 14, borderRadius: 18 }}>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            {[me.group, o.source === 'app' ? L('Ilovadan', 'Из приложения') : L('Telefon orqali', 'По телефону'), o.payMethod === 'card' ? L('Karta', 'Карта') : L('Naqd', 'Наличные'), o.pickupAt ? `${L('Vaqtga', 'Ко времени')} ${hm(o.pickupAt)}` : null, ...o.surcharges.map((s) => s.name)].filter(Boolean).map((t, i) => (
-              <View key={i} style={{ backgroundColor: i === 0 ? SOFT : '#F1F5F2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}>
-                <Text style={{ color: i === 0 ? G : '#33443B', fontFamily: B7, fontSize: 12 }}>{t}</Text>
-              </View>
+        <BottomSheet style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 18 }}>
+          <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('YANGI BUYURTMA', 'НОВЫЙ ЗАКАЗ')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <Text style={{ color: G, fontFamily: H, fontSize: 36, lineHeight: 42 }}>{o.estimate == null ? '—' : `≈ ${money(o.estimate)}`}</Text>
+            <Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{SUM}</Text>
+          </View>
+          {mine != null && <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14, marginTop: -8 }}>{`${L('Komissiyadan keyin sizga', 'Вам после комиссии')}: ${money(mine)} ${SUM}`}</Text>}
+          {place(L('YO‘LOVCHINI OLISH', 'ЗАБРАТЬ ПАССАЖИРА'), o.pickup.text, GD, 'A')}
+          {o.destination && place(L('OLIB BORISH', 'ВЕЗТИ'), o.destination.text, RED, 'B')}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <PayBadge cash={o.payMethod !== 'card'} text={o.payMethod === 'card' ? L('Karta', 'Карта') : L('Naqd', 'Наличные')} />
+            {tags.map((t, i) => (
+              <View key={i} style={{ backgroundColor: BG, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}><Text style={{ color: '#33443B', fontFamily: B7, fontSize: 12.5 }}>{t}</Text></View>
             ))}
           </View>
-          <View style={{ gap: 12 }}>
-            <View><Small>{L('Qayerdan', 'Откуда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{o.pickup.text}</Text></View>
-            {o.destination && <View><Small>{L('Qayerga', 'Куда')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{o.destination.text}</Text></View>}
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
-            <View><Small>{L('Taxminiy summa', 'Примерная сумма')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 26 }}>{money(o.estimate)} {SUM}</Text></View>
-            {mine != null && <View style={{ alignItems: 'flex-end' }}><Small>{L('Komissiyadan keyin', 'Вам после комиссии')}</Small><Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{money(mine)} {SUM}</Text></View>}
-          </View>
           {!!o.comment && <Small>{`${L('Izoh', 'Комментарий')}: ${o.comment}`}</Small>}
-        </Box>
-        {error ? <Text style={{ color: '#fff', fontFamily: B6 }}>{error}</Text> : null}
-        <View style={{ marginTop: 'auto', gap: 10 }}>
-          <Btn big title={L('Buyurtmani qabul qilish', 'Принять заказ')} bg="#fff" fg={G} busy={busy === 'accept'} onPress={() => act('accept', () => taxiDriver.accept(o.id))} />
-          <Btn title={L('Rad etish', 'Отказаться')} bg="transparent" border="#fff" busy={busy === 'refuse'} onPress={() => act('refuse', () => taxiDriver.refuse(o.id))} />
-        </View>
-      </ScrollView>
+          {err}
+          <CountBtn title={L('Qabul qilish', 'Принять заказ')} left={left} total={offerSpan.current.total} unit={L('s', 'с')} busy={busy === 'accept'} onPress={() => act('accept', () => taxiDriver.accept(o.id))} />
+        </BottomSheet>
+      </View>
     );
   }
 
@@ -683,89 +702,195 @@ export default function TaxiDriver() {
     );
   }
 
-  // ---- free: on or off the line, a client from the street, the orders anyone may take, the driver's day and balance ----
+  // ---- free: the map with the line switch, the free orders ("Efir"), the driver's orders and day, the profile ----
   const low = me.balance < (me.minBalance ?? -5000);
   const KIND: Record<string, string> = {
     commission: L('Komissiya', 'Комиссия'), topup: L('To‘ldirish', 'Пополнение'), payout: L('To‘lov', 'Выплата'), fine: L('Jarima', 'Штраф'), bonus: L('Mukofot', 'Премия'),
     tax: L('Soliq', 'Налог'), card_income: L('Karta to‘lovi', 'Оплата картой'), manual: L('Tuzatish', 'Правка'),
   };
-  return wrap(
-    <>
-      <Btn big title={me.online ? L('Liniyadan chiqish', 'Сойти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} bg={me.online ? '#fff' : G} fg={me.online ? RED : '#fff'} border={me.online ? RED : undefined} busy={busy === 'online'} onPress={goOnline} />
-      {low && <Box style={{ borderWidth: 2, borderColor: RED }}><Text style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{`${L('Balans past', 'Баланс ниже')} ${money(me.minBalance ?? -5000)}: ${L('buyurtmalar kelmaydi. Hisobni operator orqali to‘ldiring.', 'заказы не приходят. Пополните счёт у оператора.')}`}</Text></Box>}
-      {me.online ? (
-        <Box style={{ gap: 4 }}>
-          <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{L('Buyurtma kutilmoqda…', 'Ожидание заказа…')}</Text>
-          <Small>{L('Buyurtma eng yaqin bo‘sh haydovchiga o‘zi keladi: telefon jiringlaydi, ilova orqa fonda bo‘lsa ham.', 'Заказ сам придёт ближайшему свободному водителю: телефон зазвонит, даже если приложение свёрнуто.')}</Small>
-        </Box>
-      ) : (
-        <Box><Small>{L('Buyurtma olish uchun liniyaga chiqing.', 'Чтобы получать заказы, выйдите на линию.')}</Small></Box>
-      )}
-      {me.online && me.canContinue && (
-        <Box style={{ gap: 8, borderWidth: 2, borderColor: G }}>
-          <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Buyurtma', 'Заказ')} ${me.canContinue.id} ${L('yopildi', 'закрыт')} ${hm(me.canContinue.finishedAt)} · ${money(me.canContinue.total)} ${SUM}`}</Text>
-          <Small>{L('Adashib yopdingizmi va mijoz yana ketyaptimi? Davom ettiring: o‘tirish haqi ikkinchi marta olinmaydi.', 'Закрыли по ошибке, а клиент едет дальше? Продолжите: посадка второй раз не берётся.')}</Small>
-          <Btn title={L('Safarni davom ettirish', 'Продолжить поездку')} busy={busy === 'street'} onPress={() => streetTrip(me.canContinue!.id)} />
-        </Box>
-      )}
-      {me.online && <Btn title={L('Yo‘ldan mijoz oldim · taksometrni boshlash', 'Клиент с улицы · включить таксометр')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => Alert.alert(L('Yo‘ldan mijoz', 'Клиент с улицы'), L('Taksometr hozir boshlanadi, tarif bo‘yicha hisoblanadi.', 'Таксометр начнёт считать сейчас, по вашему тарифу.'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Boshlash', 'Начать'), onPress: () => streetTrip() }])} />}
-      {me.online && me.air.length > 0 && <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{L('Efir: bo‘sh buyurtmalar', 'Эфир: свободные заказы')}</Text>}
-      {me.online && me.air.map((a) => (
-        <Box key={a.id} style={{ gap: 8 }}>
-          <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{a.pickup}{a.destination ? ` → ${a.destination}` : ''}</Text>
-          <Small>{`${a.distanceM != null ? `${km(a.distanceM, KM)} · ` : ''}≈ ${money(a.estimate)} ${SUM}`}</Small>
-          <Btn title={L('Olish', 'Взять заказ')} busy={busy === `take${a.id}`} onPress={() => act(`take${a.id}`, () => taxiDriver.accept(a.id))} />
-        </Box>
-      ))}
-      <Box style={{ gap: 10 }}>
-        <Pressable onPress={() => { if (!navPick) installedNavApps().then(setNavHave).catch(() => undefined); setNavPick((v) => !v); }} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
-            <Small>{L('Navigator', 'Навигатор')}</Small>
-            <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{(() => { const a = NAV_APPS.find((x) => x.id === navApp)!; return ru ? a.ru : a.uz; })()}</Text>
+  const air = me.online ? me.air : [];
+  const openLedger = () => taxiDriver.ledger(me.id).then(setLedger).catch(say);
+  const pickTab = (k: Tab) => {
+    setTab(k);
+    if (k === 'orders' && !ledger) openLedger();
+  };
+  const tabs: TabItem<Tab>[] = [
+    { key: 'map', icon: 'map', title: L('Xarita', 'Карта') },
+    { key: 'air', icon: 'list', title: L('Efir', 'Эфир'), badge: air.length },
+    { key: 'orders', icon: 'doc', title: L('Buyurtmalar', 'Заказы') },
+    { key: 'profile', icon: 'user', title: L('Profil', 'Профиль') },
+  ];
+  const todayStrip = (
+    <TodayStrip label={L('BUGUN', 'СЕГОДНЯ')} total={money(me.today?.total ?? 0)} unit={SUM} lines={[`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`]} />
+  );
+  const lowBox = low ? (
+    <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 2, borderColor: RED }}>
+      <Text style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{`${L('Balans past', 'Баланс ниже')} ${money(me.minBalance ?? -5000)}: ${L('buyurtmalar kelmaydi. Hisobni operator orqali to‘ldiring.', 'заказы не приходят. Пополните счёт у оператора.')}`}</Text>
+    </View>
+  ) : null;
+  const pageTitle = (text: string, right?: React.ReactNode) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ color: INK, fontFamily: H, fontSize: 24 }}>{text}</Text>
+      {right}
+    </View>
+  );
+  const page = (children: React.ReactNode) => (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: insets.top + 16, gap: 12, flexGrow: 1 }}>{children}</ScrollView>
+  );
+  const section = (text: string) => <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4, marginTop: 4 }}>{text}</Text>;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: BG }}>
+      {noHead}
+      {tab === 'map' && (
+        <View style={{ flex: 1 }}>
+          <WebMap style={{ flex: 1 }} state={{ markers: here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier', label: '🚕' }] : [], center: BOKA_CENTER, zoom: 14 }} />
+          <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
+            <LineBar online={me.online} status={`${me.online ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')}${me.callsign ? ` · ${me.callsign}` : ''}`} title={me.online ? L('Chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={busy === 'online'} onPress={goOnline} />
+            {lowBox}
+            {error ? <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 10 }}>{err}</View> : null}
           </View>
-          <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{navPick ? L('Tayyor', 'Готово') : L('O‘zgartirish', 'Изменить')}</Text>
-        </Pressable>
-        {navPick &&
-          NAV_APPS.map((a) => {
-            const missing = navHave != null && a.id !== 'tarvuz' && a.id !== 'ask' && !navHave.includes(a.id);
-            return (
-              <Pressable key={a.id} onPress={() => { setNavAppState(a.id); setNavApp(a.id).catch(() => undefined); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 10 }}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: navApp === a.id ? G : '#C9D3CD', alignItems: 'center', justifyContent: 'center' }}>{navApp === a.id ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: G }} /> : null}</View>
-                <Text style={{ flex: 1, color: missing ? MUTE : INK, fontFamily: B6, fontSize: 15 }}>{ru ? a.ru : a.uz}</Text>
-                {missing ? <Small>{L('o‘rnatilmagan', 'не установлен')}</Small> : null}
-              </Pressable>
-            );
-          })}
-        {navPick && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 10 }}>
-            <Text style={{ flex: 1, color: INK, fontFamily: B6, fontSize: 14 }}>{L('Buyurtma qabul qilinganda va safar boshlanganda o‘zi ochilsin', 'Открывать самому, когда заказ принят и когда поездка началась')}</Text>
-            <Switch value={navAuto} onValueChange={(v) => { setNavAutoState(v); setNavAuto(v).catch(() => undefined); }} trackColor={{ true: G, false: '#C9D3CD' }} thumbColor="#fff" />
-          </View>
-        )}
-        {(navApp === 'yandexnavi' || navApp === 'yandexmaps') && (
-          <Small>{L('Yandex boshqa ilovalardan kuniga 5 martagacha ochiladi (xizmatning Yandex kaliti bo‘lmaguncha), keyin yo‘nalish brauzerda ochiladi.', 'Яндекс открывается из других программ до 5 раз в сутки, пока у службы нет своего ключа Яндекса; потом маршрут откроется в браузере.')}</Small>
-        )}
-      </Box>
-      <Box style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><Small>{L('Bugun buyurtmalar', 'Сегодня заказов')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 20 }}>{me.today?.orders ?? 0}</Text></View>
-          <View style={{ flex: 1 }}><Small>{L('Bugun tushum', 'Сегодня выручка')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 20 }}>{money(me.today?.total ?? 0)}</Text></View>
-          <View style={{ flex: 1 }}><Small>{L('Balans', 'Баланс')}</Small><Text style={{ color: low ? RED : INK, fontFamily: B7, fontSize: 20 }}>{money(me.balance)}</Text></View>
+          <BottomSheet style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+            <Text style={{ color: INK, fontFamily: B7, fontSize: 21 }}>{me.online ? L('Yaqin atrofdan buyurtma qidirilmoqda…', 'Ищем заказы рядом…') : L('Siz liniyada emassiz', 'Вы не на линии')}</Text>
+            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14.5, marginTop: -6 }}>
+              {me.online ? L('Buyurtma kelganda telefon jiringlaydi, ilova yopiq bo‘lsa ham.', 'Когда придёт заказ, телефон зазвонит, даже если приложение свёрнуто.') : L('Buyurtma olish uchun yuqoridagi «Liniyaga chiqish» tugmasini bosing.', 'Чтобы получать заказы, нажмите «Выйти на линию» наверху.')}
+            </Text>
+            {todayStrip}
+            {me.online && me.canContinue && (
+              <View style={{ gap: 8, borderWidth: 2, borderColor: G, borderRadius: 16, padding: 12 }}>
+                <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Buyurtma', 'Заказ')} ${me.canContinue.id} ${L('yopildi', 'закрыт')} ${hm(me.canContinue.finishedAt)} · ${money(me.canContinue.total)} ${SUM}`}</Text>
+                <Small>{L('Adashib yopdingizmi va mijoz yana ketyaptimi? Davom ettiring: o‘tirish haqi ikkinchi marta olinmaydi.', 'Закрыли по ошибке, а клиент едет дальше? Продолжите: посадка второй раз не берётся.')}</Small>
+                <Btn title={L('Safarni davom ettirish', 'Продолжить поездку')} busy={busy === 'street'} onPress={() => streetTrip(me.canContinue!.id)} />
+              </View>
+            )}
+            {me.online && <Btn title={L('Yo‘ldan mijoz oldim · taksometr', 'Клиент с улицы · таксометр')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => Alert.alert(L('Yo‘ldan mijoz', 'Клиент с улицы'), L('Taksometr hozir boshlanadi, tarif bo‘yicha hisoblanadi.', 'Таксометр начнёт считать сейчас, по вашему тарифу.'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Boshlash', 'Начать'), onPress: () => streetTrip() }])} />}
+          </BottomSheet>
         </View>
-        <Small>{`${L('Tarif', 'Тариф')} «${tariff.name}» · ${L('xizmat komissiyasi', 'комиссия службы')} ${me.commissionPercent}%${me.commissionFixed ? ` + ${money(me.commissionFixed)}` : ''}`}</Small>
-        <Btn title={ledger ? L('Amallarni yopish', 'Скрыть операции') : L('Balans amallari', 'Операции по балансу')} bg="transparent" fg={G} onPress={() => (ledger ? setLedger(null) : taxiDriver.ledger(me.id).then(setLedger).catch(say))} />
-        {ledger?.slice(0, 25).map((x, i) => (
-          <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: LINE, paddingTop: 6 }}>
-            <View style={{ flex: 1 }}><Text style={{ color: INK, fontFamily: B6, fontSize: 13 }}>{`${KIND[x.kind] ?? x.kind}${x.orderId ? ` · ${x.orderId}` : ''}`}</Text><Small>{`${new Date(x.at).toLocaleDateString('ru-RU')} ${hm(x.at)}${x.note ? ` · ${x.note}` : ''}`}</Small></View>
-            <Text style={{ color: x.amount < 0 ? RED : G, fontFamily: B7, fontSize: 14 }}>{`${x.amount > 0 ? '+' : ''}${money(x.amount)}`}</Text>
-          </View>
-        ))}
-        {ledger && !ledger.length ? <Small>{L('Hali amallar yo‘q', 'Операций пока нет')}</Small> : null}
-      </Box>
-      <View style={{ marginTop: 'auto' }}>
-        <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center' }}>{`${L('Taksometr', 'Таксометр')} ${PRO_BUILD}`}</Text>
-        <Btn title={L('Chiqish', 'Выйти из аккаунта водителя')} bg="transparent" fg={MUTE} onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])} />
-      </View>
-    </>,
+      )}
+
+      {tab === 'air' &&
+        page(
+          <>
+            {pageTitle(L('Efir', 'Эфир'), air.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${air.length}`}</Text></View> : undefined)}
+            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -6 }}>{L('Bo‘sh buyurtmalar. Kim birinchi bossa, o‘sha oladi.', 'Свободные заказы. Кто первый нажал, тот взял.')}</Text>
+            {err}
+            {!me.online && <Box><Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')}</Text></Box>}
+            {me.online && !air.length && <Box><Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Hozircha bo‘sh buyurtma yo‘q. Ro‘yxat o‘zi yangilanadi.', 'Свободных заказов пока нет. Список обновляется сам.')}</Text></Box>}
+            {air.map((a) => {
+              // minutes of the way: by the straight distance at a town speed of 30 km/h (the server gives metres, not minutes)
+              const min = a.distanceM == null ? null : Math.max(1, Math.round(a.distanceM / 500));
+              return (
+                <FeedCard
+                  key={a.id}
+                  price={a.estimate == null ? '—' : `≈ ${money(a.estimate)}`}
+                  unit={SUM}
+                  eta={min == null ? null : `≈ ${min} ${L('daq', 'мин')}`}
+                  title={`${a.pickup}${a.destination ? ` → ${a.destination}` : ''}`}
+                  sub={a.distanceM == null ? null : `${L('Yo‘lovchi sizdan', 'Пассажир от вас в')} ${km(a.distanceM, KM)}`}
+                  button={L('Olish', 'Взять')}
+                  busy={busy === `take${a.id}`}
+                  onPress={() => act(`take${a.id}`, () => taxiDriver.accept(a.id))}
+                />
+              );
+            })}
+          </>,
+        )}
+
+      {tab === 'orders' &&
+        page(
+          <>
+            {pageTitle(L('Buyurtmalarim', 'Мои заказы'))}
+            {err}
+            {section(L('HOZIR', 'СЕЙЧАС'))}
+            <Box><Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{me.online ? L('Hozir buyurtma yo‘q. Kelishi bilan shu yerda va xaritada ko‘rinadi.', 'Сейчас заказа нет. Как только придёт, он появится здесь и на карте.') : L('Siz liniyada emassiz.', 'Вы не на линии.')}</Text></Box>
+            {section(L('BUGUN', 'СЕГОДНЯ'))}
+            {todayStrip}
+            {me.canContinue && (
+              <Box style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Oxirgi buyurtma', 'Последний заказ')} ${me.canContinue.id}`}</Text>
+                  <Small>{`${L('yopildi', 'закрыт')} ${hm(me.canContinue.finishedAt)}`}</Small>
+                </View>
+                <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`${money(me.canContinue.total)} ${SUM}`}</Text>
+              </Box>
+            )}
+            {section(L('BALANS AMALLARI', 'ОПЕРАЦИИ ПО БАЛАНСУ'))}
+            <Box style={{ gap: 6 }}>
+              {!ledger ? <ActivityIndicator color={G} /> : null}
+              {ledger?.slice(0, 25).map((x, i) => (
+                <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: i ? 1 : 0, borderTopColor: LINE, paddingTop: i ? 6 : 0 }}>
+                  <View style={{ flex: 1 }}><Text style={{ color: INK, fontFamily: B6, fontSize: 14 }}>{`${KIND[x.kind] ?? x.kind}${x.orderId ? ` · ${x.orderId}` : ''}`}</Text><Small>{`${new Date(x.at).toLocaleDateString('ru-RU')} ${hm(x.at)}${x.note ? ` · ${x.note}` : ''}`}</Small></View>
+                  <Text style={{ color: x.amount < 0 ? RED : G, fontFamily: B7, fontSize: 15 }}>{`${x.amount > 0 ? '+' : ''}${money(x.amount)}`}</Text>
+                </View>
+              ))}
+              {ledger && !ledger.length ? <Small>{L('Hali amallar yo‘q', 'Операций пока нет')}</Small> : null}
+            </Box>
+          </>,
+        )}
+
+      {tab === 'profile' &&
+        page(
+          <>
+            {pageTitle(L('Profil', 'Профиль'))}
+            {err}
+            <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#fff', fontFamily: B7, fontSize: 20 }}>{me.name.split(/\s+/).map((p) => p[0] ?? '').join('').slice(0, 2).toUpperCase()}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{me.name}</Text>
+                <Small>{[L('Haydovchi', 'Водитель'), me.car, me.callsign].filter(Boolean).join(' · ')}</Small>
+              </View>
+            </Box>
+            <Box style={{ gap: 10 }}>
+              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('DAROMAD · BUGUN', 'ЗАРАБОТОК · СЕГОДНЯ')}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: -6 }}>
+                <Text style={{ color: G, fontFamily: H, fontSize: 30 }}>{money(me.today?.total ?? 0)}</Text>
+                <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{SUM}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Buyurtmalar', 'Заказов')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{me.today?.orders ?? 0}</Text></View>
+                <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Balans', 'Баланс')}</Small><Text style={{ color: low ? RED : INK, fontFamily: B7, fontSize: 19 }}>{money(me.balance)}</Text></View>
+              </View>
+              <Small>{`${L('Tarif', 'Тариф')} «${tariff.name}» · ${L('xizmat komissiyasi', 'комиссия службы')} ${me.commissionPercent}%${me.commissionFixed ? ` + ${money(me.commissionFixed)}` : ''}`}</Small>
+            </Box>
+            {lowBox}
+            <Box style={{ paddingVertical: 4 }}>
+              <View style={{ marginTop: -1 }}>
+                <Row title={L('Navigator', 'Навигатор')} value={(() => { const a = NAV_APPS.find((x) => x.id === navApp)!; return ru ? a.ru : a.uz; })()} onPress={() => { if (!navPick) installedNavApps().then(setNavHave).catch(() => undefined); setNavPick((v) => !v); }} />
+              </View>
+              {navPick &&
+                NAV_APPS.map((a) => {
+                  const missing = navHave != null && a.id !== 'tarvuz' && a.id !== 'ask' && !navHave.includes(a.id);
+                  return (
+                    <Pressable key={a.id} onPress={() => { setNavAppState(a.id); setNavApp(a.id).catch(() => undefined); }} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: LINE }}>
+                      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: navApp === a.id ? G : '#C9D3CD', alignItems: 'center', justifyContent: 'center' }}>{navApp === a.id ? <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: G }} /> : null}</View>
+                      <Text style={{ flex: 1, color: missing ? MUTE : INK, fontFamily: B6, fontSize: 15 }}>{ru ? a.ru : a.uz}</Text>
+                      {missing ? <Small>{L('o‘rnatilmagan', 'не установлен')}</Small> : null}
+                    </Pressable>
+                  );
+                })}
+              {navPick && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: LINE, paddingVertical: 10 }}>
+                  <Text style={{ flex: 1, color: INK, fontFamily: B6, fontSize: 14 }}>{L('Buyurtma qabul qilinganda va safar boshlanganda o‘zi ochilsin', 'Открывать самому, когда заказ принят и когда поездка началась')}</Text>
+                  <Switch value={navAuto} onValueChange={(v) => { setNavAutoState(v); setNavAuto(v).catch(() => undefined); }} trackColor={{ true: G, false: '#C9D3CD' }} thumbColor="#fff" />
+                </View>
+              )}
+              {navPick && (navApp === 'yandexnavi' || navApp === 'yandexmaps') && (
+                <View style={{ paddingBottom: 10 }}><Small>{L('Yandex boshqa ilovalardan kuniga 5 martagacha ochiladi (xizmatning Yandex kaliti bo‘lmaguncha), keyin yo‘nalish brauzerda ochiladi.', 'Яндекс открывается из других программ до 5 раз в сутки, пока у службы нет своего ключа Яндекса; потом маршрут откроется в браузере.')}</Small></View>
+              )}
+              <Row title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
+            </Box>
+            <Pressable
+              onPress={() => Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])}
+              style={({ pressed }) => ({ height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: '#D5DDD8', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+            >
+              <Text style={{ color: RED, fontFamily: B7, fontSize: 16 }}>{L('Akkauntdan chiqish', 'Выйти из аккаунта')}</Text>
+            </Pressable>
+            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center', marginTop: 'auto' }}>{`${L('Taksometr', 'Таксометр')} ${PRO_BUILD}`}</Text>
+          </>,
+        )}
+      <TabBar tabs={tabs} value={tab} onChange={pickTab} inset={insets.bottom} />
+    </View>
   );
 }
