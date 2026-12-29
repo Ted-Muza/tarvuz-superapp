@@ -48,7 +48,7 @@ module.exports = ({ config }) => {
     Array.isArray(p) && p[0] === 'expo-location' ? [p[0], { ...p[1], isAndroidForegroundServiceEnabled: true }] : p,
   );
   // A courier's offer rings with its own long sound (the same file as in the separate Tarvuz Kuryer app).
-  plugins.push(['expo-notifications', { color: '#0F4D2E', sounds: ['./assets/offer_alert_long.wav'] }]);
+  plugins.push(['expo-notifications', { color: '#0F4D2E', sounds: ['./assets/offer_alert_long.wav', './assets/order_cancelled.wav'] }], './plugins/offer-alert.js');
   const permissions = [...new Set([...(config.android?.permissions ?? []), 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION', 'POST_NOTIFICATIONS', 'WAKE_LOCK'])];
   const push = firebaseFor('uz.tarvuz.pro');
   return withNavigatorQueries({
