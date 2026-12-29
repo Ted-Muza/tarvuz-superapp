@@ -111,6 +111,9 @@ export const taxiDriver = {
   setBreak: (id: number, on: boolean) => call(`drivers/${id}/break`, 'POST', { on, reason: 'delivery' }),
   past: (before?: number) => call<PastOrder[]>(`drivers/me/orders${before ? `?before=${before}` : ''}`),
   week: () => call<WeekDay[]>('drivers/me/week'),
+  /** where a push for this driver goes: this phone */
+  device: (pushToken: string) => call('drivers/me/device', 'POST', { token: pushToken }),
+  forgetDevice: (pushToken: string) => call('drivers/me/device/forget', 'POST', { token: pushToken }),
   accept: (orderId: number) => call(`orders/${orderId}/accept`, 'POST', {}),
   refuse: (orderId: number, reason = 'Отказ водителя') => call(`orders/${orderId}/refuse`, 'POST', { reason }),
   /** A client picked up on the street, or the continuation of an order closed by mistake. */

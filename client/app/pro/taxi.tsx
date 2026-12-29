@@ -9,9 +9,10 @@ import { useL } from '@/l';
 import { activeTimeSurcharges, BOKA, calculate, calculateContinuation, measure, MeterResult, pointInPolygon, Receipt, Tariff, tariffFromJson } from '@/taxi-meter/core';
 import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, NavPoint, openExternalNav, setNavApp, setNavAuto } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
-import { askNotify, goneWords, notifyLost, notifyOrder, releaseHeld, watchHeld } from '@/taxi-meter/notify';
+import { askNotify, goneWords, notifyLost, notifyOrder, releaseHeld, tookOrder, watchHeld } from '@/taxi-meter/notify';
+import { showGiven } from '@/kuryer/notify';
 import { stopOffer } from '@/offer-alert';
-import { askPhone, usePhoneLacks } from '@/phone-permissions';
+import { askPhone, lackWords, usePhoneLacks } from '@/phone-permissions';
 import { IS_PRO, PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
@@ -204,7 +205,9 @@ export default function TaxiDriver() {
         stopOffer(`taxi:${rang.current}`); // only its own: a delivery may be ringing
         rang.current = null;
       }
-      for (const id of await watchHeld(m)) {
+      const { gone: lost, given } = await watchHeld(m);
+      if (given) showGiven(`taxi-${given}`, '', '', 'tarvuzpro://pro/taxi', false);
+      for (const id of lost) {
         const gone = goneWords(id, await taxiDriver.past().catch(() => null), ruRef.current);
         if (!gone) continue;
         void notifyLost(...gone);
@@ -419,6 +422,8 @@ export default function TaxiDriver() {
     stopOffer();
     // his own doing: the order that disappears after it has not been cancelled
     const back = ['finish', 'refuse', 'noshow'].includes(key) && meRef.current?.order ? releaseHeld(meRef.current.order.id) : null;
+    const taken = key === 'accept' ? [meRef.current?.order, meRef.current?.next].find((x) => x?.state === 'offered')?.id : key.startsWith('take') ? Number(key.slice(4)) : 0;
+    if (taken) tookOrder(taken);
     try {
       await fn();
       newest.current = asking.current + 1;
@@ -467,7 +472,7 @@ export default function TaxiDriver() {
   }, [taking2, me]);
   // what the phone must allow is asked once, by the phone's own questions
   useEffect(() => {
-    if (signed) void askPhone(L);
+    if (signed) void askPhone();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signed]);
 
@@ -1041,8 +1046,8 @@ export default function TaxiDriver() {
           <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
             <LineBar online={me.online} status={lineText} title={me.online ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} short={me.online ? L('Chiqish', 'Уйти') : L('Boshlash', 'Выйти')} busy={busy === 'online'} onPress={goOnline} />
             {lacks && (
-              <Pressable onPress={() => void askPhone(L, true)} accessibilityRole="button" style={{ backgroundColor: AMBER_BG, borderRadius: 14, padding: 12 }}>
-                <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 14 }}>{lacks === 'bell' ? L('Telefon jiringlamaydi: bildirishnomalar o‘chiq. Yoqish uchun bosing', 'Телефон не зазвонит: уведомления выключены. Нажмите, чтобы включить') : L('Joylashuv o‘chiq: buyurtma kelmaydi. Yoqish uchun bosing', 'Место выключено: заказы не придут. Нажмите, чтобы включить')}</Text>
+              <Pressable onPress={() => router.push('/pro/phone')} accessibilityRole="button" style={{ backgroundColor: AMBER_BG, borderRadius: 14, padding: 12 }}>
+                <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 14 }}>{lackWords(lacks, L)}</Text>
               </Pressable>
             )}
             {lowBox}
@@ -1299,7 +1304,7 @@ export default function TaxiDriver() {
               )}
               <Row icon="swap" title={L('Ish rejimi', 'Режим работы')} value={L('Taksi haydovchisi', 'Водитель такси')} onPress={() => router.replace({ pathname: '/pro/enter', params: { choose: '1' } })} />
               <Row icon="help" title={L('Dispetcher', 'Диспетчер')} value={DISPATCHER} onPress={help} />
-              <Row icon="power" title={L('Telefon ruxsatlari', 'Разрешения телефона')} onPress={() => void askPhone(L, true)} />
+              <Row icon="power" title={L('Telefon ruxsatlari', 'Разрешения телефона')} onPress={() => router.push('/pro/phone')} />
               <Row icon="globe" title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
             </Box>
             <Pressable

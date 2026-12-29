@@ -13,22 +13,31 @@ type Native = {
   showCard(offer: string): void;
   hideCard(): void;
   session(api: string, token: string, ru: boolean, offset: number): void;
-  status(): { overlay?: boolean; fullScreen?: boolean; battery?: boolean; xiaomi?: boolean };
+  taxiSession(api: string, token: string, ru: boolean): void;
+  /** popup, lock: Xiaomi's own switches; null — the phone does not tell */
+  status(): { sdk?: number; overlay?: boolean; fullScreen?: boolean; battery?: boolean; xiaomi?: boolean; popup?: boolean | null; lock?: boolean | null };
+  openDetails(): boolean;
+  openBell(): boolean;
+  play(sound: string): void;
+  test(offer: string, delayMs: number): void;
   askBattery(): boolean;
   openOverlay(): boolean;
   openFullScreen(): boolean;
   openXiaomi(): boolean;
 };
-export const phone = requireOptionalNativeModule<Native>('TarvuzOffer');
+export const phone = requireOptionalNativeModule<Native>('TarvuzOffer') ?? (globalThis as { tarvuzOfferStandIn?: Native }).tarvuzOfferStandIn ?? null; // the stand-in: the browser checks
 export const offerCard = !!phone;
 
 /** The language chosen in the app, also for the background service (it has no screens). Call after hydrateStorage. */
 export const inRussian = () => storage.getItem('delivery_mini_app_locale') === 'ru';
 
+/** Each kind of order is told by ear (scripts/make-sounds.py). */
+export type Sound = 'order' | 'taxi' | 'free' | 'given';
 export type OfferShown = {
   /** 'go:<offer id>' or 'taxi:<order id>' */
   id: string;
   title: string;
+  sound: Sound;
   sum?: string;
   place?: string;
   /** by this phone's clock, ms */
@@ -39,6 +48,8 @@ export type OfferShown = {
   card: boolean;
   acceptUrl: string;
   openUrl: string;
+  /** an order that is his already is only opened: no "skip" */
+  given?: boolean;
   declineUrl?: string;
   declineBody?: string;
   token?: string | null;
@@ -49,17 +60,24 @@ let last: { id: string; until: number; json: string } | null = null;
 if (phone)
   AppState.addEventListener('change', (state) => {
     try {
-      if (state === 'active') phone?.hideCard();
+      if (state === 'active') {
+        phone?.hideCard();
+        if (last?.id.startsWith('given:')) stopOffer(last.id); // he has come to look at it
+      }
       else if (state === 'background' && last && last.until > Date.now()) phone?.showCard(last.json);
     } catch {
       /* the signal goes on without the card */
     }
   });
 
+const words = (given?: boolean) => {
+  const ru = inRussian();
+  return { accept: given ? (ru ? 'Открыть' : 'Ochish') : ru ? 'Принять' : 'Qabul qilish', decline: given ? '' : ru ? 'Пропустить' : 'O‘tkazib yuborish', seconds: ru ? 'с' : 's' };
+};
+
 /** Shown and rung once for an id, whoever calls first (the screen, the service, a push). */
 export function showOffer(o: OfferShown): void {
-  const ru = inRussian();
-  const json = JSON.stringify({ ...o, token: o.token ?? '', accept: ru ? 'Принять' : 'Qabul qilish', decline: ru ? 'Пропустить' : 'O‘tkazib yuborish', seconds: ru ? 'с' : 's' });
+  const json = JSON.stringify({ ...o, token: o.token ?? '', ...words(o.given) });
   try {
     if (phone?.show(json)) last = { id: o.id, until: o.expiresAt, json };
   } catch {
@@ -84,4 +102,13 @@ export function offerSession(api: string, token: string, ru: boolean, clockOffse
   } catch {
     /* no module */
   }
+}
+
+/** The check from the profile: a card as of a real order in `seconds`, over whatever is on the screen by then. */
+export function testOffer(seconds: number): void {
+  const ru = inRussian();
+  phone?.test(
+    JSON.stringify({ sound: 'order', title: ru ? 'Проверка' : 'Sinov', sum: ru ? '9 000 сум' : '9 000 so‘m', place: ru ? 'Так выглядит новый заказ' : 'Yangi buyurtma shunday ko‘rinadi', insist: true, acceptUrl: 'tarvuzpro://pro/phone?ok=1', openUrl: 'tarvuzpro://pro/phone?ok=1', ...words() }),
+    seconds * 1000,
+  );
 }

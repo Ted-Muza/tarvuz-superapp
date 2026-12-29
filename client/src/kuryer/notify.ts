@@ -19,11 +19,14 @@ import { offerCard, OfferShown, showOffer, stopOffer } from '@/offer-alert';
  * push then has the phone's ordinary sound — and a cancelled order has a channel of its own.
  */
 export const URGENT = 'urgent';
-export const CANCELLED = 'order-cancelled-v1';
+export const CANCELLED = 'order-cancelled-v2';
+/** The address or the point of an order has been changed. */
+export const CHANGED = 'order-changed-v1';
 export const ORDERS = 'orders';
 export const NEW_ORDER = 'new-orders-v2';
 const OFFER_SOUND = 'offer_alert_long.wav';
 const CANCEL_SOUND = 'order_cancelled.wav';
+const CHANGED_SOUND = 'order_changed.wav';
 /** The channel the test builds of December rang on; removed, its job is URGENT's now. */
 const OLD_CHANNEL = 'courier-offers';
 
@@ -52,6 +55,15 @@ export async function channels(): Promise<void> {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       lightColor: '#D62839',
     });
+    await Notifications.setNotificationChannelAsync(CHANGED, {
+      name: 'Manzil o‘zgardi / Адрес изменён',
+      importance: Notifications.AndroidImportance.MAX,
+      sound: CHANGED_SOUND,
+      enableVibrate: true,
+      vibrationPattern: [0, 200, 150, 200],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      lightColor: '#0a4f3c',
+    });
     await Notifications.setNotificationChannelAsync(NEW_ORDER, {
       name: 'Yangi buyurtmalar / Новые заказы',
       importance: Notifications.AndroidImportance.MAX,
@@ -71,6 +83,7 @@ export async function channels(): Promise<void> {
       lightColor: '#0a4f3c',
     });
     await Notifications.deleteNotificationChannelAsync(URGENT).catch(() => undefined);
+    await Notifications.deleteNotificationChannelAsync('order-cancelled-v1').catch(() => undefined);
     await Notifications.deleteNotificationChannelAsync(OLD_CHANNEL).catch(() => undefined);
   } catch {
     channelsReady = false; // tried again with the next notification
@@ -96,6 +109,11 @@ export async function ringCancelled(title: string, body: string, data: Record<st
   });
 }
 
+/** The dispatcher has given him an order: the same card over other apps as for an offer, with "open" instead of "take". */
+export function showGiven(id: string, title: string, place: string, url: string, card: boolean, now = Date.now()): void {
+  showOffer({ id: `given:${id}`, sound: 'given', title, place, given: true, expiresAt: now + 30000, insist: card, card, acceptUrl: url, openUrl: url });
+}
+
 /** The offer is answered or gone: its ring stops at once, wherever it came from. Without an id: every ring of an offer. */
 export async function hushOffer(offerId?: string): Promise<void> {
   stopOffer(offerId ? `go:${offerId}` : null);
@@ -111,11 +129,11 @@ export async function hushOffer(offerId?: string): Promise<void> {
 }
 
 /** A courier notification with the ordinary sound: something to know, nothing to answer within seconds. */
-export async function note(title: string, body: string, data: Record<string, string> = {}): Promise<void> {
+export async function note(title: string, body: string, data: Record<string, string> = {}, changed = false): Promise<void> {
   await channels();
   await Notifications.scheduleNotificationAsync({
-    content: { title, body, sound: 'default', data: { type: 'courier', ...data } },
-    trigger: Platform.OS === 'android' ? { channelId: ORDERS } : null,
+    content: { title, body, sound: changed ? CHANGED_SOUND : 'default', data: { type: 'courier', ...data } },
+    trigger: Platform.OS === 'android' ? { channelId: changed ? CHANGED : ORDERS } : null,
   });
 }
 
@@ -237,7 +255,7 @@ export async function orderNoticed(title: string, body: string, data: Record<str
     await lookInShade();
     if (pushed.order >= now - ORDER_PUSH_MS) return;
   }
-  await (kind === 'changed' ? note : ring)(title, body, data).catch(() => undefined);
+  await (kind === 'changed' ? note(title, body, data, true) : ring(title, body, data)).catch(() => undefined);
 }
 
 /** The end of an order is said once: by the screen that shows it or by the service that watches his deliveries. */

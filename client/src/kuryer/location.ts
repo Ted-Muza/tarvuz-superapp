@@ -6,7 +6,8 @@ import { hubHas, hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { api, ApiError, getToken } from './api';
 import { clockOffset, restoreClock } from './clock';
 import { cardOf } from './alert';
-import { channels, firstWord, hushOffer, note, offerNoticed, orderNoticed } from './notify';
+import { inRussian, offerCard } from '@/offer-alert';
+import { channels, firstWord, hushOffer, note, offerNoticed, orderNoticed, showGiven } from './notify';
 import type { Offer } from './steps';
 import { add, clear, fixTime, flush, forget, lastPoint, send, sift, Sift } from './track';
 
@@ -42,7 +43,7 @@ export function setShiftScreen(inFront: boolean): void {
 
 /** The offer the service has rung for, while it is still open. */
 let ringing: string | null = null;
-type Watched = Record<string, { status: string; name: string; rung?: boolean }>;
+type Watched = Record<string, { status: string; name: string; rung?: boolean; /** first seen, ms */ at?: number }>;
 
 /** An order the courier is taking himself on this phone: kept among the watched ones under this state until it is his. */
 const TAKING = 'TAKING';
@@ -66,7 +67,7 @@ export async function willTake(orderId: string, name = '', now = Date.now()): Pr
 }
 
 /**
- * The courier's open deliveries, looked at every 15 seconds. The phone rings when an order he did not take himself is
+ * The courier's open deliveries, looked at every 5 seconds. The phone rings when an order he did not take himself is
  * among them — the dispatcher gave it to him, or passed him another courier's — and when an order he had is cancelled or
  * taken from him: he must not drive to the restaurant for nothing. Where the server's push has just said it, the phone
  * does not say it again.
@@ -76,7 +77,7 @@ async function watchDeliveries(now: number): Promise<void> {
   const raw = await AsyncStorage.getItem(WATCH);
   const before: Watched | null = raw ? JSON.parse(raw) : null;
   const open: Watched = {};
-  for (const d of list) open[d.order.id] = { status: d.order.status, name: d.order.partner?.name ?? '', rung: before?.[d.order.id]?.rung };
+  for (const d of list) open[d.order.id] = { status: d.order.status, name: d.order.partner?.name ?? '', rung: before?.[d.order.id]?.rung, at: before?.[d.order.id]?.at ?? now };
   for (const [id, at] of taking) if (now - at > TAKING_MS || now < at) taking.delete(id);
   const rings: [string, string, Record<string, string>, 'gone'?][] = [];
   if (before) {
@@ -85,8 +86,8 @@ async function watchDeliveries(now: number): Promise<void> {
         // not among his deliveries a moment ago, and not an offer he answered himself: the office put it on him
         d.rung = true;
         rings.push(['Sizga buyurtma biriktirildi · Вам назначен заказ', d.name, { orderId: id }]);
-      } else if (d.status === 'ASSIGNED' && before[id]?.status === 'ASSIGNED' && !d.rung) {
-        // still waiting for his "accept" at the second look (an offer he took himself passes this state in a moment)
+      } else if (d.status === 'ASSIGNED' && before[id]?.status === 'ASSIGNED' && !d.rung && now - (d.at ?? now) >= 12000) {
+        // still waiting for his "accept" after a while (an offer he took himself passes this state in a moment)
         d.rung = true;
         rings.push(['Sizga buyurtma biriktirildi · Вам назначен заказ', d.name, { orderId: id }]);
       }
@@ -115,7 +116,13 @@ async function watchDeliveries(now: number): Promise<void> {
     }
   }
   await AsyncStorage.setItem(WATCH, JSON.stringify(open));
-  for (const [title, body, data, gone] of rings) await orderNoticed(title, body, data, now, gone);
+  const front = AppState.currentState === 'active';
+  for (const [title, body, data, gone] of rings) {
+    if (offerCard && !gone) {
+      const id = data.orderId;
+      showGiven(id, inRussian() ? 'Диспетчер дал вам заказ' : 'Dispetcher sizga buyurtma berdi', body, `tarvuzpro://pro/courier?order=${encodeURIComponent(id)}`, !front, now);
+    } else await orderNoticed(title, body, data, now, gone);
+  }
 }
 
 const sendRoad = oneAtATime(20000);
@@ -177,7 +184,7 @@ onFixes('courier', async (locations) => {
       await offerNoticed(offer.id, 'Yangi buyurtma · Новый заказ', [order?.branch?.partner?.name, order?.total].filter(Boolean).join(' · '), Date.now(), cardOf(offer, AppState.currentState !== 'active'));
     });
   }
-  if (now - lastDeliveries >= 15000) {
+  if (now - lastDeliveries >= 5000) {
     lastDeliveries = now;
     askDeliveries(now, () => watchDeliveries(Date.now()));
   }

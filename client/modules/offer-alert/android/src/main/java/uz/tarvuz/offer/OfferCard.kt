@@ -76,7 +76,8 @@ object OfferCard {
       card.addView(b, row(top, dp(height)))
     }
     button(offer.optString("accept", "OK"), "#0F4D2E", "#FFFFFF", 62, 16, onAccept)
-    button(offer.optString("decline", "X"), "#FBE6E8", "#B3202F", 50, 10, onDecline)
+    val skip = offer.optString("decline")
+    if (skip.isNotEmpty()) button(skip, "#FBE6E8", "#B3202F", 50, 10, onDecline)
 
     val handler = Handler(Looper.getMainLooper())
     val tick = object : Runnable {

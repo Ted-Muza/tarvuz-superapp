@@ -6,6 +6,7 @@ import { dropTrack, hasLocationPermission, startLocationUpdates, stopLocationUpd
 import { forgetPush, registerPush } from '@/kuryer/push';
 import { Offer, shopOf, splitOffers } from '@/kuryer/steps';
 import { stopOnline } from '@/taxi-meter/online';
+import { forgetTaxiPush } from '@/taxi-meter/push';
 import { driverLogout, driverToken, DriverState, TaxiError, taxiDriver } from '@/taxiDriver';
 
 /**
@@ -215,5 +216,6 @@ export async function signOutDriver(): Promise<void> {
   if (me?.order) throw new TaxiError('TAXI_ORDER', 409);
   if (me?.online && !me.order) await taxiDriver.online(me.id, false).catch(() => undefined);
   await stopOnline().catch(() => undefined);
+  await forgetTaxiPush();
   await driverLogout();
 }

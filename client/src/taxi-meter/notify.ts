@@ -50,7 +50,7 @@ export async function notifyOrder(o: TaxiOffer): Promise<void> {
   try {
     if (offerCard)
       return showOffer({
-        id: `taxi:${o.id}`, title: o.title, sum: o.sum, place: o.place,
+        id: `taxi:${o.id}`, sound: 'taxi', title: o.title, sum: o.sum, place: o.place,
         expiresAt: Date.now() + Math.max(1, o.leftS ?? 15) * 1000,
         insist: true, card: o.card,
         acceptUrl: `tarvuzpro://pro/taxi?accept=${o.id}`, openUrl: 'tarvuzpro://pro/taxi',
@@ -75,16 +75,21 @@ let held: number[] | undefined; // undefined: not read from the disk yet
 const own = new Set<number>();
 type Holding = { order?: { id: number; state: string } | null; next?: { id: number; state: string } | null };
 
-/** Called with every answer of the server: the orders he held a moment ago and does not hold now. */
-export async function watchHeld(me: Holding): Promise<number[]> {
+/** He has pressed "take": the order that becomes his is not one the dispatcher has given. */
+const took = new Set<number>();
+export const tookOrder = (orderId: number) => void took.add(orderId);
+
+/** Called with every answer of the server. gone: the orders he held a moment ago and does not hold now; given: one the dispatcher has put on him. */
+export async function watchHeld(me: Holding): Promise<{ gone: number[]; given: number | null }> {
   if (!held) held = (JSON.parse((await AsyncStorage.getItem(HELD).catch(() => null)) || '[]') as number[]) ?? [];
   const before = held;
   // an answer asked a moment before he took the order still calls it "offered": it is his all the same
   const now = [me.order, me.next].flatMap((o) => (o && (o.state !== 'offered' || before.includes(o.id)) ? [o.id] : []));
-  if (now.join() === before.join()) return [];
+  if (now.join() === before.join()) return { gone: [], given: null };
   held = now;
   await AsyncStorage.setItem(HELD, JSON.stringify(now)).catch(() => undefined);
-  return before.filter((id) => !now.includes(id) && !own.has(id));
+  const fresh = [me.order, me.next].find((o) => o?.state === 'assigned' && !before.includes(o.id) && !took.has(o.id));
+  return { gone: before.filter((id) => !now.includes(id) && !own.has(id)), given: fresh?.id ?? null };
 }
 
 /** He is finishing, refusing or closing it himself. Gives back the way to take it back when the server has not agreed. */

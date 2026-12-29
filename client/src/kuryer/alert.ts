@@ -37,6 +37,7 @@ export function cardOf(offer: Offer, card: boolean): Omit<OfferShown, 'id' | 'ti
     sum: pay != null ? `${money(pay)} ${ru ? 'сум' : 'so‘m'}` : '',
     place: [shopOf(o, ru).name, dropOf(o, ru).main].filter(Boolean).join(' → '),
     expiresAt: offer.pool ? Math.min(ends, Date.now() + 25000) : ends,
+    sound: offer.pool ? 'free' : 'order',
     insist: !offer.pool,
     card,
     acceptUrl: `tarvuzpro://pro/courier?accept=${encodeURIComponent(offer.id)}`,

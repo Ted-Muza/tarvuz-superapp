@@ -1,11 +1,13 @@
 package uz.tarvuz.offer
 
+import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -28,14 +30,28 @@ class OfferAlertModule : Module() {
 
   private fun mine(): Uri = Uri.parse("package:${context?.packageName}")
 
-  private fun status(): Map<String, Boolean> {
+  /** Xiaomi's own switches have no public name: read by their numbers. null: this phone does not tell. */
+  private fun miui(op: Int): Boolean? = try {
+    val c = context
+    val ops = c?.getSystemService(AppOpsManager::class.java)
+    val m = AppOpsManager::class.java.getMethod("checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
+    if (ops == null) null else (m.invoke(ops, op, Process.myUid(), c.packageName) as Int) == AppOpsManager.MODE_ALLOWED
+  } catch (e: Throwable) {
+    null
+  }
+
+  private fun status(): Map<String, Any?> {
     val c = context ?: return emptyMap()
     val full = Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() != false
+    val xiaomi = listOf("xiaomi", "redmi", "poco").contains(Build.MANUFACTURER.lowercase())
     return mapOf(
+      "sdk" to Build.VERSION.SDK_INT,
+      "popup" to if (xiaomi) miui(10021) else true,
+      "lock" to if (xiaomi) miui(10020) else true,
       "overlay" to OfferAlert.canDraw(c),
       "fullScreen" to full,
       "battery" to (c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) != false),
-      "xiaomi" to listOf("xiaomi", "redmi", "poco").contains(Build.MANUFACTURER.lowercase()),
+      "xiaomi" to xiaomi,
     )
   }
 
@@ -87,5 +103,24 @@ class OfferAlertModule : Module() {
     }
 
     Function("openXiaomi") { xiaomi() }
+
+    // the app's page in the settings: "allow restricted settings" is in its menu
+    Function("openDetails") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, mine())) }
+
+    Function("openBell") {
+      open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context?.packageName))
+    }
+
+    Function("taxiSession") { api: String, token: String, ru: Boolean ->
+      context?.let { OfferAlert.prefs(it).edit().putString("taxiApi", api).putString("taxiToken", token).putBoolean("ru", ru).apply() }
+    }
+
+    Function("play") { sound: String ->
+      context?.let { OfferAlert.play(it, sound) }
+    }
+
+    Function("test") { offer: String, delay: Double ->
+      context?.let { OfferAlert.test(it, JSONObject(offer), delay.toLong()) }
+    }
   }
 }

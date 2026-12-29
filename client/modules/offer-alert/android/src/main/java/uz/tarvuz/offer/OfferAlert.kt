@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -31,12 +32,11 @@ import org.json.JSONObject
  * is up, a card in the middle of the screen over any other app (when the phone allows it), and the same card over the lock
  * screen. Taxi orders and deliveries use the same one; what it says and what its buttons do comes in the offer.
  *
- * An offer is a JSON object: id (unique), title, sum, place, expiresAt (ms), insist (repeat the signal), card (show the card;
+ * An offer is a JSON object: id (unique), sound (order, taxi, free, given), title, sum, place, expiresAt (ms), insist (repeat the signal), card (show the card;
  * false while the app itself is in front), accept / decline / seconds (words), acceptUrl (the link that opens the app on the
  * order and takes it), openUrl (only opens it), declineUrl, declineBody, token (how the server is told "no" without the app).
  */
 object OfferAlert {
-  private const val CHANNEL = "offer_ring_v1"
   private const val NOTIFICATION_ID = 7001
   const val EXTRA = "offer"
   private val VIBRATION = longArrayOf(0, 700, 300, 700, 300, 700)
@@ -52,20 +52,69 @@ object OfferAlert {
 
   private fun manager(context: Context): NotificationManager? = context.getSystemService(NotificationManager::class.java)
 
-  private fun channel(context: Context) {
-    val m = manager(context) ?: return
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || m.getNotificationChannel(CHANNEL) != null) return
-    val c = NotificationChannel(CHANNEL, "Yangi buyurtma / Новый заказ", NotificationManager.IMPORTANCE_HIGH)
-    // the alarm's volume: a quiet notification tone is not heard in traffic
-    c.setSound(
-      Uri.parse("android.resource://${context.packageName}/raw/offer_ring"),
-      AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
-    )
+  /** Each kind of order has a sound and a channel of its own; the sound of a channel can never be changed, hence the number. */
+  private fun channel(context: Context, sound: String): String {
+    val id = "tz_${sound}_v2"
+    val m = manager(context) ?: return id
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || m.getNotificationChannel(id) != null) return id
+    m.deleteNotificationChannel("offer_ring_v1")
+    val name = when (sound) {
+      "taxi" -> "Yangi yo‘lovchi / Новый пассажир"
+      "free" -> "Bo‘sh buyurtma / Свободный заказ"
+      "given" -> "Dispetcher bergan buyurtma / Заказ от диспетчера"
+      else -> "Yangi yetkazish / Новая доставка"
+    }
+    val c = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH)
+    c.setSound(raw(context, sound), alarm())
     c.enableVibration(true)
     c.vibrationPattern = VIBRATION
     c.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     c.setShowBadge(false)
     m.createNotificationChannel(c)
+    return id
+  }
+
+  private fun raw(context: Context, sound: String): Uri = Uri.parse("android.resource://${context.packageName}/raw/tz_$sound")
+
+  /** the alarm's volume: a quiet notification tone is not heard in traffic */
+  private fun alarm(): AudioAttributes =
+    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+  private var player: MediaPlayer? = null
+
+  /** One sound, to be listened to on the screen where the phone is checked. */
+  fun play(context: Context, sound: String) {
+    val c = context.applicationContext
+    main.post {
+      player?.release()
+      player = null
+      try {
+        val p = MediaPlayer()
+        p.setAudioAttributes(alarm())
+        p.setDataSource(c, raw(c, sound))
+        p.setOnCompletionListener {
+          it.release()
+          if (player === it) player = null
+        }
+        p.prepare()
+        p.start()
+        player = p
+      } catch (e: Exception) {
+        // nothing is heard: the row on the screen stays as it was
+      }
+    }
+  }
+
+  /** The check: in `delay` ms a card as of a real order, over whatever he has opened by then. */
+  fun test(context: Context, offer: JSONObject, delay: Long) {
+    val c = context.applicationContext
+    main.postDelayed({
+      val now = System.currentTimeMillis()
+      offer.put("id", "test:$now")
+      offer.put("expiresAt", now + 15_000L)
+      offer.put("card", !inFront())
+      show(c, offer)
+    }, delay)
   }
 
   /** The app's own screen is in front (its background service alone does not count). */
@@ -105,7 +154,7 @@ object OfferAlert {
       return false
     }
     if (!firstTime(c, id)) return false
-    channel(c)
+    val channel = channel(c, offer.optString("sound", "order"))
     // never longer than two minutes, whatever the two clocks say
     val left = if (until > now) minOf(until - now, 120_000L) else 30_000L
     prefs(c).edit().putString("current", id).putLong("until", now + left).putBoolean("insist", offer.optBoolean("insist", true)).apply()
@@ -115,7 +164,7 @@ object OfferAlert {
     val screen = Intent(c, OfferActivity::class.java).putExtra(EXTRA, offer.toString())
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
     val card = offer.optBoolean("card", true)
-    val b = NotificationCompat.Builder(c, CHANNEL)
+    val b = NotificationCompat.Builder(c, channel)
       .setSmallIcon(R.drawable.ic_offer)
       .setColor(0xFF0F4D2E.toInt())
       .setContentTitle(offer.optString("title"))
@@ -129,8 +178,10 @@ object OfferAlert {
     if (card) {
       b.setFullScreenIntent(PendingIntent.getActivity(c, 2, screen, immutable), true)
       b.addAction(0, offer.optString("accept", "OK"), PendingIntent.getActivity(c, 3, openIntent(c, offer, true), immutable))
-      val no = Intent(c, OfferReceiver::class.java).putExtra(EXTRA, offer.toString())
-      b.addAction(0, offer.optString("decline", "X"), PendingIntent.getBroadcast(c, 4, no, immutable))
+      if (offer.optString("decline").isNotEmpty()) {
+        val no = Intent(c, OfferReceiver::class.java).putExtra(EXTRA, offer.toString())
+        b.addAction(0, offer.optString("decline"), PendingIntent.getBroadcast(c, 4, no, immutable))
+      }
     }
     val n = b.build()
     if (offer.optBoolean("insist", true)) n.flags = n.flags or Notification.FLAG_INSISTENT

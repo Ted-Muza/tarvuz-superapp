@@ -3,6 +3,8 @@ import { TAXI_CORE_URL } from '@/config';
 import { hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { AppState } from 'react-native';
 import { stopOffer } from '@/offer-alert';
+import { registerTaxiPush } from './push';
+import { showGiven } from '@/kuryer/notify';
 import { goneWords, notifyLost, notifyOrder, watchHeld } from './notify';
 
 /**
@@ -44,7 +46,10 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
   }
   // with the app open the screen says it itself
   if (AppState.currentState === 'active') return;
-  for (const id of await watchHeld(me)) {
+  const { gone, given } = await watchHeld(me);
+  const mine = [me.order, me.next].find((x) => x?.id === given);
+  if (mine) showGiven(`taxi-${mine.id}`, ru ? 'Диспетчер дал вам заказ' : 'Dispetcher sizga buyurtma berdi', `${mine.pickup?.text ?? ''}${mine.destination?.text ? ` → ${mine.destination.text}` : ''}`, 'tarvuzpro://pro/taxi', true);
+  for (const id of gone) {
     const p = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me/orders`, { headers: { Authorization: `Bearer ${token}` } });
     const words = goneWords(id, p.ok ? ((await p.json()) as { id: number; state: string }[]) : null, !!ru);
     if (words) await notifyLost(...words);
@@ -63,6 +68,7 @@ onFixes('online', async (locations) => {
 
 export async function startOnline(driverId: number, title: string, body: string, ru = false): Promise<void> {
   await AsyncStorage.setItem(WHO, JSON.stringify({ id: driverId, ru }));
+  void registerTaxiPush(ru);
   await hubStart('online', { title, body, everyMs: 3000, best: false });
 }
 

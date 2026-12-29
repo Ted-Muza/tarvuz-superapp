@@ -12,7 +12,7 @@ import { usePolling } from '@/go/lib/use-polling';
 import { PRO_BUILD } from '@/config';
 import { notifyGone, notifyOffer, notifyOrderChange, playAlert } from '@/kuryer/alert';
 import { hushOffer } from '@/kuryer/notify';
-import { askPhone, usePhoneLacks } from '@/phone-permissions';
+import { askPhone, lackWords, usePhoneLacks } from '@/phone-permissions';
 import { api, ApiError } from '@/kuryer/api';
 import { useAuth } from '@/kuryer/auth-context';
 import { clockOffset } from '@/kuryer/clock';
@@ -588,7 +588,7 @@ export default function CourierHome() {
   }, [taking, offers]);
   // what the phone must allow is asked once, by the phone's own questions
   useEffect(() => {
-    void askPhone(L).then(() => refreshCourier().catch(() => undefined));
+    void askPhone().then(() => refreshCourier().catch(() => undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1192,8 +1192,8 @@ export default function CourierHome() {
   const warnings = (
     <>
       {lacks && (
-        <Pressable onPress={() => void askPhone(L, true)} accessibilityRole="button">
-          {warn(lacks === 'bell' ? L('Telefon jiringlamaydi: bildirishnomalar o‘chiq. Yoqish uchun bosing', 'Телефон не зазвонит: уведомления выключены. Нажмите, чтобы включить') : L('Joylashuv o‘chiq: buyurtma kelmaydi. Yoqish uchun bosing', 'Место выключено: заказы не придут. Нажмите, чтобы включить'))}
+        <Pressable onPress={() => router.push('/pro/phone')} accessibilityRole="button">
+          {warn(lackWords(lacks, L))}
         </Pressable>
       )}
       {blocked && warn(L('Akkauntingiz bloklangan: dispetcherga murojaat qiling.', 'Ваш аккаунт заблокирован: обратитесь к диспетчеру.'))}
@@ -1381,7 +1381,7 @@ export default function CourierHome() {
               <Row icon="swap" title={L('Ish rejimi', 'Режим работы')} value={L('Kuryer', 'Курьер')} onPress={() => router.replace({ pathname: '/pro/enter', params: { choose: '1' } })} />
               <Row icon="globe" title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
               {!!config?.supportPhone && <Row icon="help" title={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} onPress={() => call(config.supportPhone)} />}
-              <Row icon="power" title={L('Telefon ruxsatlari', 'Разрешения телефона')} onPress={() => void askPhone(L, true)} />
+              <Row icon="power" title={L('Telefon ruxsatlari', 'Разрешения телефона')} onPress={() => router.push('/pro/phone')} />
             </Box>
             <NavChoice nav={nav} ru={ru} L={L} autoText={L('Buyurtma qabul qilinganda va olinganda o‘zi ochilsin', 'Открывать самому, когда заказ принят и когда он забран')} />
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center', marginTop: 'auto' }}>{`Tarvuz Pro ${PRO_BUILD}`}</Text>
