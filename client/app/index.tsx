@@ -1,9 +1,14 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { IS_PRO } from '@/config';
-import { ReactNode } from 'react';
+import { ReactNode, useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RindStripes, Seeds, Snow } from '@/brand';
+import { boardApi, BoardPost } from '@/board';
+import { Snow } from '@/brand';
+import PromoBanners from '@/go/components/PromoBanners';
+import { api, Banner } from '@/go/lib/api';
+import { cityName, useCity } from '@/go/lib/city';
+import { BagArt, TaxiArt } from '@/home-art';
 import { useAuth } from '@/go/lib/auth-context';
 import { Locale, TranslationKey, useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
@@ -18,9 +23,11 @@ import { ServiceKind, services } from '@/services';
 import { stateText } from '@/taxiApi';
 
 const GREEN = '#0a4f3c';
-const RED = '#e8194b';
 /** Father Frost's own red, on the plate under his icon. The button itself is light, so delivery stays the one solid red block. */
 const SANTA = '#b3122f';
+
+/** The order of the services on the home screen: the four seen at once come first. */
+const SERVICE_ORDER: ServiceKind[] = ['yuk', 'shaharlararo', 'hushyor', 'quvvat', 'usta', 'texnika', 'elonlar', 'yangiliklar', 'qorbobo'];
 
 const serviceIcon: Record<ServiceKind, (p: IconProps) => ReactNode> = {
   usta: WrenchIcon,
@@ -43,13 +50,13 @@ function greeting(ru: boolean): string {
 }
 
 /**
- * The super app's home, built around the taxi: it is what people here need several times a day, delivery once or twice
- * (docs/design.md). From the top:
- * 1. orders running now — their status without opening a service;
- * 2. the taxi block: "where to?", a ride home / to work in one tap, a ride without an address;
- * 3. in the New Year season, one festive button: call Father Frost home;
- * 4. delivery and places — the second line;
- * 5. the services that work (classifieds, news), then the ones not launched yet — a quiet grid at the bottom.
+ * The super app's home, in the agreed layout "A: tiles". From the top:
+ * 1. where the client is, and the language;
+ * 2. orders running now — their status without opening a service;
+ * 3. taxi and delivery, side by side, each with its picture;
+ * 4. "where to?" with the saved home and work under it — a ride there is one tap;
+ * 5. in the New Year season, one festive button: call Father Frost home;
+ * 6. services (four at once, the rest behind "all"), the news of the district with the restaurants' promotions, places nearby.
  */
 export default function Root() {
   return IS_PRO ? <Redirect href="/pro" /> : <Home />;
@@ -59,6 +66,7 @@ function Home() {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
   const { client } = useAuth();
+  const { city } = useCity();
   const { locale, setLocale, t } = useLocale();
   const ru = locale === 'ru';
   const L = (uz: string, r: string) => (ru ? r : uz);
@@ -70,10 +78,31 @@ function Home() {
   const taxiOn = stateOf('taxi') === 'LIVE';
   const deliveryOn = stateOf('delivery') === 'LIVE';
   const placesOn = stateOf('places') === 'LIVE';
-  // Father Frost is a season, not a tile: while staff keep it on, it is one festive button under the taxi.
+  const newsOn = stateOf('yangiliklar') === 'LIVE';
+  // Father Frost is a season, not a tile: while staff keep it on, it is one festive button under the search card.
   const santaOn = stateOf('qorbobo') === 'LIVE';
-  const liveServices = services.filter((sv) => sv.kind !== 'qorbobo' && sv.live && stateOf(sv.kind) === 'LIVE');
-  const soonServices = services.filter((sv) => sv.kind !== 'qorbobo' && stateOf(sv.kind) !== 'HIDDEN' && !(sv.live && stateOf(sv.kind) === 'LIVE'));
+  // The news of the district has its own block and its own tab, so it is not repeated among the services.
+  const inGrid = (sv: (typeof services)[number]) => sv.kind !== 'qorbobo' && sv.kind !== 'yangiliklar';
+  const liveServices = services
+    .filter((sv) => inGrid(sv) && sv.live && stateOf(sv.kind) === 'LIVE')
+    .sort((x, y) => SERVICE_ORDER.indexOf(x.kind) - SERVICE_ORDER.indexOf(y.kind));
+  const soonServices = services.filter((sv) => inGrid(sv) && stateOf(sv.kind) !== 'HIDDEN' && !(sv.live && stateOf(sv.kind) === 'LIVE'));
+  const [allServices, setAllServices] = useState(false);
+  const shownServices = allServices ? liveServices : liveServices.slice(0, 4);
+
+  // Promotions of the restaurants (Admin → Bannerlar) and the latest news of the district.
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [news, setNews] = useState<BoardPost[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      api.getCached<Banner[]>('/banners', 300_000).then((b) => alive && Array.isArray(b) && setBanners(b)).catch(() => {});
+      if (newsOn) boardApi.feed('NEWS', { cityId: city?.id }).then((r) => alive && setNews(r.items.slice(0, 2))).catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, [newsOn, city?.id]),
+  );
 
   const needLogin = (next: string) => router.push({ pathname: '/login', params: { next } });
   const openTaxi = (to?: SavedAddress | null) => {
@@ -88,30 +117,37 @@ function Home() {
     else router.push({ pathname: '/delivery/profile/addresses', params: { new: kind } });
   };
 
-  const pill = { height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: c.surface, alignItems: 'center' as const, justifyContent: 'center' as const };
   /** Icon tones on a light tile of the given colour. */
   const tones = (tile: string) => ({ primary: c.accent, accent: c.coral, detail: tile });
   const hasActive = !!data.taxi || data.delivery.length > 0;
+  const sand = c.dark ? '#3a2a14' : '#fff1de';
+  const sandInk = c.dark ? '#ffd9a0' : '#8a5a00';
+  const cardShadow = c.dark ? {} : { shadowColor: '#0a2a20', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 };
+  const head = { fontFamily: font.h800, fontSize: 17, color: c.ink } as const;
+  const more = [{ color: c.accent, fontSize: 13.5 }, w(800)] as const;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+    <View style={{ flex: 1, backgroundColor: c.surface }}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
         <View style={{ paddingHorizontal: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontFamily: font.h800, fontSize: 22, letterSpacing: 0.5, color: c.accent }}>TARVUZ</Text>
-            <Press style={pill} onPress={() => setLocale(ru ? 'uz' : ('ru' as Locale))} accessibilityLabel={L('Til', 'Язык')}>
+          {/* Where the client is, and the language. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
+              <PinIcon color={c.accent} size={18} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[{ color: c.muted, fontSize: 12.5 }, w(700)]}>{L('Siz shu yerdasiz', 'Вы здесь')}</Text>
+              <Text style={{ fontFamily: font.h800, fontSize: 16, color: c.ink }} numberOfLines={1}>
+                {city ? cityName(city, ru ? 'ru' : 'uz') : 'Tarvuz'}
+              </Text>
+            </View>
+            <Press style={{ height: 44, minWidth: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }} onPress={() => setLocale(ru ? 'uz' : ('ru' as Locale))} accessibilityLabel={L('Til', 'Язык')}>
               <Text style={[{ color: c.ink, fontSize: 13 }, w(800)]}>{locale.toUpperCase()}</Text>
             </Press>
           </View>
 
-          <Text style={[{ color: c.muted, fontSize: 14, marginTop: 20 }, w(700)]}>
-            {greeting(ru)}
-            {client?.firstName ? `, ${client.firstName}` : ''}
-          </Text>
-          <Text style={{ fontFamily: font.h800, fontSize: 24, lineHeight: 31, color: c.ink, marginTop: 2 }}>{taxiOn ? L('Qayerga boramiz?', 'Куда едем?') : L('Nima kerak?', 'Что нужно?')}</Text>
-
           {hasActive && (
-            <View style={{ gap: 8, marginTop: 14 }}>
+            <View style={{ gap: 8, marginTop: 12 }}>
               {data.taxi && (
                 <Active
                   icon={<CarIcon size={24} {...onColor(GREEN)} />}
@@ -132,32 +168,47 @@ function Home() {
             </View>
           )}
 
-          {/* Taxi: the main block. A tap anywhere on it opens the taxi; the buttons inside take their own taps. */}
+          {/* The two main services, side by side: a picture, a name, one line. */}
+          <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
+            {taxiOn && (
+              <Press sink={0.97} onPress={() => openTaxi()} accessibilityRole="button" style={{ flex: 1, height: 112, borderRadius: 24, backgroundColor: c.okBg, padding: 14, overflow: 'hidden' }}>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 18 }}>{L('Taksi', 'Такси')}</Text>
+                <Text style={[{ color: c.accent, fontSize: 12.5, marginTop: 2, maxWidth: '62%' }, w(700)]} numberOfLines={1}>
+                  {L('Shahar bo‘ylab', 'По городу')}
+                </Text>
+                <View style={{ position: 'absolute', right: 6, bottom: 6 }}>
+                  <TaxiArt width={104} glass={c.dark ? '#0d3a2d' : '#0a4f3c'} />
+                </View>
+              </Press>
+            )}
+            {deliveryOn && (
+              <Press sink={0.97} onPress={() => router.push('/delivery')} accessibilityRole="button" style={{ flex: 1, height: 112, borderRadius: 24, backgroundColor: sand, padding: 14, overflow: 'hidden' }}>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 18 }}>{L('Yetkazish', 'Доставка')}</Text>
+                <Text style={[{ color: sandInk, fontSize: 12.5, lineHeight: 16, marginTop: 2, maxWidth: '62%' }, w(700)]} numberOfLines={2}>
+                  {data.lastDelivery ? `${L('Yana', 'Снова')}: ${data.lastDelivery.partner.name}` : L('Taom va mahsulotlar', 'Еда и товары')}
+                </Text>
+                <View style={{ position: 'absolute', right: 8, bottom: 4 }}>
+                  <BagArt width={62} />
+                </View>
+              </Press>
+            )}
+          </View>
+
+          {/* "Where to?" with the saved places right under it: a ride home is one tap. */}
           {taxiOn && (
-          <Press sink={0.99} onPress={() => openTaxi()} style={{ borderRadius: 30, backgroundColor: GREEN, padding: 16, marginTop: 14, overflow: 'hidden', gap: 14 }}>
-            <RindStripes opacity={0.4} />
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
-                <CarIcon size={32} {...onColor(GREEN)} />
-              </View>
-              <View>
-                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 19 }}>{L('Taksi', 'Такси')}</Text>
-                <Text style={[{ color: '#fff', fontSize: 12.5, opacity: 0.9 }, w(700)]}>{L('Komfort va biznes', 'Комфорт и бизнес')}</Text>
-              </View>
+            <View style={[{ borderRadius: 24, backgroundColor: c.card, marginTop: 12, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }, cardShadow]}>
+              <Press sink={0.985} onPress={() => router.push('/search')} accessibilityRole="search" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, borderRadius: 18, backgroundColor: c.surface, paddingHorizontal: 12 }}>
+                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+                  <SearchIcon color="#fff" />
+                </View>
+                <Text style={{ fontFamily: font.h800, fontSize: 18, color: c.ink, flex: 1 }} numberOfLines={1}>
+                  {L('Qayerga boramiz?', 'Куда поедем?')}
+                </Text>
+                <ChevronRightIcon color={c.muted} />
+              </Press>
+              <Saved icon={<HomeIcon color={c.accent} size={18} />} title={L('Uy', 'Дом')} sub={data.home ? data.home.street || data.home.label || '' : L('Manzil qo‘shish', 'Добавить адрес')} onPress={() => shortcut(data.home, 'home')} line />
+              <Saved icon={<PinIcon color={c.accent} size={16} />} title={L('Ish', 'Работа')} sub={data.work ? data.work.street || data.work.label || '' : L('Manzil qo‘shish', 'Добавить адрес')} onPress={() => shortcut(data.work, 'work')} />
             </View>
-            <Press sink={0.985} onPress={() => router.push('/search')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 54, borderRadius: 18, backgroundColor: '#fff', paddingHorizontal: 16 }}>
-              <SearchIcon color="#6b7671" />
-              <Text style={[{ color: '#101413', fontSize: 16, flex: 1 }, w(800)]} numberOfLines={1}>
-                {L('Qayerga?', 'Куда?')}
-              </Text>
-              <ChevronRightIcon color="#6b7671" />
-            </Press>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Quick icon={<HomeIcon color="#fff" size={18} />} title={L('Uyga', 'Домой')} dim={!data.home} onPress={() => shortcut(data.home, 'home')} />
-              <Quick icon={<PinIcon color="#fff" size={16} />} title={L('Ishga', 'На работу')} dim={!data.work} onPress={() => shortcut(data.work, 'work')} />
-              <Quick icon={<CarIcon size={20} {...onColor(GREEN)} />} title={L('Ketdik', 'Поехали')} onPress={() => openTaxi()} />
-            </View>
-          </Press>
           )}
 
           {santaOn && (
@@ -165,7 +216,7 @@ function Home() {
               sink={0.985}
               onPress={() => router.push({ pathname: '/market/job-new', params: { kind: 'USTA', category: 'santa' } })}
               accessibilityRole="button"
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, borderRadius: 26, padding: 14, marginTop: 12, backgroundColor: c.hotBg, borderWidth: 1, borderColor: c.dark ? 'rgba(255,140,166,0.25)' : '#ffd0da', overflow: 'hidden' }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 80, borderRadius: 24, padding: 14, marginTop: 12, backgroundColor: c.hotBg, borderWidth: 1, borderColor: c.dark ? 'rgba(255,140,166,0.25)' : '#ffd0da', overflow: 'hidden' }}
             >
               <Snow color={c.dark ? 'rgba(255,255,255,0.10)' : '#ffffff'} />
               <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: SANTA, alignItems: 'center', justifyContent: 'center' }}>
@@ -175,7 +226,7 @@ function Home() {
                 <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15.5, lineHeight: 20 }} numberOfLines={2}>
                   {L('Qorboboni chaqirish', 'Вызвать Деда Мороза')}
                 </Text>
-                <Text style={[{ color: c.hotInk, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={1}>
+                <Text style={[{ color: c.hotInk, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={2}>
                   {L('Uyingizga keladi, bolalarni tabriklaydi', 'Придёт домой и поздравит детей')}
                 </Text>
               </View>
@@ -183,57 +234,64 @@ function Home() {
             </Press>
           )}
 
-          {/* The second line: delivery (used less often than the taxi) and places. */}
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
-            {deliveryOn && (
-            <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 128, borderRadius: 26, padding: 14, backgroundColor: RED, justifyContent: 'space-between', overflow: 'hidden' }}>
-              <Seeds />
-              <ScooterIcon size={40} {...onColor(RED)} />
-              <View>
-                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 17 }}>{L('Yetkazish', 'Доставка')}</Text>
-                <Text style={[{ color: '#fff', fontSize: 12.5 }, w(700)]} numberOfLines={1}>
-                  {data.lastDelivery ? `${L('Yana', 'Снова')}: ${data.lastDelivery.partner.name}` : L('Taom va mahsulotlar', 'Еда и продукты')}
-                </Text>
+          {/* Services: four at once, the rest behind "all". Each is an icon and a name, nothing to read. */}
+          {liveServices.length > 0 && (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10 }}>
+                <Text style={head}>{L('Xizmatlar', 'Услуги')}</Text>
+                {liveServices.length > 4 && (
+                  <Press onPress={() => setAllServices(!allServices)} hitSlop={12}>
+                    <Text style={more}>{allServices ? L('Yig‘ish', 'Свернуть') : L('Hammasi', 'Все')}</Text>
+                  </Press>
+                )}
               </View>
-            </Press>
-            )}
-            {placesOn && (
-            <Press onPress={() => router.push('/search')} sink={0.97} style={{ flex: 1, height: 128, borderRadius: 26, padding: 14, backgroundColor: c.surface, justifyContent: 'space-between' }}>
-              <PlacesIcon size={40} {...tones(c.surface)} />
-              <View>
-                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 17 }}>{L('Joylar', 'Места')}</Text>
-                <Text style={[{ color: c.muted, fontSize: 12.5 }, w(700)]} numberOfLines={1}>
-                  {L('Dorixona, bozor', 'Аптека, базар')}
-                </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {shownServices.map((sv) => {
+                  const Icon = serviceIcon[sv.kind];
+                  return (
+                    <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} accessibilityRole="button" style={{ flexBasis: '45%', flexGrow: 1, maxWidth: '48.6%', minHeight: 60, borderRadius: 18, backgroundColor: c.card, paddingVertical: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon size={28} {...tones(c.okBg)} />
+                      </View>
+                      <Text style={[{ color: c.ink, fontSize: 14, lineHeight: 18, flex: 1 }, w(800)]} numberOfLines={2}>
+                        {sv.title[i]}
+                      </Text>
+                    </Press>
+                  );
+                })}
               </View>
-            </Press>
-            )}
-          </View>
-        </View>
+            </>
+          )}
 
-        {/* Services that work: tiles of one height, two in a row; the name and the line under it are never cut. */}
-        {liveServices.length > 0 && (
-          <Text style={{ fontFamily: font.h800, fontSize: 16, color: c.ink, marginTop: 26, paddingHorizontal: 16 }}>{L('Xizmatlar', 'Услуги')}</Text>
-        )}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 12 }}>
-          {liveServices.map((sv) => {
-              const Icon = serviceIcon[sv.kind];
-              return (
-                <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flexBasis: '45%', flexGrow: 1, maxWidth: '48.4%', minHeight: 164, borderRadius: 26, backgroundColor: c.surface, paddingVertical: 14, paddingHorizontal: 12, gap: 12, justifyContent: 'space-between' }}>
-                  <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon size={36} {...tones(c.card)} />
+          {/* The news of the district, with the restaurants' promotions as its picture strip. */}
+          {(newsOn || banners.length > 0) && (
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10 }}>
+                <Text style={head}>{L('Yangiliklar', 'Новости')}</Text>
+                {newsOn && (
+                  <Press onPress={() => router.navigate({ pathname: '/board', params: { kind: 'NEWS' } })} hitSlop={12}>
+                    <Text style={more}>{L('Hammasi', 'Все')}</Text>
+                  </Press>
+                )}
+              </View>
+              {banners.length > 0 && <PromoBanners banners={banners} locale={locale} />}
+              {news.map((p) => (
+                <Press key={p.id} sink={0.985} onPress={() => router.push({ pathname: '/board/post/[id]', params: { id: p.id } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, backgroundColor: c.card, padding: 12, marginTop: 10 }}>
+                  <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
+                    <NewsIcon size={26} {...tones(c.okBg)} />
                   </View>
-                  <View>
-                    <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15, lineHeight: 19 }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>
-                      {sv.title[i]}
-                    </Text>
-                    <Text style={[{ color: c.muted, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={2}>
-                      {sv.sub[i]}
-                    </Text>
-                  </View>
+                  <Text style={[{ color: c.ink, fontSize: 14.5, lineHeight: 19, flex: 1 }, w(700)]} numberOfLines={2}>
+                    {p.title}
+                  </Text>
+                  <ChevronRightIcon color={c.muted} />
                 </Press>
-              );
-            })}
+              ))}
+            </>
+          )}
+
+          {placesOn && (
+            <Row icon={<PlacesIcon size={28} {...tones(c.okBg)} />} title={L('Yaqin joylar', 'Места рядом')} sub={L('Kafe, do‘kon, dorixona', 'Кафе, магазины, аптеки')} onPress={() => router.push('/search')} top={22} />
+          )}
         </View>
 
         {soonServices.length > 0 && (
@@ -249,9 +307,9 @@ function Home() {
                 <Press
                   key={sv.kind}
                   onPress={() => router.push({ pathname: '/service/[kind]', params: { kind: sv.kind } })}
-                  style={{ flexBasis: '45%', flexGrow: 1, borderRadius: 18, backgroundColor: c.surface, paddingVertical: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  style={{ flexBasis: '45%', flexGrow: 1, borderRadius: 18, backgroundColor: c.card, paddingVertical: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}
                 >
-                  <Icon size={28} {...tones(c.surface)} />
+                  <Icon size={28} {...tones(c.card)} />
                   <Text style={[{ color: c.ink, fontSize: 13.5, flex: 1 }, w(800)]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                     {sv.title[i]}
                   </Text>
@@ -260,24 +318,49 @@ function Home() {
             })}
         </View>
         {/* For the people who do the work: masters, drivers, machinery owners. */}
-        <Press onPress={() => router.push('/pro')} sink={0.98} style={{ marginHorizontal: 16, marginTop: 18, borderRadius: 20, borderWidth: 1, borderColor: c.line, padding: 14 }}>
-          <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 14.5 }}>{L('Tarvuz bilan ishlang', 'Работайте с Tarvuz')}</Text>
-          <Text style={[{ color: c.muted, fontSize: 13, marginTop: 3 }, w(600)]}>{L('Usta, haydovchi yoki texnika egasimisiz? Buyurtma oling', 'Мастер, водитель или владелец техники? Получайте заказы')}</Text>
-        </Press>
+        <View style={{ paddingHorizontal: 16 }}>
+          <Row icon={<WrenchIcon size={28} {...tones(c.okBg)} />} title={L('Tarvuz bilan ishlang', 'Работайте с Tarvuz')} sub={L('Usta, haydovchi, texnika egasi', 'Мастер, водитель, владелец техники')} onPress={() => router.push('/pro')} top={12} />
+        </View>
       </ScrollView>
       <MainNav active="home" />
     </View>
   );
 }
 
-/** A one-tap ride inside the taxi block. `dim` = the place is not saved yet (the tap opens the form that saves it). */
-function Quick({ icon, title, dim, onPress }: { icon: ReactNode; title: string; dim?: boolean; onPress: () => void }) {
+/** One saved place under "where to?". `line` draws the hair line above it. */
+function Saved({ icon, title, sub, onPress, line }: { icon: ReactNode; title: string; sub: string; onPress: () => void; line?: boolean }) {
+  const { c } = useTheme();
   return (
-    <Press onPress={onPress} style={{ flex: 1, height: 44, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.16)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, opacity: dim ? 0.7 : 1 }}>
-      {icon}
-      <Text style={[{ color: '#fff', fontSize: 13.5 }, w(800)]} numberOfLines={1}>
-        {dim ? `+ ${title}` : title}
-      </Text>
+    <Press sink={0.985} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 4, marginTop: line ? 6 : 0, borderTopWidth: line ? 0 : 1, borderTopColor: c.line }}>
+      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={[{ color: c.muted, fontSize: 12.5 }, w(600)]} numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+      <ChevronRightIcon color={c.muted} />
+    </Press>
+  );
+}
+
+/** A whole-width row that opens something: an icon, a name, one line, an arrow. */
+function Row({ icon, title, sub, onPress, top }: { icon: ReactNode; title: string; sub: string; onPress: () => void; top: number }) {
+  const { c } = useTheme();
+  return (
+    <Press sink={0.985} onPress={onPress} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 20, backgroundColor: c.card, paddingVertical: 10, paddingHorizontal: 12, marginTop: top }}>
+      <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={[{ color: c.muted, fontSize: 12.5 }, w(600)]} numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+      <ChevronRightIcon color={c.muted} />
     </Press>
   );
 }
