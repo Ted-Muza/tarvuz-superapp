@@ -27,6 +27,7 @@ export const CATS: Record<string, [string, string]> = {
   trip: ['Поездка', 'Safar'],
 };
 export const FREIGHT = ['damas', 'labo', 'isuzu', 'tow', 'loaders'];
+export const MACHINERY = ['excavator', 'crane', 'dump_truck', 'tractor'];
 export const MASTERS = ['plumber', 'electrician', 'appliances', 'repair', 'cleaning', 'other'];
 /** Ordered like a master, but each is its own service in the app (the home screen has a tile for it). */
 export const SPECIAL = ['santa', 'sober_driver', 'jump_start'];
