@@ -150,7 +150,7 @@ window.applyState=function(s){
   if(line){map.removeLayer(line);line=null;}
   if(then){map.removeLayer(then);then=null;}
   if(s.then&&s.then.length>1)then=L.polyline(s.then,{color:'#5F9A7A',weight:5,dashArray:'1 10',lineCap:'round'}).addTo(map);
-  if(s.route&&s.route.length>1)line=s.follow||s.top||s.then?L.layerGroup([L.polyline(s.route,{color:'#fff',weight:11,opacity:.95,lineJoin:'round',lineCap:'round'}),L.polyline(s.route,{color:'#0F4D2E',weight:6,lineJoin:'round',lineCap:'round'})]).addTo(map):L.polyline(s.route,{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
+  if(s.route&&s.route.length>1)line=s.follow||s.top||s.then?L.layerGroup([L.polyline(s.route,{color:'#fff',weight:13,opacity:1,lineJoin:'round',lineCap:'round'}),L.polyline(s.route,{color:'#0F4D2E',weight:7,lineJoin:'round',lineCap:'round'})]).addTo(map):L.polyline(s.route,{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
   var pts=(s.markers||[]).map(function(m){return [m.lat,m.lng];});
   var top=s.top||0,bot=s.bottom||0;
   var key=(s.markers||[]).map(function(m){return m.id;}).join(',')+(top||bot?'|'+top+'|'+bot:'');

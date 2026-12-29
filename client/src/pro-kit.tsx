@@ -354,23 +354,24 @@ export function Tile({ icon, title, onPress, hot }: { icon: IconName; title: str
   // a small phone has no height to spare: the sign stands beside its word
   const low = useWindowDimensions().height < 700;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: low ? 48 : 58, flexDirection: low ? 'row' : 'column', borderRadius: 16, backgroundColor: hot ? AMBER_BG : BG, alignItems: 'center', justifyContent: 'center', gap: low ? 5 : 2, opacity: pressed ? 0.7 : 1 })}>
-      <Icon name={icon} size={low ? 17 : 22} color={hot ? CASH_INK : G} />
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: INK, fontFamily: B7, fontSize: low ? 12.5 : 13.5 }}>{title}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => ({ flex: 1, minHeight: low ? 48 : 58, flexDirection: low ? 'row' : 'column', borderRadius: 16, backgroundColor: hot ? AMBER_BG : BG, alignItems: 'center', justifyContent: 'center', paddingHorizontal: low ? 4 : 0, gap: low ? 4 : 2, opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={low ? 15 : 22} color={hot ? CASH_INK : G} />
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: INK, fontFamily: B7, fontSize: low ? 12 : 13.5 }}>{title}</Text>
     </Pressable>
   );
 }
 
 /** The white plate over the map during an order: what is going on, with whom, and the call to the dispatcher. */
 export function OrderPlate({ small, title, onHelp, helpTitle }: { small: string; title: string; onHelp?: () => void; helpTitle?: string }) {
+  const low = useWindowDimensions().height < 700;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 20, paddingVertical: 10, paddingLeft: 16, paddingRight: 10, minHeight: 66, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: low ? 16 : 20, paddingVertical: low ? 5 : 10, paddingLeft: 16, paddingRight: 10, minHeight: low ? 50 : 66, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ color: MUTE, fontFamily: B6, fontSize: 13 }}>{small}</Text>
         <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
       </View>
       {onHelp ? (
-        <Pressable onPress={onHelp} accessibilityRole="button" accessibilityLabel={helpTitle} style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: BG, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+        <Pressable onPress={onHelp} accessibilityRole="button" accessibilityLabel={helpTitle} style={({ pressed }) => ({ width: low ? 40 : 46, height: low ? 40 : 46, borderRadius: 23, backgroundColor: BG, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
           <Icon name="help" size={24} color={G} />
         </Pressable>
       ) : null}

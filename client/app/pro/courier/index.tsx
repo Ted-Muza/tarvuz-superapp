@@ -547,6 +547,17 @@ export default function CourierHome() {
     if (phone) Linking.openURL(`tel:${phone}`).catch(() => undefined);
   };
 
+  // where each of the other orders in hand goes: the list of deliveries names only the restaurant
+  const [drops, setDrops] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (tab !== 'orders') return;
+    for (const d of deliveries ?? []) {
+      const id = d.order.id;
+      if (id === selected || drops[id]) continue;
+      api.get<CourierOrder>(`/orders/${id}`).then((o) => setDrops((v) => ({ ...v, [id]: dropOf(o, ru).main || ' ' }))).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, deliveries, selected]);
   // what he has finished today, for "my orders": asked when he looks there
   useEffect(() => {
     if (tab === 'orders') api.get<Past[]>('/couriers/me/history?limit=30').then(setPast).catch(() => undefined);
@@ -653,6 +664,7 @@ export default function CourierHome() {
         <BottomSheet
           key={mine.id}
           onHeight={setSheetH}
+          maxBody={low ? 206 : undefined}
           inset={insets.bottom}
           head={
             <>
@@ -679,14 +691,13 @@ export default function CourierHome() {
         >
           {(mine.courierPay == null || Number(o.deliveryFeeWaived ?? 0) > 0) && !!pay && <Text style={{ color: G, fontFamily: B7, fontSize: 14, marginTop: -6 }}>{pay}</Text>}
           <Place icon="bag" color={GD} label={L('OLIB KETISH', 'ЗАБРАТЬ')} title={from.name || '—'} sub={from.address || null} />
-          <Place icon="pin" color={RED} label={L('YETKAZISH', 'ДОСТАВИТЬ')} title={to.main || '—'} />
+          <Place icon="pin" color={RED} label={L('YETKAZISH', 'ДОСТАВИТЬ')} title={to.main || '—'} note={o.comment || null} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: BG, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Icon name="doc" size={19} color={G} />
             <Text numberOfLines={low ? 1 : 2} style={{ flex: 1, color: INK, fontFamily: B6, fontSize: 14 }}>
-              {count > 0 ? `${L('Tarkibi', 'Состав')} · ${count} ${L('dona', 'шт.')}: ${names}` : L('Faqat yetkazib berish', 'Только доставка')}
+              {count > 0 ? `${L('Tarkibi', 'Состав')} · ${count} ${L('dona', 'шт.')}${low ? '' : `: ${names}`}` : L('Faqat yetkazib berish', 'Только доставка')}
             </Text>
           </View>
-          {!!o.comment && <Small>{`${L('Izoh', 'Комментарий')}: ${o.comment}`}</Small>}
         </BottomSheet>
       </View>
     );
@@ -908,7 +919,7 @@ export default function CourierHome() {
               {<Text style={{ color: G, fontFamily: B7, fontSize: 13.5 }}>{contents ? L('Yopish', 'Скрыть') : L('Ochish', 'Показать')}</Text>}
             </Pressable>
             {/* folded: the names in a line and, always whole, what was asked to be done differently */}
-            {!contents && <Text numberOfLines={1} style={{ color: INK, fontFamily: B6, fontSize: 14.5 }}>{(order.items ?? []).map((x) => x.product.name).join(', ')}</Text>}
+            {!contents && <Text numberOfLines={1} style={{ color: INK, fontFamily: B6, fontSize: 14.5 }}>{(order.items ?? []).map((x) => `${x.product.name}${x.quantity > 1 ? ` ×${x.quantity}` : ''}`).join(', ')}</Text>}
             {!contents && (order.items ?? []).filter((x) => x.comment).map((x, i) => <Text key={`c${i}`} style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{`${x.product.name}: ${x.comment}`}</Text>)}
             {(contents ? order.items ?? [] : []).map((item, i) => (
               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -991,10 +1002,10 @@ export default function CourierHome() {
             key={order.id}
             step={stage}
             onHeight={setSheetH}
-            maxBody={Math.round(winH * (late || moved ? 0.28 : winH < 700 ? 0.28 : 0.235))}
+            maxBody={Math.round(winH * (late || moved ? 0.28 : winH < 700 ? (beforePickup ? 0.265 : 0.24) : beforePickup ? 0.22 : 0.198))}
             head={
               <>
-                <Steps names={[L('Muassasaga', 'К заведению'), L('Mijozga', 'К клиенту'), L('Topshirish', 'Вручение')]} at={beforePickup ? 0 : atDoor ? 2 : 1} />
+                {!low && <Steps names={[L('Muassasaga', 'К заведению'), L('Mijozga', 'К клиенту'), L('Topshirish', 'Вручение')]} at={beforePickup ? 0 : atDoor ? 2 : 1} />}
                 {beforePickup ? (
                   <Place icon="bag" color={GD} label={L('BUYURTMANI OLISH', 'ЗАБРАТЬ ЗАКАЗ')} title={shop.name || '—'} sub={shop.address || null} right={minutes} rightSub={far} />
                 ) : (
@@ -1042,7 +1053,7 @@ export default function CourierHome() {
               <>
                 {payEl}
                 {tiles}
-                {!!client.name && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${client.forSomeoneElse ? L('Qabul qiluvchi', 'Получатель') : L('Mijoz', 'Клиент')}: ${client.name}`}</Text>}
+                {!!client.name && client.forSomeoneElse && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${L('Qabul qiluvchi', 'Получатель')}: ${client.name}`}</Text>}
                 {client.forSomeoneElse && <Small>{L('Buyurtma boshqa odam uchun: qabul qiluvchiga qo‘ng‘iroq qiling.', 'Заказ для другого человека: звоните получателю.')}</Small>}
                 {composition}
               </>
@@ -1201,6 +1212,7 @@ export default function CourierHome() {
             {inHand.map((d) => {
               const now1 = d.order.id === selected;
               const full = now1 && order ? order : null;
+              const to2 = full ? dropOf(full, ru).main : drops[d.order.id];
               return (
                 <Pressable key={d.order.id} accessibilityRole="button" onPress={() => { setSelected(d.order.id); setTab('map'); }} style={({ pressed }) => ({ backgroundColor: '#fff', borderRadius: 20, padding: 16, gap: 8, borderWidth: 1.5, borderColor: now1 ? G : LINE, opacity: pressed ? 0.85 : 1 })}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -1209,7 +1221,7 @@ export default function CourierHome() {
                   </View>
                   <View>
                     <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{d.order.partner?.name || d.order.branch?.name || '—'}</Text>
-                    {full && <Text style={{ color: INK, fontFamily: B6, fontSize: 16 }}>{`→ ${dropOf(full, ru).main}`}</Text>}
+                    {!!to2 && <Text style={{ color: INK, fontFamily: B6, fontSize: 16 }}>{`→ ${to2}`}</Text>}
                   </View>
                   {full?.courierPay != null && <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`${money(full.courierPay)} ${unitOf(full.currency, t)}`}</Text>}
                   {now1 ? <View style={{ height: 48, borderRadius: 14, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontFamily: B7, fontSize: 16 }}>{L('Ochish', 'Открыть')}</Text></View> : null}

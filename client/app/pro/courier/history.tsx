@@ -74,7 +74,7 @@ export default function History() {
                 </View>
                 <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{[e.from.name, e.to].filter(Boolean).join(' → ')}</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <PayBadge cash={cash} text={cash ? `${L('Naqd', 'Наличные')} ${money(e.total)}` : L('Naqdsiz', 'Безналичные')} />
+                  {!ok ? <Small>{`${L('Buyurtma summasi', 'Сумма заказа')} ${money(e.total)}`}</Small> : <PayBadge cash={cash} text={cash ? `${L('Naqd', 'Наличные')} ${money(e.total)}` : L('Naqdsiz', 'Безналичные')} />}
                   <Small>{[e.items.length ? `${e.items.reduce((n, x) => n + x.quantity, 0)} ${L('dona', 'шт.')}` : null, e.distanceKm != null ? `${String(e.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null].filter(Boolean).join(' · ')}</Small>
                 </View>
                 {e.freeFirstDelivery ? <Small>{L('Bepul 1-buyurtma: pul balansga tushgan', 'Бесплатная первая доставка: деньги на балансе')}</Small> : null}

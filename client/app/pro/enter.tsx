@@ -185,7 +185,7 @@ export default function Enter() {
           <>
             <Text style={{ color: INK, fontFamily: H, fontSize: 24, marginTop: low ? 4 : 18 }}>{L('Tarvuz Pro’ga kirish', 'Вход в Tarvuz Pro')}</Text>
             {!low && <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -8 }}>{L('Haydovchi va kuryerlar uchun. Telefon va parolni administrator beradi.', 'Для водителей и курьеров. Телефон и пароль вам выдал администратор.')}</Text>}
-            <Text style={{ color: MUTE, fontFamily: B7, fontSize: 13, marginTop: 8 }}>{L('Telefon raqami', 'Номер телефона')}</Text>
+            <Text style={{ color: MUTE, fontFamily: B7, fontSize: 13, marginTop: 8, marginBottom: low ? -3 : 0 }}>{L('Telefon raqami', 'Номер телефона')}</Text>
             <View style={[field, { borderColor: G, marginTop: -8 }]}>
               <Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>+998</Text>
               <View style={{ width: 1, height: 26, backgroundColor: LINE }} />

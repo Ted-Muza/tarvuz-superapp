@@ -197,7 +197,7 @@ def one_order_from_offer_to_delivered(p):
 
     ph.tap('Принять заказ')
     ph.wait(2500)
-    ph.sees('accepted: the way to the restaurant, the contents, the three buttons', 'Едете в заведение · заказ № 104512', 'К заведению', 'К клиенту', 'Вручение', 'ЗАБРАТЬ ЗАКАЗ', 'Oshxona Demo · Марказ', 'Состав заказа · 5 шт.', 'Плов чайханский', 'Салат ачичук: без лука', 'Показать', 'Навигатор', 'Позвонить', 'Чат', 'Потом доставить', 'Я на месте')
+    ph.sees('accepted: the way to the restaurant, the contents, the three buttons', 'Едете в заведение · заказ № 104512', 'К заведению', 'К клиенту', 'Вручение', 'ЗАБРАТЬ ЗАКАЗ', 'Oshxona Demo · Марказ', 'Состав заказа · 5 шт.', 'Плов чайханский ×2', 'Салат ачичук: без лука', 'Показать', 'Навигатор', 'Позвонить', 'Чат', 'Потом доставить', 'Я на месте')
     ph.sees('the bottom menu stays during an order', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('3-в-заведение')
     top, low = ph.pull_sheet()
@@ -254,7 +254,7 @@ def one_order_from_offer_to_delivered(p):
     ph.slide()
     ph.wait(3000)
     check('"picked up" sends both steps of the server: picked up, on the way', steps(f, 'o1') == ['pickup', 'pickup', 'start'] and f.orders['o1']['status'] == 'IN_DELIVERY', str(steps(f, 'o1')))
-    ph.sees('to the client: the address with the flat, the client, his note, what to take', 'Везёте клиенту · заказ № 104512', 'Навоий, 12', 'кв. 17 · подъезд 2 · этаж 5', 'Клиент: Азиз', 'домофон 17К', 'Возьмите с клиента наличными', '86 000 сум', 'Клиент даст 100 000 · сдача 14 000', 'Я на месте')
+    ph.sees('to the client: the address with the flat, the client, his note, what to take', 'Везёте клиенту · заказ № 104512', 'Навоий, 12', 'кв. 17 · подъезд 2 · этаж 5', 'Азиз', 'домофон 17К', 'Получить наличными', '86 000 сум', 'Клиент даст 100 000 · сдача 14 000', 'Я на месте')
     ph.sees_no('…the refusal of the step before is not this step\'s news', 'нажимается только у заведения')
     ph.shot('5-к-клиенту')
 
@@ -268,7 +268,7 @@ def one_order_from_offer_to_delivered(p):
     ph.move((DOOR[0] + 0.0001, DOOR[1]))
     ph.slide()
     ph.wait(3000)
-    ph.sees('at the door: the waiting clock, whom to give it to, what to take', 'Вы у клиента · заказ № 104512', 'ожидание', 'ОТДАТЬ', 'Возьмите с клиента наличными', 'Доставил · получил 86 000')
+    ph.sees('at the door: the waiting clock, whom to give it to, what to take', 'Вы у клиента · заказ № 104512', 'ожидание', 'ОТДАТЬ', 'Получить наличными', 'Доставил · получил 86 000')
     ph.shot('6-у-клиента')
 
     f.pay_after = 3
@@ -358,7 +358,7 @@ def several_orders_and_how_they_are_paid(p):
     ph.open(wait=5000)
     ph.sees('three orders: a row to choose from, the first is shown', '№ 104700 · Oshxona Demo | № 104701 · Oshxona Demo | № 104702 · Oshxona Demo', 'Везёте клиенту · заказ № 104700')
     ph.sees('paid online, for another person: take nothing, call the receiver', 'Оплачено', 'С клиента ничего не берите', 'Получатель: Мадина', 'Заказ для другого человека')
-    ph.sees_no('…and no cash is asked for', 'Возьмите с клиента наличными')
+    ph.sees_no('…and no cash is asked for', 'Получить наличными')
 
     ph.tap('№ 104701 · Oshxona Demo')
     ph.wait(2500)
@@ -383,6 +383,8 @@ def several_orders_and_how_they_are_paid(p):
     ph.tap('Заказы')
     ph.wait(800)
     ph.sees('my orders: all three of them', '№ 104700', '№ 104701', '№ 104702')
+    ph.wait(900)
+    ph.sees('…each with the place it goes to', '→ Навоий, 12', '→ Бунёдкор, 7, у ворот', '→ Истиқлол, 3')
     ph.shot('8-три-заказа')
     ph.tap('Порядок доставок')
     ph.wait(2500)

@@ -676,7 +676,7 @@ export default function TaxiDriver() {
           maxBody={win.height < 700 ? 196 : undefined}
           head={
             <>
-              <Steps names={steps} at={0} />
+              {win.height >= 700 && <Steps names={steps} at={0} />}
               <Place icon="user" color={GD} label={arrived ? L('MIJOZNI KUTISH', 'ЖДЁТЕ КЛИЕНТА') : L('OLIB KETISH', 'ПОДАЧА')} title={o.pickup.text} sub={o.comment || null} right={arrived ? clock(waitS) : minutes} rightSub={arrived ? L('kutish', 'ожидание') : far} hot={arrived && paid > 0} />
             </>
           }
@@ -738,19 +738,20 @@ export default function TaxiDriver() {
       const good = live?.accuracy != null && live.accuracy <= 30;
       const finish = <Slide key="finish" title={`${L('Safarni tugatish', 'Завершить поездку')} · ${money(rc?.total)}`} color={RED} busy={busy === 'finish'} onDone={() => finishTrip(o)} />;
       const meterBox = (
-        <Pressable onPress={() => setBill((v) => !v)} accessibilityRole="button" accessibilityLabel={L('Hisob-kitob', 'Из чего сумма')} style={{ backgroundColor: stopOn ? AMBER : SOFT, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', borderWidth: stopOn ? 2 : 0, borderColor: AMBER_LINE }}>
+        <Pressable onPress={() => setBill((v) => !v)} accessibilityRole="button" accessibilityLabel={L('Hisob-kitob', 'Из чего сумма')} style={{ backgroundColor: stopOn ? AMBER : SOFT, borderRadius: 20, paddingVertical: win.height < 700 ? 7 : 12, paddingHorizontal: 14, alignItems: 'center', borderWidth: stopOn ? 2 : 0, borderColor: AMBER_LINE }}>
           {stopOn ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Animated.View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: RED, opacity: pulse }} />
               <Text style={{ color: AMBER_INK, fontFamily: H, fontSize: 15 }}>{`${L('TO‘XTASH', 'ОСТАНОВКА')} ${clock(stopNowS)}`}</Text>
               <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 14 }}>{`+ ${money(stopNowSum)} ${SUM}`}</Text>
             </View>
-          ) : (
+          ) : win.height < 700 ? null : (
             <Text numberOfLines={1} style={{ color: MUTE, fontFamily: B7, fontSize: 12.5 }}>{`${L('Tarif', 'Тариф')} «${tariff.name}» · ${zone}`}</Text>
           )}
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: H, fontSize: 42, lineHeight: 52 }}>{money(total)}</Text>
+            <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: H, fontSize: win.height < 700 ? 34 : 42, lineHeight: win.height < 700 ? 40 : 52 }}>{money(total)}</Text>
             <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: B7, fontSize: 18 }}>{SUM}</Text>
+            {win.height < 700 && !stopOn && <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12.5 }}>{zone}</Text>}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <Text style={{ color: stopOn ? AMBER_INK : INK, fontFamily: B7, fontSize: 14.5 }}>{`${km2(live?.meter.totalKm)} ${KM}`}</Text>
@@ -765,7 +766,7 @@ export default function TaxiDriver() {
         </Pressable>
       );
       // over the taximeter where there is room for it; on a small phone it is in the part that folds away
-      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYIN', 'ДАЛЕЕ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} /> : null;
+      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYIN', 'ДАЛЕЕ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, win.height < 700 ? null : next.destination?.text].filter(Boolean).join(' → ')} /> : null;
       const stopBtn = (
         <Pressable onPress={pressStop} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 56, borderRadius: 18, backgroundColor: stopOn ? AMBER_INK : AMBER_BG, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: pressed ? 0.85 : 1 })}>
           <Text style={{ color: stopOn ? AMBER : AMBER_INK, fontFamily: B7, fontSize: 17 }}>{stopOn ? L('Yo‘lda davom etish', 'Продолжить поездку') : L('To‘xtash', 'Остановка')}</Text>
