@@ -34,7 +34,7 @@ export default function App() {
   const nav: [Page, string, string][] = [
     ['summary', t('Сводка', 'Umumiy'), 'superapp.manage'],
     ['board', t('Объявления и новости', 'E’lon va yangiliklar'), 'board.manage'],
-    ['jobs', t('Заявки на услуги', 'Xizmat arizalari'), 'superapp.manage'],
+    ['jobs', t('Заявки на услуги', 'Xizmat arizalari'), 'market.jobs'],
     ['executors', t('Исполнители', 'Ijrochilar'), 'superapp.manage'],
     ['tariffs', t('Тарифы на грузовые', 'Yuk tariflari'), 'superapp.manage'],
     ['places', t('Места', 'Joylar'), 'places.manage'],

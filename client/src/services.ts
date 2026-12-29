@@ -45,7 +45,7 @@ export const services: ServiceInfo[] = [
     'hushyor',
     'sober_driver',
     ['Hushyor haydovchi', 'Трезвый водитель'],
-    ['Sizni o‘z mashinangizda uyga olib boradi', 'Отвезёт домой на вашей машине'],
+    ['O‘z mashinangizda uyga eltadi', 'Отвезёт домой на вашей машине'],
     [
       ['Qayerdaligingizni va qayerga borishni yozing', 'Напишите, где вы и куда ехать'],
       ['Haydovchilar narx taklif qiladi', 'Водители предлагают цену'],
@@ -57,7 +57,7 @@ export const services: ServiceInfo[] = [
     'quvvat',
     'jump_start',
     ['Mashinani o‘t oldirish', 'Прикурить авто'],
-    ['Akkumulyator o‘tirdimi? Yordam beramiz', 'Сел аккумулятор? Поможем завести'],
+    ['Akkumulyator o‘tirsa, yordam', 'Сел аккумулятор? Заведём'],
     [
       ['Mashina qayerda turganini yozing', 'Напишите, где стоит машина'],
       ['Haydovchilar narx taklif qiladi', 'Водители предлагают цену'],

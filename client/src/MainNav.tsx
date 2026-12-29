@@ -12,14 +12,14 @@ import { useL } from './l';
  * The super app's own bottom bar: Home, Orders (every service in one list), the news of the district, Profile. Orders sits here and not behind a
  * menu because past and running orders are what people come back for; promotions get no tab.
  */
-export default function MainNav({ active }: { active: 'home' | 'orders' }) {
+export default function MainNav({ active }: { active: 'home' | 'orders' | 'news' }) {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
   const L = useL();
   const items = [
     { key: 'home', label: L('Asosiy', 'Главная'), Icon: HomeIcon, go: () => router.navigate('/') },
     { key: 'orders', label: L('Buyurtmalar', 'Заказы'), Icon: BoxIcon, go: () => router.navigate('/orders') },
-    { key: 'news', label: L('Yangiliklar', 'Новости'), Icon: ({ color }: { active?: boolean; color: string }) => <NewsIcon size={24} primary={color} accent={color} detail={c.card} />, go: () => router.push({ pathname: '/board', params: { kind: 'NEWS' } }) },
+    { key: 'news', label: L('Yangiliklar', 'Новости'), Icon: ({ color }: { active?: boolean; color: string }) => <NewsIcon size={24} primary={color} accent={color} detail={c.card} />, go: () => router.navigate({ pathname: '/board', params: { kind: 'NEWS' } }) },
     { key: 'profile', label: L('Profil', 'Профиль'), Icon: PersonIcon, go: () => router.push('/delivery/profile') },
   ];
   return (

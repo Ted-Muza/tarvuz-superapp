@@ -14,7 +14,7 @@ import MainNav from '@/MainNav';
 import { taxiApi, TaxiTrip } from '@/taxiApi';
 import { withTaxi } from '@/taxiSession';
 import { Button } from '@/ui';
-import { BOOKING_STATUS, cat, JOB_STATUS, kindName, marketApi } from '@/market';
+import { BOOKING_STATUS, cat, isSpecial, JOB_STATUS, kindName, marketApi } from '@/market';
 import { WrenchIcon } from '@/icons';
 
 type Item = { key: string; at: number; taxi: boolean; service?: boolean; title: string; sub: string; sum: string; open: () => void };
@@ -69,7 +69,8 @@ export default function Orders() {
               at: Date.parse(j.createdAt) || 0,
               taxi: false,
               service: true,
-              title: `${kindName(j.kind, ru)} · ${cat(j.category, ru)}`,
+              // Father Frost, a sober driver, a jump start are their own services, not "a master"
+              title: isSpecial(j.category) ? cat(j.category, ru) : `${kindName(j.kind, ru)} · ${cat(j.category, ru)}`,
               sub: JOB_STATUS[j.status][ru ? 1 : 0],
               sum: j.price != null ? sum(Number(j.price)) : '',
               open: () => router.push({ pathname: '/market/job/[id]', params: { id: j.id } }),

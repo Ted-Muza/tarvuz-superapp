@@ -11,6 +11,7 @@ import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
+import MainNav from '@/MainNav';
 import { Body, Button } from '@/ui';
 
 /** The feed of the town board: classifieds (kind=LISTING) or town news (kind=NEWS). Everything here was published by staff. */
@@ -71,7 +72,9 @@ export default function BoardFeed() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Stack.Screen options={{ title: kindTitle(kind, ru) }} />
+      {/* the news of the district is a tab of the bottom bar: it keeps the bar and has no way "back" */}
+      <Stack.Screen options={{ title: kindTitle(kind, ru), headerBackVisible: kind !== 'NEWS', animation: kind === 'NEWS' ? 'none' : undefined }} />
+      <View style={{ flex: 1 }}>
       {state === 'soon' ? (
         <View style={{ padding: 24, gap: 8, alignItems: 'center', marginTop: 40 }}>
           <Text style={{ fontFamily: font.h800, fontSize: 20, color: c.ink }}>{L('Tez kunda', 'Скоро')}</Text>
@@ -101,7 +104,7 @@ export default function BoardFeed() {
             <FlatList
               data={visible}
               keyExtractor={(p) => p.id}
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 96, gap: 10 }}
+              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: (kind === 'NEWS' ? 0 : insets.bottom) + 96, gap: 10 }}
               onEndReached={() => hasMore && load(true)}
               ListEmptyComponent={<Body muted style={{ textAlign: 'center', marginTop: 40 }}>{kind === 'NEWS' ? L('Hali yangilik yo‘q', 'Новостей пока нет') : L('Hali e’lon yo‘q — birinchi bo‘ling', 'Объявлений пока нет — будьте первым')}</Body>}
               renderItem={({ item }) => (
@@ -128,12 +131,14 @@ export default function BoardFeed() {
               )}
             />
           )}
-          <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 14, flexDirection: 'row', gap: 10 }}>
+          <View style={{ position: 'absolute', left: 16, right: 16, bottom: (kind === 'NEWS' ? 0 : insets.bottom) + 14, flexDirection: 'row', gap: 10 }}>
             <Button title={kind === 'NEWS' ? L('Yangilik yuborish', 'Отправить новость') : L('E’lon berish', 'Подать объявление')} onPress={write} style={{ flex: 1 }} />
             {!!client && <Button title={L('Meniki', 'Мои')} kind="ghost" onPress={() => router.push('/board/mine')} style={{ borderWidth: 1, borderColor: c.line }} />}
           </View>
         </>
       )}
+      </View>
+      {kind === 'NEWS' && <MainNav active="news" />}
     </View>
   );
 }

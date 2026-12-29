@@ -1,6 +1,8 @@
 /**
  * The admin site talks to the Tarvuz Go backend (the super app's server). Staff sign in with a workplace that has the
- * right `superapp.manage`; the tokens live in sessionStorage, so closing the tab signs out.
+ * right `superapp.manage` (the whole site) or `market.jobs` (a phone operator: only the requests for services). The tokens
+ * live in localStorage: a call card of the taxi operator's desk opens this site in a new tab on every call, and the
+ * operator must not sign in again each time. «Выйти» signs out.
  */
 export const API_URL = (import.meta.env.VITE_API_URL || 'https://api.tarvuzgo.uz/api/v1').replace(/\/+$/, '');
 export const API_ORIGIN = API_URL.replace(/^(https?:\/\/[^/]+).*$/, '$1');
@@ -14,7 +16,7 @@ let onSignedOut: () => void = () => {};
 
 function read(): Session | null {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY);
     return raw ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;
@@ -24,8 +26,8 @@ function read(): Session | null {
 function write(next: Session | null) {
   session = next;
   try {
-    if (next) sessionStorage.setItem(KEY, JSON.stringify(next));
-    else sessionStorage.removeItem(KEY);
+    if (next) localStorage.setItem(KEY, JSON.stringify(next));
+    else localStorage.removeItem(KEY);
   } catch {
     // private mode: the session lives until the page is reloaded
   }
@@ -115,7 +117,10 @@ export async function uploadImage(path: string, file: File): Promise<string> {
   return body.imageUrl as string;
 }
 
-/** Sign in. Only a workplace with the right `superapp.manage` gets in — a Tarvuz Go workplace without it does not. */
+/** Any of these lets a workplace into this site; each page then asks for its own right. */
+const ENTRY_RIGHTS = ['superapp.manage', 'market.jobs', 'board.manage'];
+
+/** Sign in. Only a workplace with one of the site's rights gets in — a Tarvuz Go workplace without them does not. */
 export async function signIn(login: string, password: string): Promise<Staff> {
   const res = await raw('/auth/login', { method: 'POST', body: JSON.stringify({ login, password }) });
   const body = await parse(res);
@@ -123,7 +128,7 @@ export async function signIn(login: string, password: string): Promise<Staff> {
     throw new ApiError(res.status, res.status === 429 ? 'Слишком много попыток, подождите минуту' : 'Неверный логин или пароль · Login yoki parol noto‘g‘ri');
   }
   const user = body.user as Staff;
-  if (!user?.permissions?.includes('superapp.manage')) {
+  if (!ENTRY_RIGHTS.some((p) => user?.permissions?.includes(p))) {
     throw new ApiError(403, 'У этого логина нет доступа к админке Tarvuz · Bu login uchun ruxsat yo‘q');
   }
   write({ accessToken: body.accessToken, refreshToken: body.refreshToken, user });

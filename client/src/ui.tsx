@@ -36,7 +36,7 @@ export function Field(props: TextInputProps) {
   const { c } = useTheme();
   return (
     <TextInput
-      placeholderTextColor={c.muted}
+      placeholderTextColor={c.dark ? '#7d8783' : '#9aa3a0'}
       {...props}
       style={[{ height: 52, borderRadius: 14, backgroundColor: c.surface, paddingHorizontal: 14, fontSize: 16, color: c.ink }, w(600), props.style]}
     />

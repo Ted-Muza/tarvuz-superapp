@@ -3,7 +3,7 @@ import { IS_PRO } from '@/config';
 import { ReactNode } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RindStripes, Seeds } from '@/brand';
+import { RindStripes, Seeds, Snow } from '@/brand';
 import { useAuth } from '@/go/lib/auth-context';
 import { Locale, TranslationKey, useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
@@ -19,7 +19,7 @@ import { stateText } from '@/taxiApi';
 
 const GREEN = '#0a4f3c';
 const RED = '#e8194b';
-/** Father Frost's own red: deeper than the delivery tile it stands above, so the two do not read as one block. */
+/** Father Frost's own red, on the plate under his icon. The button itself is light, so delivery stays the one solid red block. */
 const SANTA = '#b3122f';
 
 const serviceIcon: Record<ServiceKind, (p: IconProps) => ReactNode> = {
@@ -165,32 +165,32 @@ function Home() {
               sink={0.985}
               onPress={() => router.push({ pathname: '/market/job-new', params: { kind: 'USTA', category: 'santa' } })}
               accessibilityRole="button"
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, borderRadius: 24, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12, backgroundColor: SANTA, overflow: 'hidden' }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, borderRadius: 26, padding: 14, marginTop: 12, backgroundColor: c.hotBg, borderWidth: 1, borderColor: c.dark ? 'rgba(255,140,166,0.25)' : '#ffd0da', overflow: 'hidden' }}
             >
-              <Snow />
-              <View style={{ width: 50, height: 50, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-                <SantaIcon size={34} {...onColor(SANTA)} />
+              <Snow color={c.dark ? 'rgba(255,255,255,0.10)' : '#ffffff'} />
+              <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: SANTA, alignItems: 'center', justifyContent: 'center' }}>
+                <SantaIcon size={36} {...onColor(SANTA)} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 16.5 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 16 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {L('Qorboboni chaqirish', 'Вызвать Деда Мороза')}
                 </Text>
-                <Text style={[{ color: '#fff', fontSize: 12.5, opacity: 0.92, marginTop: 2 }, w(700)]} numberOfLines={1}>
+                <Text style={[{ color: c.hotInk, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={2}>
                   {L('Uyingizga keladi, bolalarni tabriklaydi', 'Придёт домой и поздравит детей')}
                 </Text>
               </View>
-              <ChevronRightIcon color="#fff" />
+              <ChevronRightIcon color={c.hotInk} />
             </Press>
           )}
 
           {/* The second line: delivery (used less often than the taxi) and places. */}
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
             {deliveryOn && (
-            <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 112, borderRadius: 26, padding: 14, backgroundColor: RED, justifyContent: 'space-between', overflow: 'hidden' }}>
+            <Press onPress={() => router.push('/delivery')} sink={0.97} style={{ flex: 1.25, height: 128, borderRadius: 26, padding: 14, backgroundColor: RED, justifyContent: 'space-between', overflow: 'hidden' }}>
               <Seeds />
-              <ScooterIcon size={34} {...onColor(RED)} />
+              <ScooterIcon size={40} {...onColor(RED)} />
               <View>
-                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 16 }}>{L('Yetkazish', 'Доставка')}</Text>
+                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 17 }}>{L('Yetkazish', 'Доставка')}</Text>
                 <Text style={[{ color: '#fff', fontSize: 12.5 }, w(700)]} numberOfLines={1}>
                   {data.lastDelivery ? `${L('Yana', 'Снова')}: ${data.lastDelivery.partner.name}` : L('Taom va mahsulotlar', 'Еда и продукты')}
                 </Text>
@@ -198,10 +198,10 @@ function Home() {
             </Press>
             )}
             {placesOn && (
-            <Press onPress={() => router.push('/search')} sink={0.97} style={{ flex: 1, height: 112, borderRadius: 26, padding: 14, backgroundColor: c.surface, justifyContent: 'space-between' }}>
-              <PlacesIcon size={34} {...tones(c.surface)} />
+            <Press onPress={() => router.push('/search')} sink={0.97} style={{ flex: 1, height: 128, borderRadius: 26, padding: 14, backgroundColor: c.surface, justifyContent: 'space-between' }}>
+              <PlacesIcon size={40} {...tones(c.surface)} />
               <View>
-                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 16 }}>{L('Joylar', 'Места')}</Text>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 17 }}>{L('Joylar', 'Места')}</Text>
                 <Text style={[{ color: c.muted, fontSize: 12.5 }, w(700)]} numberOfLines={1}>
                   {L('Dorixona, bozor', 'Аптека, базар')}
                 </Text>
@@ -211,16 +211,23 @@ function Home() {
           </View>
         </View>
 
-        {/* Services that work: tiles, two in a row. */}
+        {/* Services that work: tiles of one height, two in a row; the name and the line under it are never cut. */}
+        {liveServices.length > 0 && (
+          <Text style={{ fontFamily: font.h800, fontSize: 16, color: c.ink, marginTop: 26, paddingHorizontal: 16 }}>{L('Xizmatlar', 'Услуги')}</Text>
+        )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, marginTop: 12 }}>
           {liveServices.map((sv) => {
               const Icon = serviceIcon[sv.kind];
               return (
-                <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flexBasis: '45%', flexGrow: 1, borderRadius: 24, backgroundColor: c.surface, padding: 14, gap: 12 }}>
-                  <Icon size={34} {...tones(c.surface)} />
+                <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} style={{ flexBasis: '45%', flexGrow: 1, maxWidth: '48.4%', minHeight: 164, borderRadius: 26, backgroundColor: c.surface, paddingVertical: 14, paddingHorizontal: 12, gap: 12, justifyContent: 'space-between' }}>
+                  <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon size={36} {...tones(c.card)} />
+                  </View>
                   <View>
-                    <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15 }}>{sv.title[i]}</Text>
-                    <Text style={[{ color: c.muted, fontSize: 12.5, marginTop: 2 }, w(700)]} numberOfLines={1}>
+                    <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15, lineHeight: 19 }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>
+                      {sv.title[i]}
+                    </Text>
+                    <Text style={[{ color: c.muted, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={2}>
                       {sv.sub[i]}
                     </Text>
                   </View>
@@ -259,18 +266,6 @@ function Home() {
         </Press>
       </ScrollView>
       <MainNav active="home" />
-    </View>
-  );
-}
-
-/** Snowflakes on the Father Frost button: still white dots, larger towards the right edge. */
-function Snow() {
-  const dots: [number, number, number][] = [[58, 10, 3], [70, 58, 4], [78, 22, 5], [86, 60, 3], [91, 14, 4], [96, 44, 6], [47, 64, 2.5]];
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      {dots.map(([x, y, r], k) => (
-        <View key={k} style={{ position: 'absolute', left: `${x}%`, top: y, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: 'rgba(255,255,255,0.28)' }} />
-      ))}
     </View>
   );
 }

@@ -134,6 +134,8 @@ export type OwnListing = Listing & { bookings: (Booking & { client: { name: stri
 export type Profile = { id: string; name: string; about: string | null; vehicle: string | null; kinds: ExecKind[]; categories: string[]; status: 'PENDING' | 'APPROVED' | 'BLOCKED'; rejectReason: string | null; ratingSum: number; ratingCount: number };
 
 export const marketApi = {
+  /** What the server knows: { USTA: [...], YUK: [...], ... }. A speciality the server does not list cannot be saved or ordered. */
+  categories: () => api.getCached<Record<string, string[]>>('/market/categories', 600_000),
   // client
   createJob: (body: Record<string, unknown>) => api.post<{ id: string; price: string | null }>('/market/jobs', body),
   myJobs: () => api.get<Job[]>('/market/jobs/mine'),

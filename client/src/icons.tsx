@@ -149,14 +149,15 @@ export function PlacesIcon({ size, primary, accent, detail }: IconProps) {
   );
 }
 
-/** Qorbobo — Father Frost's hat */
+/** Qorbobo — Father Frost's hat: the cap droops to the right and ends in a pompom */
 export function SantaIcon({ size, primary, accent, detail }: IconProps) {
   return (
     <Box size={size}>
-      <Path d="M6.500 21C7.500 12.500 12 6.500 18.500 6.500c3.800 0 6.800 2.200 8 5.500l-4.500 1.200L24 21z" fill={accent} />
-      <Rect x="3.5" y="19.5" width="23" height="6.5" rx="3.25" fill={primary} />
-      <Circle cx="26.5" cy="12.5" r="3.3" fill={primary} />
-      <Circle cx="26.5" cy="12.5" r="1.3" fill={detail} />
+      <Path d="M5 21.5C5 12 9.5 4.5 16 4.5c6.6 0 12 3.5 13.6 9.7L25 15.2c-.8-2.8-2.4-4.6-4.8-5.4 1.5 3.4 2.3 7.2 2.3 11.7z" fill={accent} />
+      <Rect x="1.2" y="18.3" width="24.6" height="10" rx="5" fill={detail} />
+      <Rect x="2.4" y="19.5" width="22.2" height="7.6" rx="3.8" fill={primary} />
+      <Circle cx="27.6" cy="16.9" r="4.6" fill={detail} />
+      <Circle cx="27.6" cy="16.9" r="3.4" fill={primary} />
     </Box>
   );
 }
@@ -165,24 +166,27 @@ export function SantaIcon({ size, primary, accent, detail }: IconProps) {
 export function WheelIcon({ size, primary, accent, detail }: IconProps) {
   return (
     <Box size={size}>
-      <Circle cx="16" cy="16" r="12.5" fill={primary} />
-      <Circle cx="16" cy="16" r="8.3" fill={detail} />
-      <Path d="M4.500 15h23v3.200h-8.200L17.800 27h-3.600l-1.500-8.800H4.500z" fill={primary} />
-      <Circle cx="16" cy="16.5" r="3" fill={accent} />
+      <Circle cx="16" cy="16" r="13" fill={primary} />
+      <Circle cx="16" cy="16" r="8.7" fill={detail} />
+      <Path d="M5.5 13.6h21v4.6h-5c-1.1 0-2 .8-2.2 1.9l-.8 7.4h-5l-.8-7.4c-.2-1.1-1.1-1.9-2.2-1.9h-5z" fill={primary} />
+      <Circle cx="16" cy="16.6" r="4.2" fill={detail} />
+      <Circle cx="16" cy="16.6" r="3" fill={accent} />
     </Box>
   );
 }
 
 /** Mashinani o‘t oldirish — a battery with a spark */
 export function BatteryIcon({ size, primary, accent, detail }: IconProps) {
+  const bolt = 'M17.8 11.4l-5 6.8H16l-1.4 6 5.2-7h-3.3z';
   return (
     <Box size={size}>
-      <Rect x="7" y="5" width="5" height="4" rx="1.2" fill={primary} />
-      <Rect x="20" y="5" width="5" height="4" rx="1.2" fill={primary} />
-      <Rect x="3" y="8" width="26" height="18" rx="3.5" fill={primary} />
-      <Path d="M17.800 10.500l-5.300 7.300h3.600l-1.600 5.700 5.500-7.600h-3.700z" fill={accent} />
-      <Rect x="6" y="12" width="4" height="1.8" rx="0.9" fill={detail} />
-      <Path d="M22 12.900h4M24 10.900v4" stroke={detail} strokeWidth="1.8" strokeLinecap="round" />
+      <Rect x="6.5" y="5" width="6" height="6" rx="1.8" fill={primary} />
+      <Rect x="19.5" y="5" width="6" height="6" rx="1.8" fill={primary} />
+      <Rect x="2.5" y="8.5" width="27" height="18.5" rx="4.2" fill={primary} />
+      <Path d={bolt} fill={detail} stroke={detail} strokeWidth="2.4" strokeLinejoin="round" />
+      <Path d={bolt} fill={accent} />
+      <Rect x="5.2" y="13.4" width="4.4" height="2.2" rx="1.1" fill={detail} />
+      <Path d="M22.4 14.5h4.4M24.6 12.3v4.4" stroke={detail} strokeWidth="2.2" strokeLinecap="round" />
     </Box>
   );
 }

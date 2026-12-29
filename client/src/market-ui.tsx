@@ -95,7 +95,7 @@ const DAYS_UZ = ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
 const DAYS_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
 /** A day (today and the next six) and an hour — enough for "when should the master come" and "when does the trip leave". */
-export function DayHour({ value, onChange }: { value: Date | null; onChange: (d: Date) => void }) {
+export function DayHour({ value, onChange, firstHour = 6 }: { value: Date | null; onChange: (d: Date) => void; firstHour?: number }) {
   const { c } = useTheme();
   const L = useL();
   const ru = L('uz', 'ru') === 'ru';
@@ -125,7 +125,7 @@ export function DayHour({ value, onChange }: { value: Date | null; onChange: (d:
         })}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {Array.from({ length: 18 }, (_, n) => n + 6).map((h) => {
+        {Array.from({ length: 24 - firstHour }, (_, n) => n + firstHour).map((h) => {
           const on = h === hour && day != null;
           return (
             <Press key={h} onPress={() => set(day ?? days[0].getTime(), h)} style={pill(on)}>

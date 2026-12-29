@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Ellipse, Path } from 'react-native-svg';
 
 /**
@@ -40,5 +40,17 @@ export function Seeds({ color = '#8f0c2d', opacity = 0.5 }: { color?: string; op
         <Ellipse key={`${x}-${y}`} cx={x} cy={y} rx={4.2} ry={7.5} fill={color} opacity={opacity} transform={`rotate(${rot} ${x} ${y})`} />
       ))}
     </Svg>
+  );
+}
+
+/** Snowflakes of the Father Frost button and form: still dots in the right corner, away from the words. */
+export function Snow({ color = 'rgba(255,255,255,0.28)' }: { color?: string }) {
+  const dots: [number, number, number][] = [[74, 6, 3], [82, 60, 3.5], [88, 16, 4.5], [93, 52, 3], [97, 26, 5]];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {dots.map(([x, y, r], k) => (
+        <View key={k} style={{ position: 'absolute', left: `${x}%`, top: y, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: color }} />
+      ))}
+    </View>
   );
 }

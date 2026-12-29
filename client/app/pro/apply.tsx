@@ -7,7 +7,7 @@ import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { w } from '@/go/ui/theme';
-import { cat, CATEGORIES, ExecKind, kindName, marketApi } from '@/market';
+import { cat, CATEGORIES, ExecKind, isSpecial, kindName, marketApi } from '@/market';
 import { Body, Button, ErrorText, Field, Label, Screen } from '@/ui';
 import { Text } from 'react-native';
 
@@ -27,8 +27,13 @@ export default function Apply() {
   const [categories, setCategories] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The specialities the server knows. A newer speciality (Father Frost, a sober driver, a jump start) is offered only when
+  // the server lists it: an older server would drop it without a word and the profile would be saved without it.
+  const [known, setKnown] = useState<Record<string, string[]> | null>(null);
+  const offered = (k: ExecKind) => CATEGORIES[k].filter((key) => (known ? (known[k] ?? []).includes(key) : !isSpecial(key)));
 
   useEffect(() => {
+    marketApi.categories().then((list) => list && typeof list === 'object' && setKnown(list)).catch(() => {});
     marketApi
       .profile()
       .then((p) => {
@@ -54,9 +59,9 @@ export default function Apply() {
   const save = async () => {
     if (name.trim().length < 2) return setError(L('Ismingizni kiriting', 'Укажите имя'));
     if (!kinds.length) return setError(L('Kamida bitta xizmatni tanlang', 'Выберите хотя бы одну услугу'));
-    const wanted = [...new Set(kinds.flatMap((k) => CATEGORIES[k]))];
+    const wanted = [...new Set(kinds.flatMap((k) => offered(k)))];
     const picked = categories.filter((x) => wanted.includes(x));
-    for (const k of kinds) if (!CATEGORIES[k].some((x) => picked.includes(x))) return setError(`${kindName(k, ru)}: ${L('yo‘nalishni tanlang', 'выберите специализацию')}`);
+    for (const k of kinds) if (!offered(k).some((x) => picked.includes(x))) return setError(`${kindName(k, ru)}: ${L('yo‘nalishni tanlang', 'выберите специализацию')}`);
     if ((kinds.includes('YUK') || kinds.includes('TEXNIKA') || kinds.includes('TRIP')) && vehicle.trim().length < 3) return setError(L('Mashina yoki texnikani yozing', 'Укажите машину или технику'));
     setBusy(true);
     setError(null);
@@ -88,7 +93,7 @@ export default function Apply() {
         <View key={k} style={{ gap: 6 }}>
           <Label>{kindName(k, ru)}</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {CATEGORIES[k].map((key) => (
+            {offered(k).map((key) => (
               <Press key={key} onPress={() => toggleCat(key)} style={chip(categories.includes(key))}>
                 <Text style={[{ color: categories.includes(key) ? '#fff' : c.ink, fontSize: 14 }, w(700)]}>{cat(key, ru)}</Text>
               </Press>

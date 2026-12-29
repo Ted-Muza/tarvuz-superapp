@@ -44,7 +44,13 @@ export default function Jobs() {
     // a new call while this page is open: the call card changes the address, the number is typed in again
     const onHash = () => {
       const p = phoneFromAddress();
-      if (p) setPhone(p);
+      if (!p) return;
+      // another caller: nothing of the previous one stays on the form (his name would be saved to the new client)
+      setPhone(p);
+      setName('');
+      setOpen(null);
+      setDone(null);
+      setError(null);
     };
     window.addEventListener('hashchange', onHash);
     const timer = window.setInterval(load, 15_000);
@@ -69,11 +75,12 @@ export default function Jobs() {
         category,
         description: description.trim(),
         address: address.trim(),
-        ...(freight && toAddress.trim() ? { toAddress: toAddress.trim() } : {}),
-        ...(freight ? { loaders } : {}),
+        ...(freight && category !== 'loaders' && toAddress.trim() ? { toAddress: toAddress.trim() } : {}),
+        ...(freight ? { loaders: Math.max(0, Math.min(10, Math.round(loaders) || 0)) } : {}),
         ...(at ? { scheduledAt: new Date(at).toISOString() } : {}),
       });
       setDone(t('Заявка отправлена исполнителям. Ответы появятся ниже.', 'Ariza ijrochilarga yuborildi. Javoblar pastda chiqadi.'));
+      setName('');
       setDescription('');
       setAddress('');
       setToAddress('');

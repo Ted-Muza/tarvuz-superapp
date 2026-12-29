@@ -6,7 +6,10 @@ import { useAuth } from '@/go/lib/auth-context';
 import { useCity } from '@/go/lib/city';
 import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
-import { font } from '@/go/ui/theme';
+import { font, w } from '@/go/ui/theme';
+import { Snow } from '@/brand';
+import { onColor, SantaIcon } from '@/icons';
+import { serviceByKind } from '@/services';
 import { cat, CATEGORIES, isSpecial, JobKind, kindName, marketApi, MASTER_CATEGORIES, SPECIAL_TEXT, sum } from '@/market';
 import { AddressField, Chips, DayHour, PhotoPicker, Spot } from '@/market-ui';
 import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
@@ -19,17 +22,22 @@ import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
  * `category` in the address opens the form for one service that is ordered like a master but is not one (Father Frost,
  * a sober driver, a jump start): its own title and words, nothing to choose among.
  */
+const SANTA = '#b3122f';
+
 export default function JobNew() {
   const params = useLocalSearchParams<{ kind?: string; category?: string }>();
   const kind: JobKind = params.kind === 'YUK' ? 'YUK' : 'USTA';
   const special = kind === 'USTA' && isSpecial(params.category) ? params.category : null;
   const words = special ? SPECIAL_TEXT[special] : null;
+  const santa = special === 'santa';
+  const info = santa ? serviceByKind('qorbobo') : undefined;
   const { c } = useTheme();
   const { client } = useAuth();
   const { cityId } = useCity();
   const { locale } = useLocale();
   const ru = locale === 'ru';
   const L = (uz: string, r: string) => (ru ? r : uz);
+  const i = ru ? 1 : 0;
   const [category, setCategory] = useState<string | null>(special);
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
@@ -37,7 +45,14 @@ export default function JobNew() {
   const [to, setTo] = useState<Spot>({ text: '' });
   const [loaders, setLoaders] = useState(0);
   const [asap, setAsap] = useState(!words?.later);
-  const [when, setWhen] = useState<Date | null>(null);
+  const [when, setWhen] = useState<Date | null>(() => {
+    if (!words?.later) return null;
+    // Father Frost is called for an evening: today at the next full hour, or tomorrow at 18:00 when today is nearly over
+    const d = new Date();
+    if (d.getHours() >= 20) d.setDate(d.getDate() + 1), d.setHours(18, 0, 0, 0);
+    else d.setHours(Math.max(10, d.getHours() + 2), 0, 0, 0);
+    return d;
+  });
   const [price, setPrice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +106,18 @@ export default function JobNew() {
   return (
     <Screen>
       <Stack.Screen options={{ title: words ? words.title[ru ? 1 : 0] : kindName(kind, ru) }} />
+      {santa && info && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16, backgroundColor: SANTA, overflow: 'hidden' }}>
+          <Snow />
+          <View style={{ width: 60, height: 60, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
+            <SantaIcon size={42} {...onColor(SANTA)} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 17, lineHeight: 22 }}>{info.title[i]}</Text>
+            <Text style={[{ color: '#fff', fontSize: 13.5, lineHeight: 19, marginTop: 3 }, w(700)]}>{info.sub[i]}</Text>
+          </View>
+        </View>
+      )}
       {!words && (
         <>
           <Label>{kind === 'YUK' ? L('Mashina turi', 'Тип машины') : L('Qanday usta kerak?', 'Какой мастер нужен?')}</Label>
@@ -98,6 +125,7 @@ export default function JobNew() {
         </>
       )}
 
+      {santa && <Label>{L('Bolalar haqida', 'О детях')}</Label>}
       <Field
         placeholder={words ? words.ask[ru ? 1 : 0] : kind === 'YUK' ? L('Nima tashiladi? Masalan: divan va 6 quti', 'Что везём? Например: диван и 6 коробок') : L('Nima qilish kerak? Masalan: oshxonada kran oqyapti', 'Что нужно сделать? Например: течёт кран на кухне')}
         value={description}
@@ -120,7 +148,7 @@ export default function JobNew() {
 
       <Label>{L('Qachon', 'Когда')}</Label>
       <Chips items={[['asap', L('Iloji boricha tezroq', 'Как можно скорее')], ['later', L('Vaqtni tanlash', 'Выбрать время')]]} value={asap ? 'asap' : 'later'} onChange={(v) => setAsap(v === 'asap')} />
-      {!asap && <DayHour value={when} onChange={setWhen} />}
+      {!asap && <DayHour value={when} onChange={setWhen} firstHour={santa ? 10 : 6} />}
 
       {kind === 'YUK' && (
         <Card style={{ backgroundColor: c.okBg }}>
@@ -134,11 +162,24 @@ export default function JobNew() {
           )}
         </Card>
       )}
-      {words && <Body muted>{words.hint[ru ? 1 : 0]}</Body>}
+      {santa && info ? (
+        <Card style={{ backgroundColor: c.hotBg, gap: 10, paddingVertical: 14 }}>
+          {info.steps.map((step, n) => (
+            <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: SANTA, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={[{ color: '#fff', fontSize: 12.5 }, w(800)]}>{n + 1}</Text>
+              </View>
+              <Text style={[{ color: c.ink, fontSize: 14.5, lineHeight: 20, flex: 1 }, w(700)]}>{step[i]}</Text>
+            </View>
+          ))}
+        </Card>
+      ) : (
+        words && <Body muted>{words.hint[i]}</Body>
+      )}
       {kind === 'USTA' && !words && <Body muted>{L('Ustalar narx taklif qiladi, siz reyting va narx bo‘yicha tanlaysiz. To‘lov — ish tugagach ustaga.', 'Мастера предложат цену, вы выберете по рейтингу и цене. Оплата — мастеру после работы.')}</Body>}
 
       <ErrorText>{error}</ErrorText>
-      <Button title={L('Yuborish', 'Отправить')} onPress={send} busy={busy} />
+      <Button title={santa && words ? words.title[i] : L('Yuborish', 'Отправить')} onPress={send} busy={busy} style={santa ? { backgroundColor: SANTA, height: 56 } : undefined} />
     </Screen>
   );
 }
