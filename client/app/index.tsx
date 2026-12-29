@@ -155,7 +155,7 @@ function Home() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Quick icon={<HomeIcon color="#fff" size={18} />} title={L('Uyga', 'Домой')} dim={!data.home} onPress={() => shortcut(data.home, 'home')} />
               <Quick icon={<PinIcon color="#fff" size={16} />} title={L('Ishga', 'На работу')} dim={!data.work} onPress={() => shortcut(data.work, 'work')} />
-              <Quick icon={<CarIcon size={20} {...onColor(GREEN)} />} title="Ketdik" onPress={() => openTaxi()} />
+              <Quick icon={<CarIcon size={20} {...onColor(GREEN)} />} title={L('Ketdik', 'Поехали')} onPress={() => openTaxi()} />
             </View>
           </Press>
           )}
@@ -172,10 +172,10 @@ function Home() {
                 <SantaIcon size={36} {...onColor(SANTA)} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 16 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15.5, lineHeight: 20 }} numberOfLines={2}>
                   {L('Qorboboni chaqirish', 'Вызвать Деда Мороза')}
                 </Text>
-                <Text style={[{ color: c.hotInk, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={2}>
+                <Text style={[{ color: c.hotInk, fontSize: 12.5, lineHeight: 17, marginTop: 3 }, w(700)]} numberOfLines={1}>
                   {L('Uyingizga keladi, bolalarni tabriklaydi', 'Придёт домой и поздравит детей')}
                 </Text>
               </View>

@@ -124,7 +124,7 @@ export function DayHour({ value, onChange, firstHour = 6 }: { value: Date | null
           );
         })}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} contentOffset={{ x: hour != null ? Math.max(0, (hour - firstHour - 1) * 68) : 0, y: 0 }}>
         {Array.from({ length: 24 - firstHour }, (_, n) => n + firstHour).map((h) => {
           const on = h === hour && day != null;
           return (
