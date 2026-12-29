@@ -709,7 +709,8 @@ export default function TaxiDriver() {
     tax: L('Soliq', 'Налог'), card_income: L('Karta to‘lovi', 'Оплата картой'), manual: L('Tuzatish', 'Правка'),
   };
   const air = me.online ? me.air : [];
-  const openLedger = () => taxiDriver.ledger(me.id).then(setLedger).catch(say);
+  // a list that could not be read is shown as empty with the reason above it, not as a wheel that never stops
+  const openLedger = () => taxiDriver.ledger(me.id).then(setLedger).catch((e) => { say(e); setLedger([]); });
   const pickTab = (k: Tab) => {
     setTab(k);
     if (k === 'orders' && !ledger) openLedger();
@@ -803,8 +804,7 @@ export default function TaxiDriver() {
             {err}
             {section(L('HOZIR', 'СЕЙЧАС'))}
             <Box><Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{me.online ? L('Hozir buyurtma yo‘q. Kelishi bilan shu yerda va xaritada ko‘rinadi.', 'Сейчас заказа нет. Как только придёт, он появится здесь и на карте.') : L('Siz liniyada emassiz.', 'Вы не на линии.')}</Text></Box>
-            {section(L('BUGUN', 'СЕГОДНЯ'))}
-            {todayStrip}
+            <Box style={{ padding: 6 }}>{todayStrip}</Box>
             {me.canContinue && (
               <Box style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <View style={{ flex: 1 }}>
@@ -856,8 +856,8 @@ export default function TaxiDriver() {
             </Box>
             {lowBox}
             <Box style={{ paddingVertical: 4 }}>
-              <View style={{ marginTop: -1 }}>
-                <Row title={L('Navigator', 'Навигатор')} value={(() => { const a = NAV_APPS.find((x) => x.id === navApp)!; return ru ? a.ru : a.uz; })()} onPress={() => { if (!navPick) installedNavApps().then(setNavHave).catch(() => undefined); setNavPick((v) => !v); }} />
+              <View>
+                <Row first title={L('Navigator', 'Навигатор')} value={(() => { const a = NAV_APPS.find((x) => x.id === navApp)!; return ru ? a.ru : a.uz; })()} onPress={() => { if (!navPick) installedNavApps().then(setNavHave).catch(() => undefined); setNavPick((v) => !v); }} />
               </View>
               {navPick &&
                 NAV_APPS.map((a) => {

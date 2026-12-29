@@ -83,6 +83,8 @@ class Fake:
             if m and method == 'POST' and self.driver and self.driver.get('order'):
                 self.driver['order']['state'] = 'arrived'; self.driver['order']['arrivedAt'] = iso()
                 return 201, {}
+            if re.match(r'^/drivers/\d+/ledger$', path):
+                return 200, [{'at': iso(), 'amount': -2400, 'kind': 'commission', 'orderId': 75, 'note': None}, {'at': iso(), 'amount': 20000, 'kind': 'topup', 'orderId': None, 'note': 'касса'}]
             if path.startswith('/drivers/') and method == 'POST':
                 return 201, {}
             if path == '/route':

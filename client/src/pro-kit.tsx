@@ -183,9 +183,9 @@ export function TodayStrip({ label, total, unit, lines }: { label: string; total
 }
 
 /** One row of the profile's list. */
-export function Row({ title, value, onPress, danger }: { title: string; value?: string | null; onPress?: () => void; danger?: boolean }) {
+export function Row({ title, value, onPress, danger, first }: { title: string; value?: string | null; onPress?: () => void; danger?: boolean; first?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: LINE, opacity: pressed ? 0.7 : 1 })}>
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: first ? 0 : 1, borderTopColor: LINE, opacity: pressed ? 0.7 : 1 })}>
       <Text style={{ flex: 1, color: danger ? RED : INK, fontFamily: B6, fontSize: 16 }}>{title}</Text>
       {value ? <Text numberOfLines={1} style={{ color: MUTE, fontFamily: B5, fontSize: 14.5, maxWidth: '55%' }}>{value}</Text> : null}
       {onPress ? <Icon name="chev" size={18} color={MUTE} /> : null}

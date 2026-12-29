@@ -385,10 +385,35 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     f = Fake()
     f.driver = {'id': 7, 'name': 'Водитель Демо', 'callsign': '00077', 'car': 'Cobalt 01 A 000 AA', 'online': True, 'balance': 12000, 'group': 'Стандарт', 'commissionPercent': 10, 'commissionFixed': 0,
                 'minBalance': -5000, 'order': None, 'offerLeftS': None, 'refuseLeftS': 0, 'air': [], 'today': {'orders': 2, 'total': 31000}}
-    ph = Phone(p, f)
+    ph = Phone(p, f, picture_map=True)
     ph.ctx.add_init_script("localStorage.setItem('taxiDriver.token.v1','stand-in-driver-session');")
     ph.open('/pro/taxi', wait=4000)
-    ph.sees('the driver on the line', 'Водитель Демо', 'На линии · 00077', 'Сойти с линии', 'Ожидание заказа')
+    ph.sees('the driver on the line: the map with the line switch and the day', 'На линии · 00077', 'Уйти с линии', 'Ищем заказы рядом', 'СЕГОДНЯ', '31 000', 'Карта', 'Эфир', 'Заказы', 'Профиль')
+    ph.shot('taxi-1-map')
+    f.driver['air'] = [{'id': 81, 'pickup': 'Ленина, 5', 'destination': 'Автовокзал', 'estimate': 24000, 'distanceM': 800}, {'id': 82, 'pickup': 'Центр', 'destination': None, 'estimate': 12000, 'distanceM': 1400}]
+    ph.wait(2500)
+    ph.tap('Эфир')
+    ph.wait(500)
+    ph.sees('free orders: the money, the minutes to the passenger, one button', 'Ленина, 5 → Автовокзал', '≈ 24 000', '≈ 2 мин', 'Пассажир от вас в 0,8 км', 'Взять')
+    ph.sees_no('no "minutes ago" and no filters in the free orders', 'назад', 'Дороже', 'НОВЫЙ')
+    ph.shot('taxi-2-air')
+    ph.tap('Заказы')
+    ph.wait(800)
+    ph.sees('my orders: now, today, the balance operations', 'Мои заказы', 'СЕЙЧАС', 'СЕГОДНЯ', 'ОПЕРАЦИИ ПО БАЛАНСУ', 'Комиссия · 75', '-2 400', 'Пополнение', '+20 000')
+    ph.shot('taxi-3-orders')
+    ph.tap('Профиль')
+    ph.wait(500)
+    ph.sees('the profile: the earnings of the day inside it', 'Водитель Демо', 'ЗАРАБОТОК · СЕГОДНЯ', '31 000', 'Навигатор', 'Язык', 'Выйти из аккаунта')
+    ph.shot('taxi-4-profile')
+    f.driver['air'] = []
+    f.driver['offerLeftS'] = 12
+    f.driver['order'] = {'id': 76, 'state': 'offered', 'source': 'app', 'client': {'phone': '+998000000400', 'name': 'Клиент'}, 'contactPhone': None, 'pickup': {'text': 'Ленина, 5', 'lat': DOOR[0], 'lon': DOOR[1]},
+                         'destination': {'text': 'Автовокзал Бока', 'lat': SHOP[0], 'lon': SHOP[1]}, 'comment': None, 'surcharges': [], 'estimate': 24000, 'total': None, 'payMethod': 'cash', 'createdAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())}
+    ph.wait(3000)
+    ph.sees('a new order: skip at the top, accept with the countdown at the bottom', 'Пропустить', 'НОВЫЙ ЗАКАЗ', '≈ 24 000', 'ЗАБРАТЬ ПАССАЖИРА', 'Ленина, 5', 'ВЕЗТИ', 'Автовокзал Бока', 'Наличные', 'Принять заказ')
+    ph.sees_no('no "time is up" screen', 'Время вышло', 'Заказ недоступен')
+    ph.shot('taxi-5-offer')
+    f.driver['offerLeftS'] = None
     f.driver['order'] = {'id': 77, 'state': 'assigned', 'source': 'phone', 'client': {'phone': '+998000000401', 'name': 'Клиент'}, 'contactPhone': None, 'pickup': {'text': 'Навоий, 12', 'lat': DOOR[0], 'lon': DOOR[1]},
                          'destination': None, 'comment': None, 'surcharges': [], 'estimate': 9000, 'total': None, 'payMethod': 'cash', 'createdAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())}
     ph.wait(3500)
