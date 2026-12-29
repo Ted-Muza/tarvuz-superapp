@@ -156,7 +156,7 @@ export default function CourierHome() {
   /** the order on the map was chosen by the app, not by him */
   const byItself = useRef(0);
   const lacks = usePhoneLacks();
-  useEffect(() => offerLanguage(ru), [ru]);
+  useEffect(() => void offerLanguage(ru), [ru]);
   /** when he was last seen at the restaurant of this order: the server looks at the best place of the last three minutes, not at the last one */
   const wasNear = useRef<{ id: string; at: number }>({ id: '', at: 0 });
   /** the order for which he has asked to try "picked up" anyway: the phone's place may be wrong, the server decides */

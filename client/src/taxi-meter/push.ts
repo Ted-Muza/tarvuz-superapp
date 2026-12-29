@@ -14,9 +14,12 @@ const BUILT_WITH_PUSH = (Constants.expoConfig?.extra as { push?: boolean } | und
 let given: string | null = null;
 let triedAt = 0;
 let listening = false;
+/** signing out: a look of the service that began a moment earlier must not write the session back */
+let leaving = false;
 
 /** With the start of the line; the line's service calls it too, and once in a minute it is tried again until it has worked. */
 export async function registerTaxiPush(): Promise<void> {
+  if (leaving) return;
   triedAt = Date.now();
   try {
     const session = await driverToken();
@@ -50,16 +53,19 @@ export function keepTaxiPush(): void {
  * any more). The phone itself stops showing them at once, whether or not the server has been reached.
  */
 export async function forgetTaxiPush(expired = false): Promise<void> {
+  leaving = true;
+  setTimeout(() => (leaving = false), 5000);
   try {
     phone?.taxiSession('', '');
     phone?.stop(null);
+    phone?.stop(null); // and the one that waited its turn
   } catch {
     /* no module */
   }
   await clearHeld();
   const token = given;
   given = null;
-  triedAt = 0;
+  triedAt = Date.now();
   if (expired || !BUILT_WITH_PUSH || !offerCard) return;
   try {
     const address = token ?? String((await Notifications.getDevicePushTokenAsync()).data || '');

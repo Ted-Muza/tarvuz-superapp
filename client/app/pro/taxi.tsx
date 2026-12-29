@@ -102,7 +102,7 @@ export default function TaxiDriver() {
   meRef.current = me;
   const ruRef = useRef(ru);
   ruRef.current = ru;
-  useEffect(() => offerLanguage(ru), [ru]);
+  useEffect(() => void offerLanguage(ru), [ru]);
 
   // The tariff comes from the server with every answer: the phone counts with the same numbers as the server, and a change
   // of the tariff in the office reaches the driver at once. The built-in copy is used only until the first answer.
