@@ -36,7 +36,7 @@ export default function App() {
     ['board', t('Объявления и новости', 'E’lon va yangiliklar'), 'board.manage'],
     ['jobs', t('Заявки на услуги', 'Xizmat arizalari'), 'market.jobs'],
     ['executors', t('Исполнители', 'Ijrochilar'), 'superapp.manage'],
-    ['tariffs', t('Тарифы на грузовые', 'Yuk tariflari'), 'superapp.manage'],
+    ['tariffs', t('Цены и тарифы', 'Narx va tariflar'), 'superapp.manage'],
     ['places', t('Места', 'Joylar'), 'places.manage'],
     ['comments', t('Отзывы о местах', 'Joylar haqida fikrlar'), 'places.manage'],
     ['services', t('Услуги на главной', 'Bosh sahifa xizmatlari'), 'superapp.manage'],
