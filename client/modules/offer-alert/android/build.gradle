@@ -17,6 +17,7 @@ android {
 dependencies {
   implementation 'androidx.core:core:1.17.0'
   // the push service extends the one of expo-notifications: everything that is not an offer goes on to it unchanged
-  implementation project(':expo-notifications')
-  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+  // (api: the app's own check of the manifest has to see what the service is made from)
+  api project(':expo-notifications')
+  api 'com.google.firebase:firebase-messaging:25.0.1'
 }

@@ -41,7 +41,8 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
     stopOffer(`taxi:${ringing}`);
     ringing = null;
   }
-  if (await watchHeld(me.order)) await notifyLost(ru ? 'Заказ отменён' : 'Buyurtma bekor qilindi', ru ? 'К этому клиенту ехать не нужно' : 'Bu mijozga borish shart emas');
+  // with the app open the screen says it itself
+  if (AppState.currentState !== 'active' && (await watchHeld(me.order))) await notifyLost(ru ? 'Заказ отменён' : 'Buyurtma bekor qilindi', ru ? 'К этому клиенту ехать не нужно' : 'Bu mijozga borish shart emas');
 }
 
 const withServer = oneAtATime();

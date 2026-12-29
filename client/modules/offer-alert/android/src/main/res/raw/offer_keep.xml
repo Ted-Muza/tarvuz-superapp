@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the sounds are named in text only: the shrinker of the release build must not take them for unused -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/offer_ring,@raw/offer_alert_long,@raw/order_cancelled" />

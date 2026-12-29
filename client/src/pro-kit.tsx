@@ -204,25 +204,25 @@ export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPr
  * - middle: `head` and `children`, what is needed now;
  * - up: `more` too, the details that are read once.
  * The button (`foot`) is on the screen at every one of them. A tap on the grey bar goes down and back, "more" goes up.
- * While it is not up nothing in it scrolls: on Android a list inside takes the finger away from the sheet, and it seemed
- * stuck. `step`: when it changes the sheet comes back to the middle. `onHeight` tells the map how much of it is covered.
+ * There is no list inside: on Android a list takes the finger away from the sheet, and it seemed stuck. What is longer than
+ * the raised sheet goes on moving under the same finger. `step`: when it changes the sheet comes back to the middle. `onHeight` tells the map how much of it is covered.
  */
 export function BottomSheet({ children, head, foot, mini, more, step, maxBody, onHeight, inset = 0 }: { children?: ReactNode; head?: ReactNode; foot?: ReactNode; mini?: ReactNode; more?: ReactNode; step?: string | number; maxBody?: number; onHeight?: (h: number) => void; inset?: number }) {
   const L = useL();
   const win = useWindowDimensions();
-  const tall = Math.round(win.height * 0.5);
+  const tall = Math.round(win.height * 0.54);
   const [first, setFirst] = useState(0);
   const [all, setAll] = useState(0);
   const [at, setAt] = useState<'down' | 'mid' | 'up'>('mid');
   const mid = Math.min(first, maxBody ?? tall);
   const up = Math.max(mid, Math.min(all, tall));
   const h = useRef(new Animated.Value(0)).current;
-  const now = useRef({ mid: 0, up: 0, at: 'mid' as 'down' | 'mid' | 'up', y: 0, from: 0, drag: false, dragged: 0, scrolls: false });
+  const now = useRef({ mid: 0, up: 0, at: 'mid' as 'down' | 'mid' | 'up', y: 0, from: 0, drag: false, dragged: 0, over: 0 });
   now.current.mid = mid;
   now.current.up = up;
-  const scrolls = at === 'up' && all > up + 1;
-  now.current.scrolls = scrolls;
-  const list = useRef<{ scrollTo: (p: { y: number; animated: boolean }) => void } | null>(null);
+  now.current.over = Math.max(0, all - up);
+  /** how far the content has gone up under the bar of a raised sheet */
+  const slip = useRef(new Animated.Value(0)).current;
 
   const settle = useCallback(
     (to: 'down' | 'mid' | 'up', fast = false) => {
@@ -230,18 +230,19 @@ export function BottomSheet({ children, head, foot, mini, more, step, maxBody, o
       n.at = to;
       n.drag = false;
       setAt(to);
-      if (to !== 'up') list.current?.scrollTo({ y: 0, animated: false });
       const y = to === 'down' ? 0 : to === 'mid' ? n.mid : n.up;
       n.y = y;
-      if (fast) h.setValue(y);
-      else Animated.timing(h, { toValue: y, duration: 200, useNativeDriver: false }).start();
+      if (fast) {
+        h.setValue(y);
+        slip.setValue(0);
+      } else Animated.parallel([Animated.timing(h, { toValue: y, duration: 200, useNativeDriver: false }), Animated.timing(slip, { toValue: 0, duration: 200, useNativeDriver: false })]).start();
     },
-    [h],
+    [h, slip],
   );
   // the content has become taller or shorter: the sheet stays at its rest
   useEffect(() => {
     const n = now.current;
-    if (!n.drag) settle(n.at, n.y === 0);
+    if (!n.drag && !(n.at === 'up' && n.y > n.up && n.over > 0)) settle(n.at, n.y === 0);
   }, [mid, up, settle]);
   const seen = useRef(step);
   useEffect(() => {
@@ -250,9 +251,9 @@ export function BottomSheet({ children, head, foot, mini, more, step, maxBody, o
     settle('mid');
   }, [step, settle]);
 
-  const make = (bar: boolean) =>
+  const make = () =>
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => (bar || !now.current.scrolls) && now.current.up > 0 && Math.abs(g.dy) > 5 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponder: (_, g) => now.current.up > 0 && Math.abs(g.dy) > 5 && Math.abs(g.dy) > Math.abs(g.dx),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         now.current.drag = true;
@@ -260,21 +261,33 @@ export function BottomSheet({ children, head, foot, mini, more, step, maxBody, o
       },
       onPanResponderMove: (_, g) => {
         const n = now.current;
-        n.y = Math.max(0, Math.min(n.up, n.from - g.dy));
-        h.setValue(n.y);
+        n.y = Math.max(0, Math.min(n.up + n.over, n.from - g.dy));
+        h.setValue(Math.min(n.y, n.up));
+        slip.setValue(Math.min(0, n.up - n.y));
       },
       onPanResponderRelease: (_, g) => {
         const n = now.current;
         n.dragged = Date.now();
-        const more2 = n.up > n.mid + 8;
-        // a flick goes to the next rest in its direction, a slow drag to the nearest one
-        if (g.vy > 0.3 || g.vy < -0.3) return settle(g.vy > 0 ? (n.from > n.mid + 8 && n.y > n.mid * 0.6 ? 'mid' : 'down') : more2 && n.y > n.mid * 0.6 ? 'up' : 'mid');
-        settle(n.y < n.mid / 2 ? 'down' : more2 && n.y > (n.mid + n.up) / 2 ? 'up' : 'mid');
+        // the content of a raised sheet stays where the finger left it
+        if (n.y > n.up || (n.from > n.up && n.y > n.up - 36)) {
+          n.drag = false;
+          n.at = 'up';
+          setAt('up');
+          if (n.y <= n.up) settle('up');
+          return;
+        }
+        const higher = n.up > n.mid + 8;
+        const by = n.y - Math.min(n.from, n.up);
+        // a flick or a centimetre of drag is enough for the next rest in its direction; a long drag goes past it
+        if (Math.abs(g.vy) <= 0.3 && Math.abs(by) < 36) return settle(n.at);
+        const down = Math.abs(by) >= 36 ? by < 0 : g.vy > 0;
+        if (down) settle(n.from > n.mid + 8 && n.y > n.mid / 2 ? 'mid' : 'down');
+        else settle(higher && (n.from > 8 || n.y > (n.mid + n.up) / 2) ? 'up' : 'mid');
       },
       onPanResponderTerminate: () => settle(now.current.y < now.current.mid / 2 ? 'down' : 'mid'),
     });
-  const barPan = useRef(make(true)).current;
-  const bodyPan = useRef(make(false)).current;
+  const barPan = useRef(make()).current;
+  const bodyPan = useRef(make()).current;
   const told = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(told.current), []);
 
@@ -307,13 +320,13 @@ export function BottomSheet({ children, head, foot, mini, more, step, maxBody, o
       </View>
       {children || inside ? (
         <Animated.View {...bodyPan.panHandlers} style={{ height: h, overflow: 'hidden' }}>
-          <ScrollView ref={(r) => { list.current = r as typeof list.current; }} style={{ height: up || undefined, flexGrow: 0 }} scrollEnabled={scrolls} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setAll(Math.ceil(y))}>
+          <Animated.View onLayout={(e) => setAll(Math.ceil(e.nativeEvent.layout.height))} style={{ flexShrink: 0, transform: [{ translateY: slip }] }}>
             <View onLayout={(e) => setFirst(Math.ceil(e.nativeEvent.layout.height))} style={{ gap: 12, paddingTop: inside ? 0 : 12, paddingBottom: 4 }}>
               {inside}
               {children}
             </View>
             {more ? <View style={{ gap: 12, paddingTop: 10, paddingBottom: 6 }}>{more}</View> : null}
-          </ScrollView>
+          </Animated.View>
         </Animated.View>
       ) : null}
       {hidden && at === 'mid' ? (

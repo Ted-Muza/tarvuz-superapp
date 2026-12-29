@@ -227,12 +227,12 @@ export function shopOf(o: CourierOrder, ru = true): { name: string; address: str
 }
 
 /** The person at the door: the receiver when the order is for someone else, otherwise the client. A Telegram-only client has no phone to call. */
-export function clientOf(o: CourierOrder): { name: string; phone: string | null; forSomeoneElse: boolean } {
+export function clientOf(o: CourierOrder, ru = true): { name: string; phone: string | null; forSomeoneElse: boolean } {
   const receiverPhone = text(o.receiverPhone);
   const clientPhone = text(o.client?.phone);
   const own = [text(o.client?.firstName), text(o.client?.lastName)].filter(Boolean).join(' ');
   return {
-    name: receiverPhone ? text(o.receiverName) || own : own,
+    name: oneTongue(receiverPhone ? text(o.receiverName) || own : own, ru),
     phone: receiverPhone || (clientPhone && !clientPhone.startsWith('tg:') ? clientPhone : null),
     forSomeoneElse: !!receiverPhone,
   };
@@ -245,8 +245,8 @@ export function clientOf(o: CourierOrder): { name: string; phone: string | null;
 export function dropOf(o: CourierOrder, ru: boolean): { main: string; details: string; note: string; point: Point | null } {
   const a = o.deliveryAddress;
   const street = [text(a?.street), text(a?.house)].filter(Boolean).join(', ');
-  const written = text(o.deliveryComment);
-  const main = oneTongue(street || written, ru) || text(a?.label) || [text(a?.district)].filter(Boolean).join(', ');
+  const written = oneTongue(text(o.deliveryComment), ru);
+  const main = oneTongue(street, ru) || written || text(a?.label) || [text(a?.district)].filter(Boolean).join(', ');
   const details = [
     text(a?.apartment) && `${ru ? 'кв.' : 'xon.'} ${text(a?.apartment)}`,
     text(a?.entrance) && `${ru ? 'подъезд' : 'kirish'} ${text(a?.entrance)}`,

@@ -128,6 +128,8 @@ export default function CourierHome() {
   const [settings, setSettings] = useState<Settings>({});
   /** the client moved the point or changed the address while the courier was on the way */
   const [moved, setMoved] = useState(false);
+  /** every order in hand but the one on the screen, whole: the list of deliveries names only the restaurant */
+  const [others, setOthers] = useState<Record<string, CourierOrder>>({});
   /** how many looks in a row found the order his but not yet accepted (waiting for his "accept", or still being written over to him) */
   const [waitsAccept, setWaitsAccept] = useState(0);
   const [locating, setLocating] = useState<'busy' | 'ok' | 'fail' | null>(null);
@@ -150,6 +152,8 @@ export default function CourierHome() {
     return at != null && Date.now() - at < 30000;
   };
   const lastStart = useRef(0);
+  /** the order on the map was chosen by the app, not by him */
+  const byItself = useRef(false);
   /** when he was last seen at the restaurant of this order: the server looks at the best place of the last three minutes, not at the last one */
   const wasNear = useRef<{ id: string; at: number }>({ id: '', at: 0 });
   /** the order for which he has asked to try "picked up" anyway: the phone's place may be wrong, the server decides */
@@ -305,9 +309,20 @@ export default function CourierHome() {
     if (selected || done || ended || !deliveries) return;
     const next = stops(deliveries)[0];
     if (!next) return;
+    // the ways to the stops are not known yet at the first look: the choice is made anew when they are
+    byItself.current = true;
     setSelected(next.id);
     setTab('map'); // the order is the thing to do now
   }, [deliveries, selected, done, ended]);
+
+  useEffect(() => {
+    const list = (deliveries ?? []).filter((d) => !justEnded(d.order.id));
+    if (!byItself.current || list.length < 2 || !here || list.some((d) => !others[d.order.id])) return;
+    byItself.current = false;
+    const best = stops(list)[0];
+    if (best && best.id !== selected && !checking) setSelected(best.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [others, deliveries, here]);
 
   // A notification or the list of deliveries leads to one order: shown here while it is open, on its own page once it is not.
   const wanted = typeof params.order === 'string' && params.order ? params.order : null;
@@ -321,6 +336,7 @@ export default function CourierHome() {
     if (deliveries.some((d) => d.order.id === wanted)) {
       setDone(null);
       setEnded(null);
+      byItself.current = false;
       setSelected(wanted);
       setTab('map');
     } else if (!justEnded(wanted)) router.push({ pathname: '/pro/courier/delivery/[id]', params: { id: wanted } });
@@ -585,8 +601,6 @@ export default function CourierHome() {
     if (phone) Linking.openURL(`tel:${phone}`).catch(() => undefined);
   };
 
-  /** every order in hand but the one on the screen, whole: the list of deliveries names only the restaurant */
-  const [others, setOthers] = useState<Record<string, CourierOrder>>({});
   useEffect(() => {
     if ((deliveries?.length ?? 0) < 2) return;
     for (const d of deliveries ?? []) {
@@ -834,7 +848,7 @@ export default function CourierHome() {
 
   // ---- the chat with the client, over the whole screen ----
   if (chat && order) {
-    const who = clientOf(order);
+    const who = clientOf(order, ru);
     return <ProChat orderId={order.id} name={who.name} number={numberOf(order)} phone={who.phone} onClose={() => setChat(false)} />;
   }
 
@@ -940,7 +954,7 @@ export default function CourierHome() {
       );
     } else {
       const number = numberOf(order);
-      const client = clientOf(order);
+      const client = clientOf(order, ru);
       const pay = payOf(order);
       const courierCall = isCourierCall(order);
       const beforePickup = stage === 'assigned' || stage === 'toShop';
@@ -954,7 +968,7 @@ export default function CourierHome() {
       const far = atDoor ? null : route ? `${String(route.km).replace('.', ',')} ${L('km', 'км')}` : here && aim ? `≈ ${distanceText(metres(here, aim), ru)}` : null;
       const doing = stage === 'assigned' ? L('Buyurtma sizga biriktirildi', 'Заказ назначен вам') : stage === 'toShop' ? (atCounter ? L('Siz muassasa yonidasiz', 'Вы у заведения') : L('Muassasaga ketyapsiz', 'Едете в заведение')) : atDoor ? L('Siz mijoz oldidasiz', 'Вы у клиента') : L('Mijozga olib boryapsiz', 'Везёте клиенту');
       const inOrder = stops(deliveries ?? []);
-      const queue = inOrder.length > 1 ? <StopsBar stops={inOrder} value={selected} onPick={setSelected} /> : null;
+      const queue = inOrder.length > 1 ? <StopsBar stops={inOrder} value={selected} onPick={(id) => { byItself.current = false; setSelected(id); }} /> : null;
       const composition =
         count > 0 ? (
           <View style={{ backgroundColor: BG, borderRadius: 16, padding: 12, gap: 4 }}>
@@ -1074,7 +1088,7 @@ export default function CourierHome() {
               <>
                 {!low && <Steps names={[L('Muassasaga', 'К заведению'), L('Mijozga', 'К клиенту'), L('Topshirish', 'Вручение')]} at={beforePickup ? 0 : atDoor ? 2 : 1} />}
                 {beforePickup ? (
-                  <Place icon="bag" color={GD} label={L('BUYURTMANI OLISH', 'ЗАБРАТЬ ЗАКАЗ')} title={(low && shop.address) || shop.name || '—'} sub={low ? null : shop.address || null} right={minutes} rightSub={far} />
+                  <Place icon="bag" color={GD} label={L('BUYURTMANI OLISH', 'ЗАБРАТЬ ЗАКАЗ')} title={(low && shop.address) || shop.name || '—'} sub={low || shop.address === shop.name ? null : shop.address || null} right={minutes} rightSub={far} />
                 ) : (
                   <Place
                     icon="pin"
@@ -1260,7 +1274,7 @@ export default function CourierHome() {
               const full = now1 && order ? order : null;
               const to2 = full ? dropOf(full, ru).main : others[d.order.id] ? dropOf(others[d.order.id], ru).main : null;
               return (
-                <Pressable key={d.order.id} accessibilityRole="button" onPress={() => { setSelected(d.order.id); setTab('map'); }} style={({ pressed }) => ({ backgroundColor: '#fff', borderRadius: 20, padding: 16, gap: 8, borderWidth: 1.5, borderColor: now1 ? G : LINE, opacity: pressed ? 0.85 : 1 })}>
+                <Pressable key={d.order.id} accessibilityRole="button" onPress={() => { byItself.current = false; setSelected(d.order.id); setTab('map'); }} style={({ pressed }) => ({ backgroundColor: '#fff', borderRadius: 20, padding: 16, gap: 8, borderWidth: 1.5, borderColor: now1 ? G : LINE, opacity: pressed ? 0.85 : 1 })}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14 }}>{`${L('Buyurtma', 'Заказ')} ${numberOf(d.order)}`}</Text>
                     <View style={{ backgroundColor: now1 ? G : SOFT, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ color: now1 ? '#fff' : G, fontFamily: B7, fontSize: 13 }}>{stageName(d.order.status)}</Text></View>

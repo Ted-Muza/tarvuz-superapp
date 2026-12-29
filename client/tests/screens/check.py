@@ -129,6 +129,22 @@ class Phone:
         after = self.page.get_by_role('button', name='Опустить шторку' if up else 'Поднять шторку').bounding_box()
         return before['y'], after['y']
 
+    def drag_sheet(self, by, start):
+        """A drag down by `by` points that begins on the sheet itself, not on its bar."""
+        y = min(start + 60, 640)
+        self.page.mouse.move(120, y)
+        self.page.mouse.down()
+        for d in [2, 5, 9, 14, *range(20, by, 12), by]:
+            self.page.mouse.move(120, y + d)
+            self.page.wait_for_timeout(20)
+        self.page.wait_for_timeout(120)
+        self.page.mouse.up()
+        self.page.wait_for_timeout(600)
+
+    def stop(self, number):
+        """A tap on one of the stops when there are several orders in hand."""
+        self.page.get_by_role('button', name=number, exact=True).click()
+
     def shot(self, name):
         if SHOTS:
             os.makedirs(SHOTS, exist_ok=True)
@@ -355,17 +371,21 @@ def several_orders_and_how_they_are_paid(p):
            deliveryAddress=None, deliveryComment='Бунёдкор, 7, у ворот', courierPay=11000)
     f.give('b2', 104701, status='COURIER_ACCEPTED', source='PARTNER_COURIER', items=[], total='12000.00', comment='Торт, везти аккуратно', deliveryAddress=None, deliveryComment='Истиқлол, 3', payment=None, paymentMethod='CASH')
     f.give('b3', 104702, status='COURIER_ACCEPTED', paymentMethod='CARD', payment={'method': 'CARD', 'status': 'PENDING'}, comment=None)
-    ph.open(wait=5000)
-    ph.sees('three orders: a row to choose from, the first is shown', '№ 104700 · Oshxona Demo | № 104701 · Oshxona Demo | № 104702 · Oshxona Demo', 'Везёте клиенту · заказ № 104700')
+    ph.open(wait=8000)
+    ph.sees('three orders: the stops in the order they are best made, what waits near by first', '1 | Забрать | Oshxona Demo · Марказ | 2 | Забрать | Oshxona Demo · Марказ | 3 | Отвезти | Бунёдкор, 7, у ворот', 'Едете в заведение · заказ № 104701')
+    ph.shot('8a-три-остановки')
+    ph.stop('№ 104700')
+    ph.wait(2500)
+    ph.sees('a tap on another stop opens its order', 'Везёте клиенту · заказ № 104700')
     ph.sees('paid online, for another person: take nothing, call the receiver', 'Оплачено', 'С клиента ничего не берите', 'Получатель: Мадина', 'Заказ для другого человека')
     ph.sees_no('…and no cash is asked for', 'Получить наличными')
 
-    ph.tap('№ 104701 · Oshxona Demo')
+    ph.stop('№ 104701')
     ph.wait(2500)
-    ph.sees('a restaurant\'s call for a courier: only the delivery, priced by the meter', 'Едете в заведение · заказ № 104701', 'Заказ ресторана — только доставка', 'Счётчик · возьмите с получателя', '14 500', 'Вам: 12 300 сум')
+    ph.sees('a restaurant\'s call for a courier: only the delivery, priced by the meter', 'Едете в заведение · заказ № 104701', 'Заказ ресторана — только доставка', 'Получить с получателя', '14 500 сум', 'Вам: 12 300 сум')
     ph.sees('two orders from one restaurant: take both in one visit', 'Здесь же заберите ещё: № 104702')
 
-    ph.tap('№ 104702 · Oshxona Demo')
+    ph.stop('№ 104702')
     ph.wait(2500)
     ph.move(SHOP)
     ph.wait(4500)
@@ -841,13 +861,58 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph.done('taxi')
 
 
+def a_call_from_the_map_and_the_card(p):
+    """The owner's own order of 30 December: long names in two languages, no address yet; and "take" pressed on the card over another app."""
+    f = Fake()
+    ph = Phone(p, f, picture_map=True)
+    o = f.give('m1', 107062, status='COURIER_ACCEPTED', source='PARTNER_COURIER', items=[], total='8000.00', comment=None, deliveryAddress=None, payment=None, paymentMethod='CASH',
+               deliveryComment='Адрес сообщит диспетчер — позвоните / Manzilni dispetcher aytadi — qo‘ng‘iroq qiling', receiverPhone='+998000000301', receiverName='Oqtepa Lavash, Фастфуд / Fastfud')
+    o['partner'] = {**(o.get('partner') or {}), 'name': 'Tarvuz Kuryer — вызовы с карты'}
+    o['branch'] = {**o['branch'], 'name': 'Oqtepa Lavash, Фастфуд / Fastfud', 'address': 'Oqtepa Lavash, Фастфуд / Fastfud'}
+    o['deliveryLatitude'] = o['deliveryLongitude'] = None
+    ph.open(wait=6000)
+    ph.sees('a call from the map: the place itself, in one language, and the sum to take', 'Oqtepa Lavash, Фастфуд', 'Получить с получателя', '14 500 сум', 'Подробнее', 'Я на месте')
+    ph.sees_no('…without the service name and the other language', 'вызовы с карты', 'Fastfud')
+    ph.shot('10-вызов-с-карты')
+    bar = lambda: ph.page.get_by_role('button', name='Опустить шторку').bounding_box()['y']
+    middle = bar()
+    ph.tap('Подробнее')
+    ph.wait(500)
+    check('"more" pulls the sheet up', bar() < middle - 40, f'{middle} -> {bar()}')
+    ph.shot('10b-шторка-вверху')
+    ph.drag_sheet(60, middle)
+    check('a drag down from the middle of the sheet brings it back', abs(bar() - middle) < 12, f'{middle} -> {bar()}')
+    ph.drag_sheet(60, middle)
+    low = ph.page.get_by_role('button', name='Поднять шторку').bounding_box()['y']
+    check('…and the next one puts it down, from any place of it', low > middle + 80, f'{middle} -> {low}')
+    ph.shot('10c-шторка-внизу')
+    o['status'] = 'IN_DELIVERY'
+    ph.wait(5000)
+    ph.sees('no address yet: the dispatcher is to be phoned', 'Адрес сообщит диспетчер — позвоните', 'Диспетчер', 'Позвонить')
+    ph.sees_no('…and no navigator to nowhere', 'Навигатор', 'Manzilni')
+    ph.shot('10d-нет-адреса')
+    ph.done('call from the map')
+
+    f = Fake()
+    ph = Phone(p, f)
+    f.offer('k1', 104950, seconds=40)
+    ph.open('/pro/courier?accept=offer-k1', wait=6000)
+    ph.sees('"take" on the card over another app: the order is his', 'Едете в заведение · заказ № 104950')
+    ph.done('taken on the card')
+    f = Fake()
+    ph = Phone(p, f)
+    ph.open('/pro/courier?accept=offer-gone', wait=10500)
+    ph.sees('…and when it has gone meanwhile, it is said', 'Этого заказа уже нет')
+    ph.done('gone')
+
+
 if __name__ == '__main__':
     if not os.path.isfile(os.path.join(ROOT, 'index.html')):
         sys.exit(f'{ROOT} has no web export of Tarvuz Pro: see the top of this file')
     web.serve(ROOT, PORT)
     with sync_playwright() as playwright:
         for scenario in (free_on_the_line, one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads, one_sign_in_for_the_driver_and_the_courier,
-                         the_taxi_drivers_screen_with_the_shared_look, one_line_for_taxi_and_deliveries, the_next_order_by_the_end_of_the_trip, cargo_and_masters):
+                         the_taxi_drivers_screen_with_the_shared_look, one_line_for_taxi_and_deliveries, the_next_order_by_the_end_of_the_trip, cargo_and_masters, a_call_from_the_map_and_the_card):
             if os.environ.get('ONLY') and os.environ['ONLY'] not in scenario.__name__:
                 continue
             before = len(failed)

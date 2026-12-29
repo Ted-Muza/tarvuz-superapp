@@ -146,13 +146,16 @@ export default function TaxiDriver() {
     setError(e instanceof TaxiError ? words(e.message) : e instanceof ApiError ? goWords(e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
   };
 
-  const ringOrder = (o: DriverOrder, leftS: number | null | undefined) =>
+  const rang = useRef<number | null>(null);
+  const ringOrder = (o: DriverOrder, leftS: number | null | undefined) => {
+    rang.current = o.id;
     void driverToken().then((token) =>
       notifyOrder({
         id: o.id, title: ruRef.current ? 'Новый заказ' : 'Yangi buyurtma', sum: o.estimate ? `≈ ${money(o.estimate)} ${ruRef.current ? 'сум' : 'so‘m'}` : '',
         place: `${o.pickup.text}${o.destination ? ` → ${o.destination.text}` : ''}`, leftS, token, card: false,
       }),
     );
+  };
 
   const load = useCallback(async () => {
     if (!(await driverToken())) return setSigned(false);
@@ -188,7 +191,10 @@ export default function TaxiDriver() {
         ringOrder(n, m.nextLeftS);
       }
       // answered, run out or gone to another: silence at once
-      if (m.order?.state !== 'offered' && m.next?.state !== 'offered') stopOffer();
+      if (rang.current && m.order?.state !== 'offered' && m.next?.state !== 'offered') {
+        stopOffer(`taxi:${rang.current}`); // only its own: a delivery may be ringing
+        rang.current = null;
+      }
       if (await watchHeld(m.order)) {
         void notifyLost(L('Buyurtma bekor qilindi', 'Заказ отменён'), L('Bu mijozga borish shart emas', 'К этому клиенту ехать не нужно'));
         saidAt.current = Date.now();
