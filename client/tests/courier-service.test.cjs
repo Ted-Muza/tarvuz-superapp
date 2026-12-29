@@ -14,7 +14,7 @@ class ApiError extends Error {
   }
 }
 
-function phone({ token = 'session', offers = [], status = 'ONLINE', push = null, disk = undefined } = {}) {
+function phone({ token = 'session', offers = [], status = 'ONLINE', push = null, disk = undefined, card = false } = {}) {
   const store = storage(disk); // the same disk again: the app was restarted (its memory is empty, its storage is not)
   if (push) store.disk.set('kuryer.push.v1', push);
   const state = {
@@ -28,7 +28,10 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null,
     appState: 'background',
     disk: store.disk,
     requests: [], // 'GET /couriers/me/offers', ...
+    cards: [],
+    stops: [],
     rings: [], // { title, body, data, sound, trigger }
+    dismissed: [],
     shade: [], // what lies in the notification shade: { title, at, data? }
     channels: {},
     deleted: [],
@@ -69,7 +72,8 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null,
     setNotificationChannelAsync: async (id, channel) => void (state.channels[id] = channel),
     deleteNotificationChannelAsync: async (id) => void state.deleted.push(id),
     scheduleNotificationAsync: async (n) => void state.rings.push({ ...n.content, trigger: n.trigger }),
-    getPresentedNotificationsAsync: async () => state.shade.map((n) => ({ date: n.at, request: { content: { title: n.title, data: n.data ?? {} } } })),
+    dismissNotificationAsync: async (id) => void state.dismissed.push(id),
+    getPresentedNotificationsAsync: async () => state.shade.map((n) => ({ date: n.at, request: { identifier: n.id, content: { title: n.title, data: n.data ?? {} } } })),
   };
   const rn = { AppState: { get currentState() { return state.appState; } }, Platform: { OS: 'android' } };
   const hub = load('location-hub.ts', {
@@ -78,7 +82,15 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null,
     'expo-task-manager': { defineTask: () => undefined },
     'react-native': { AppState: { addEventListener: () => undefined } },
   });
-  const notify = load('kuryer/notify.ts', { '@react-native-async-storage/async-storage': store.module, 'expo-notifications': notifications, 'react-native': rn }, { Date: FakeDate });
+  // the card over other apps (Android's own part): what it was told to show and when to fall silent
+  const offerAlert = {
+    offerCard: card,
+    inRussian: () => true,
+    showOffer: (o) => void (state.cards.some((x) => x.id === o.id) || state.cards.push(o)),
+    stopOffer: (id = null) => void state.stops.push(id),
+  };
+  const notify = load('kuryer/notify.ts', { '@react-native-async-storage/async-storage': store.module, 'expo-notifications': notifications, 'react-native': rn, '@/offer-alert': offerAlert }, { Date: FakeDate });
+  const alert = load('kuryer/alert.ts', { 'react-native': { Vibration: { vibrate() {} } }, './api': { api, apiBaseUrl: () => 'https://api', getToken: () => state.token }, './clock': { clockOffset: () => 0 }, './notify': notify, './steps': load('kuryer/steps.ts', {}), '@/offer-alert': offerAlert }, { Date: FakeDate });
   const courier = load(
     'kuryer/location.ts',
     {
@@ -101,6 +113,7 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null,
       './api': { api, ApiError, getToken: () => state.token },
       './clock': { clockOffset: () => 0, restoreClock: async () => void (state.clockRestored = true) },
       './notify': notify,
+      './alert': alert,
       // the road itself is checked in courier-track.test.cjs: here only that every fix reaches it
       './track': {
         // the time of a fix is checked in courier-track.test.cjs: here the receiver's stamp is passed on with the clock
@@ -144,10 +157,10 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null,
       await new Promise((r) => setImmediate(r));
     }
   };
-  return { courier, notify, state, run };
+  return { courier, notify, alert, state, run };
 }
 
-const offer = (id, pool = false) => ({ id, pool, delivery: { order: { total: '85000', branch: { partner: { name: 'Gusto' } } } } });
+const offer = (id, pool = false) => ({ id, pool, expiresAt: new Date(1_800_000_000_000 + 60_000).toISOString(), courierPay: 9000, delivery: { order: { id: `o-${id}`, total: '85000', branch: { partner: { name: 'Gusto' } } } } });
 const count = (state, request) => state.requests.filter((r) => r === request).length;
 const serverPush = (state, title = '🛵 Новый заказ', secondsAgo = 0) => state.shade.push({ title, at: state.now - secondsAgo * 1000 });
 
@@ -176,8 +189,9 @@ test('a new offer rings once, with the long sound, however long it stays', async
   assert.equal(state.rings[0].body, 'Gusto · 85000');
   assert.equal(state.rings[0].sound, 'offer_alert_long.wav');
   assert.deepEqual(state.rings[0].data, { type: 'courier', offerId: 'mine-1' }, 'a personal offer comes before an open one');
-  assert.deepEqual(state.rings[0].trigger, { channelId: 'urgent' });
-  assert.equal(state.channels.urgent.sound, 'offer_alert_long.wav', "the channel the server's pushes use rings the same way");
+  assert.deepEqual(state.rings[0].trigger, { channelId: 'new-orders-v2' });
+  assert.equal(state.channels['new-orders-v2'].sound, 'offer_alert_long.wav');
+  assert.equal(state.channels.urgent.sound, 'order_cancelled.wav', 'the server names this channel for a cancelled order: another sound');
   assert.equal(state.channels.orders.sound, 'default');
   assert.deepEqual(state.deleted, ['courier-offers'], 'the channel of the first test builds is removed');
   // the personal one is gone: the open order rings, once; then both come and go in turns without ringing again
@@ -224,6 +238,39 @@ test('the screen and the service ring once between them for the same offer', asy
   assert.equal(state.rings.length, 1);
   await notify.offerNoticed('b', 'НОВЫЙ ЗАКАЗ', 'Gusto', state.now);
   assert.equal(state.rings.length, 2);
+});
+
+test('with the card of our own: shown over other apps, rings until answered, falls silent when the offer is gone', async () => {
+  const { state, run } = phone({ card: true, push: 'fcm-address', offers: [offer('a')] });
+  await run(6);
+  assert.equal(state.rings.length, 0, 'no second ring beside it');
+  assert.equal(state.cards.length, 1);
+  const c = state.cards[0];
+  assert.deepEqual([c.id, c.sum, c.place, c.insist, c.card], ['go:a', '9 000 сум', 'Gusto', true, true]);
+  assert.equal(c.acceptUrl, 'tarvuzpro://pro/courier?accept=a');
+  assert.equal(c.declineUrl, 'https://api/couriers/offers/a/respond');
+  assert.deepEqual(state.stops, []);
+  state.offers = []; // another courier was first, or the time ran out
+  await run(2);
+  assert.deepEqual(state.stops, ['go:a']);
+  // free for everybody: once, and not for longer than 25 seconds
+  state.offers = [offer('b', true)];
+  await run(2);
+  assert.equal(state.cards[1].insist, false);
+  assert.ok(state.cards[1].expiresAt <= state.now + 25000);
+});
+
+test('a cancelled order stops whatever rings and is said once by the screen and the service together', async () => {
+  const { alert, state, run } = phone({ card: true });
+  state.deliveries = [['a', 'COURIER_ACCEPTED']];
+  await run(16);
+  await alert.notifyGone('Заказ отменён', '№ 1', 'a'); // the screen saw it first
+  state.deliveries = [];
+  state.orders = { a: 'CANCELLED' };
+  await run(30);
+  assert.equal(state.rings.length, 1);
+  assert.equal(state.rings[0].sound, 'order_cancelled.wav');
+  assert.deepEqual(state.stops, [null]);
 });
 
 // ---- with a push from the server on this phone
@@ -383,6 +430,7 @@ test('an order cancelled or taken away rings; one the courier delivered does not
     ['Buyurtma bekor qilindi · Заказ отменён', 'b'],
     ['Buyurtma sizdan olindi · Заказ снят с вас', undefined],
   ]);
+  assert.deepEqual(state.rings.map((r) => [r.sound, r.trigger.channelId]), [['order_cancelled.wav', 'urgent'], ['order_cancelled.wav', 'urgent']], 'not the ring of a new order');
   // no answer about a vanished order: asked again, rung for when the answer comes
   state.deliveries = [];
   state.orders = { d: new ApiError(0, 'no internet') };
@@ -536,7 +584,7 @@ test('a connection that hangs: the fixes are not held, and requests do not pile 
 test('the ring check of the profile comes in 8 seconds on the loud channel', async () => {
   const { notify, state } = phone();
   await notify.ring('НОВЫЙ ЗАКАЗ', 'Проверить уведомления', {}, 8);
-  assert.deepEqual(state.rings[0].trigger, { type: 'timeInterval', seconds: 8, channelId: 'urgent' });
+  assert.deepEqual(state.rings[0].trigger, { type: 'timeInterval', seconds: 8, channelId: 'new-orders-v2' });
 });
 
 (async () => {

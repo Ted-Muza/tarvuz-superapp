@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TAXI_CORE_URL } from '@/config';
 import { hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
-import { notifyOrder } from './notify';
+import { AppState } from 'react-native';
+import { stopOffer } from '@/offer-alert';
+import { notifyLost, notifyOrder, watchHeld } from './notify';
 
 /**
  * While the taxi driver is on the line, his position goes to the dispatch server even with the screen off or the app in the
@@ -9,6 +11,8 @@ import { notifyOrder } from './notify';
  * the moment he opens another app, and orders would stop coming to him.
  */
 const WHO = 'taxiDriver.online.v1';
+/** The order the service has rung for, while it is still offered. */
+let ringing: number | null = null;
 
 /** The position goes to the dispatch server, and the server is asked whether an order has been offered (the app may be in the background). */
 async function exchange(lat: number, lon: number, t: number): Promise<void> {
@@ -23,18 +27,26 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
   });
   const r = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me?next=1`, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) return;
-  const me = (await r.json()) as { next?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null; order?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null };
+  const me = (await r.json()) as { offerLeftS?: number | null; nextLeftS?: number | null; next?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null; order?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null };
   // an order for him now, or the next one while he is still driving
   const o = me.order?.state === 'offered' ? me.order : me.next;
   if (o && o.state === 'offered') {
-    const sum = o.estimate ? ` · ≈ ${Math.round(o.estimate).toLocaleString('ru-RU')}` : '';
-    await notifyOrder(o.id, ru ? 'Новый заказ' : 'Yangi buyurtma', `${o.pickup?.text ?? ''}${o.destination?.text ? ` → ${o.destination.text}` : ''}${sum}`);
+    const sum = o.estimate ? `≈ ${Math.round(o.estimate).toLocaleString('ru-RU')} ${ru ? 'сум' : 'so‘m'}` : '';
+    ringing = o.id;
+    await notifyOrder({
+      id: o.id, title: ru ? 'Новый заказ' : 'Yangi buyurtma', sum, place: `${o.pickup?.text ?? ''}${o.destination?.text ? ` → ${o.destination.text}` : ''}`,
+      leftS: o === me.order ? me.offerLeftS : me.nextLeftS, token, card: AppState.currentState !== 'active',
+    });
+  } else if (ringing) {
+    stopOffer(`taxi:${ringing}`);
+    ringing = null;
   }
+  if (await watchHeld(me.order)) await notifyLost(ru ? 'Заказ отменён' : 'Buyurtma bekor qilindi', ru ? 'К этому клиенту ехать не нужно' : 'Bu mijozga borish shart emas');
 }
 
 const withServer = oneAtATime();
 
-// Every 5 seconds, from the app's one location service (location-hub.ts): it goes on through a trip and after it.
+// Every 3 seconds (an order waits 15 for its answer), from the app's one location service (location-hub.ts): it goes on through a trip and after it.
 // The fix does not wait for the server's answer (no network right now: the next fix will go).
 onFixes('online', async (locations) => {
   const l = locations[locations.length - 1];
@@ -44,7 +56,7 @@ onFixes('online', async (locations) => {
 
 export async function startOnline(driverId: number, title: string, body: string, ru = false): Promise<void> {
   await AsyncStorage.setItem(WHO, JSON.stringify({ id: driverId, ru }));
-  await hubStart('online', { title, body, everyMs: 5000, best: false });
+  await hubStart('online', { title, body, everyMs: 3000, best: false });
 }
 
 export async function stopOnline(): Promise<void> {

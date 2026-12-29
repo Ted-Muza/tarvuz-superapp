@@ -160,6 +160,24 @@ const num = (v: unknown): number | null => {
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /**
+ * Names and addresses written in both languages at once ("Oqtepa Lavash, Фастфуд / Fastfud", "Адрес сообщит диспетчер /
+ * Manzilni dispetcher aytadi"): only the half of the chosen language. Anything else ("Навоий, 12 / 3") stays as it is.
+ */
+export function oneTongue(v: string, ru: boolean): string {
+  const at = v.indexOf(' / ');
+  if (at < 0) return v;
+  const a = v.slice(0, at).trim(), b = v.slice(at + 3).trim();
+  if (!/[а-яё]{3}/i.test(a) || /[а-яё]/i.test(b) || !/[a-z]{4}/i.test(b)) return v;
+  if (ru) return a;
+  // "Name, Фастфуд / Fastfud": the name stands before both
+  const comma = a.lastIndexOf(', ');
+  return comma > 0 && !/[а-яё]/i.test(a.slice(0, comma)) ? `${a.slice(0, comma)}, ${b}` : b;
+}
+
+/** The office has not been told where to: the address is a request to phone the dispatcher. */
+export const noAddress = (main: string) => /сообщит диспетчер|dispetcher ayt/i.test(main);
+
+/**
  * A restaurant called a courier for its own order (in its cabinet, or by phone through the office — `staffCall`): there are
  * no dishes of ours in it, only the delivery, and its price is the meter's (GET /orders/:id/meter answers only for these).
  */
@@ -192,15 +210,17 @@ export function payOf(o: CourierOrder): Pay {
 }
 
 /** The restaurant: what to call it, where it is, how to phone it. */
-export function shopOf(o: CourierOrder): { name: string; address: string; phone: string | null; point: Point | null } {
-  const partner = text(o.partner?.name) || text(o.branch?.partner?.name);
-  const branch = text(o.branch?.name);
+export function shopOf(o: CourierOrder, ru = true): { name: string; address: string; phone: string | null; point: Point | null } {
+  // a call from the map stands under a service name of the office ("Tarvuz Kuryer — вызовы с карты"): the place itself is the branch
+  const branch = oneTongue(text(o.branch?.name), ru);
+  const written = text(o.partner?.name) || text(o.branch?.partner?.name);
+  const partner = branch && /^tarvuz kuryer/i.test(written) ? '' : oneTongue(written, ru);
   const lat = num(o.branch?.latitude);
   const lon = num(o.branch?.longitude);
   return {
     // "Oshxona" alone, or "Oshxona · Chilonzor" when the branch has a name of its own
     name: partner && branch && !branch.toLowerCase().includes(partner.toLowerCase()) && !partner.toLowerCase().includes(branch.toLowerCase()) ? `${partner} · ${branch}` : partner || branch,
-    address: text(o.branch?.address),
+    address: oneTongue(text(o.branch?.address), ru),
     phone: text(o.branch?.phone) || text(o.partner?.phone) || text(o.branch?.partner?.phone) || null,
     point: lat != null && lon != null ? { lat, lon } : null,
   };
@@ -226,7 +246,7 @@ export function dropOf(o: CourierOrder, ru: boolean): { main: string; details: s
   const a = o.deliveryAddress;
   const street = [text(a?.street), text(a?.house)].filter(Boolean).join(', ');
   const written = text(o.deliveryComment);
-  const main = street || written || text(a?.label) || [text(a?.district)].filter(Boolean).join(', ');
+  const main = oneTongue(street || written, ru) || text(a?.label) || [text(a?.district)].filter(Boolean).join(', ');
   const details = [
     text(a?.apartment) && `${ru ? 'кв.' : 'xon.'} ${text(a?.apartment)}`,
     text(a?.entrance) && `${ru ? 'подъезд' : 'kirish'} ${text(a?.entrance)}`,

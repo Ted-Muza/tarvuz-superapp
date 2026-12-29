@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { useLocale } from '@/go/lib/i18n';
 import { api, ApiError } from './api';
 import { useAuth } from './auth-context';
@@ -9,8 +8,8 @@ import { registerPush } from './push';
 /**
  * The courier's shift ("on the line"): starting it, ending it, and keeping the location service in step with it.
  *
- * Starting: the courier first reads why location is needed (Google Play asks for it before the system's own question),
- * then the phone asks for the permission, the server opens the shift, the phone gives its push address and the service
+ * Starting: why location is needed stands in one line on the sheet beside the button (Google Play wants it said before the
+ * system's own question); the phone asks for the permission, the server opens the shift, the phone gives its push address and the service
  * that keeps the road starts. Ending: the server closes the shift and the service stops (what is left of the road is sent).
  */
 export function useShift() {
@@ -35,16 +34,6 @@ export function useShift() {
 
   const toggle = useCallback(async () => {
     setError(null);
-    if (!isOnline) {
-      // Google Play: say plainly why location is needed BEFORE the system asks for it
-      const agreed = await new Promise<boolean>((resolve) =>
-        Alert.alert(t('courierTrack.title'), t('courierTrack.disclosure'), [
-          { text: '✕', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'OK', onPress: () => resolve(true) },
-        ]),
-      );
-      if (!agreed) return;
-    }
     setToggling(true);
     try {
       if (!isOnline) {

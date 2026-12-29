@@ -114,7 +114,7 @@ interface MeterReading {
  * A restaurant's call for a courier is priced by the road, like a taxi: the meter runs from the restaurant, and the sum on
  * it is what the receiver pays at the door. The server counts it from the courier's track; the phone asks every 3 seconds.
  */
-export function Meter({ orderId, unit, L }: { orderId: string; unit: string; L: Say }) {
+export function Meter({ orderId, unit, L, details }: { orderId: string; unit: string; L: Say; /** what the sum is made of, for the opened sheet */ details?: boolean }) {
   const [meter, setMeter] = useState<MeterReading | null>(null);
   const ask = useCallback(() => {
     api.get<MeterReading>(`/orders/${orderId}/meter`).then(setMeter).catch(() => undefined);
@@ -129,13 +129,17 @@ export function Meter({ orderId, unit, L }: { orderId: string; unit: string; L: 
       : meter.kmOutside != null && meter.kmOutside > 0
         ? `${L('Shahar tashqarisida', 'За городом')} ${km(meter.kmOutside)} ${L('km', 'км')}`
         : L('Siz hozircha shahardasiz — narx qat’iy', 'Вы пока в городе — цена фиксированная');
+  if (details)
+    return (
+      <View style={{ gap: 2 }}>
+        <Small>{`${L('Hisoblagich', 'Счётчик')} · ${road}`}</Small>
+        {meter.courierPay != null && <Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{`${L('Sizga', 'Вам')}: ${money(meter.courierPay)} ${unit}`}</Text>}
+      </View>
+    );
   return (
-    <View style={{ backgroundColor: G, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 16, alignItems: 'center', gap: 2 }}>
-      <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 13 }}>{L('Hisoblagich · qabul qiluvchidan oling', 'Счётчик · возьмите с получателя')}</Text>
-      <Text style={{ color: '#fff', fontFamily: H, fontSize: 46, lineHeight: 56 }}>{money(meter.fee)}</Text>
-      <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 15 }}>{unit}</Text>
-      <Text style={{ color: '#D5E6DA', fontFamily: B5, fontSize: 13, textAlign: 'center', marginTop: 6 }}>{road}</Text>
-      {meter.courierPay != null && <Text style={{ color: '#fff', fontFamily: B7, fontSize: 15, marginTop: 4 }}>{`${L('Sizga', 'Вам')}: ${money(meter.courierPay)} ${unit}`}</Text>}
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: AMBER_BG, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 }}>
+      <Text style={{ flex: 1, color: AMBER_INK, fontFamily: B6, fontSize: 14 }}>{L('Qabul qiluvchidan oling', 'Получить с получателя')}</Text>
+      <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 22 }}>{`${money(meter.fee)} ${unit}`}</Text>
     </View>
   );
 }

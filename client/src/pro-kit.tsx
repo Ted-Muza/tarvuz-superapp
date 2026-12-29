@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect } from 'expo-router';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useL } from '@/l';
 import { AMBER_BG, B5, B6, B7, BG, G, GD, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
 
@@ -76,7 +76,7 @@ export function TabBar<K extends string>({ tabs, value, onChange, inset = 0 }: {
         const on = t.key === value;
         return (
           <Pressable key={t.key} onPress={() => onChange(t.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
-            <View style={{ width: 58, height: 30, borderRadius: 15, backgroundColor: on ? SOFT : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+            <View key={on ? 'on' : 'off'} style={{ width: 58, height: 30, borderRadius: 15, backgroundColor: on ? SOFT : '#fff', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={t.icon} size={23} color={on ? G : MUTE} width={on ? 2.2 : 2} />
               {t.badge ? (
                 <View style={{ position: 'absolute', top: -5, right: 4, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: RED, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 }}>
@@ -199,73 +199,89 @@ export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPr
 }
 
 /**
- * The white sheet over the map. It is dragged by the thumb: down, and only its head and its button stay (the map is seen
- * whole); up, and everything is back. A tap on the grey bar does the same. `head` and `foot` are always on the screen — the
- * action of the step is never hidden — and `children` is the part that folds away; when there is more of it than fits, it
- * scrolls. `step`: when it changes the sheet opens again, so what is new is not missed. `onHeight` tells the map how much of
- * it is covered.
+ * The white sheet over the map, dragged by the thumb anywhere on it. Three rests:
+ * - down: one line (`mini`) and the button of the step, the map is seen almost whole;
+ * - middle: `head` and `children`, what is needed now;
+ * - up: `more` too, the details that are read once.
+ * The button (`foot`) is on the screen at every one of them. A tap on the grey bar goes down and back, "more" goes up.
+ * While it is not up nothing in it scrolls: on Android a list inside takes the finger away from the sheet, and it seemed
+ * stuck. `step`: when it changes the sheet comes back to the middle. `onHeight` tells the map how much of it is covered.
  */
-export function BottomSheet({ children, head, foot, step, maxBody, onHeight, inset = 0 }: { children?: ReactNode; head?: ReactNode; foot?: ReactNode; step?: string | number; maxBody?: number; onHeight?: (h: number) => void; inset?: number }) {
+export function BottomSheet({ children, head, foot, mini, more, step, maxBody, onHeight, inset = 0 }: { children?: ReactNode; head?: ReactNode; foot?: ReactNode; mini?: ReactNode; more?: ReactNode; step?: string | number; maxBody?: number; onHeight?: (h: number) => void; inset?: number }) {
   const L = useL();
   const win = useWindowDimensions();
-  const max = maxBody ?? Math.round(win.height * 0.28);
-  const [content, setContent] = useState(0);
-  const [open, setOpen] = useState(true);
-  /** scrolled to the last line: nothing is hidden under the button */
-  const [end, setEnd] = useState(false);
-  const full = Math.min(content, max);
-  const scrolls = content > max + 1;
+  const tall = Math.round(win.height * 0.5);
+  const [first, setFirst] = useState(0);
+  const [all, setAll] = useState(0);
+  const [at, setAt] = useState<'down' | 'mid' | 'up'>('mid');
+  const mid = Math.min(first, maxBody ?? tall);
+  const up = Math.max(mid, Math.min(all, tall));
   const h = useRef(new Animated.Value(0)).current;
-  const now = useRef({ full: 0, open: true, at: 0, from: 0, scrolls: false, drag: false, dragged: 0 });
-  now.current.full = full;
+  const now = useRef({ mid: 0, up: 0, at: 'mid' as 'down' | 'mid' | 'up', y: 0, from: 0, drag: false, dragged: 0, scrolls: false });
+  now.current.mid = mid;
+  now.current.up = up;
+  const scrolls = at === 'up' && all > up + 1;
   now.current.scrolls = scrolls;
+  const list = useRef<{ scrollTo: (p: { y: number; animated: boolean }) => void } | null>(null);
 
   const settle = useCallback(
-    (to: boolean, fast = false) => {
+    (to: 'down' | 'mid' | 'up', fast = false) => {
       const n = now.current;
-      n.open = to;
+      n.at = to;
       n.drag = false;
-      setOpen(to);
-      const value = to ? n.full : 0;
-      n.at = value;
-      if (fast) h.setValue(value);
-      else Animated.timing(h, { toValue: value, duration: 200, useNativeDriver: false }).start();
+      setAt(to);
+      if (to !== 'up') list.current?.scrollTo({ y: 0, animated: false });
+      const y = to === 'down' ? 0 : to === 'mid' ? n.mid : n.up;
+      n.y = y;
+      if (fast) h.setValue(y);
+      else Animated.timing(h, { toValue: y, duration: 200, useNativeDriver: false }).start();
     },
     [h],
   );
-  // the content has become taller or shorter: an open sheet follows it, a folded one stays folded
+  // the content has become taller or shorter: the sheet stays at its rest
   useEffect(() => {
     const n = now.current;
-    if (n.open && !n.drag) settle(true, n.at === 0);
-  }, [full, settle]);
+    if (!n.drag) settle(n.at, n.y === 0);
+  }, [mid, up, settle]);
+  const seen = useRef(step);
   useEffect(() => {
-    if (!now.current.open) settle(true);
+    if (seen.current === step) return;
+    seen.current = step;
+    settle('mid');
   }, [step, settle]);
 
-  const make = (anywhere: boolean) =>
+  const make = (bar: boolean) =>
     PanResponder.create({
-      // a list longer than the sheet scrolls under the thumb; the sheet itself is then dragged by its head
-      onMoveShouldSetPanResponder: (_, g) => (anywhere || !now.current.scrolls) && now.current.full > 0 && Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+      onMoveShouldSetPanResponder: (_, g) => (bar || !now.current.scrolls) && now.current.up > 0 && Math.abs(g.dy) > 5 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         now.current.drag = true;
-        now.current.from = now.current.at;
+        now.current.from = now.current.y;
       },
       onPanResponderMove: (_, g) => {
         const n = now.current;
-        n.at = Math.max(0, Math.min(n.full, n.from - g.dy));
-        h.setValue(n.at);
+        n.y = Math.max(0, Math.min(n.up, n.from - g.dy));
+        h.setValue(n.y);
       },
       onPanResponderRelease: (_, g) => {
-        now.current.dragged = Date.now();
-        settle(g.vy > 0.35 ? false : g.vy < -0.35 ? true : now.current.at > now.current.full / 2);
+        const n = now.current;
+        n.dragged = Date.now();
+        const more2 = n.up > n.mid + 8;
+        // a flick goes to the next rest in its direction, a slow drag to the nearest one
+        if (g.vy > 0.3 || g.vy < -0.3) return settle(g.vy > 0 ? (n.from > n.mid + 8 && n.y > n.mid * 0.6 ? 'mid' : 'down') : more2 && n.y > n.mid * 0.6 ? 'up' : 'mid');
+        settle(n.y < n.mid / 2 ? 'down' : more2 && n.y > (n.mid + n.up) / 2 ? 'up' : 'mid');
       },
-      onPanResponderTerminate: () => settle(now.current.at > now.current.full / 2),
+      onPanResponderTerminate: () => settle(now.current.y < now.current.mid / 2 ? 'down' : 'mid'),
     });
-  const headPan = useRef(make(true)).current;
+  const barPan = useRef(make(true)).current;
   const bodyPan = useRef(make(false)).current;
   const told = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(told.current), []);
 
+  // with a line for the lowered sheet its head folds away too; without one the head is that line
+  const inside = mini ? head : null;
+  const above = mini ? null : head;
+  const hidden = all > mid + 8;
   return (
     <View
       onLayout={(e) => {
@@ -276,42 +292,69 @@ export function BottomSheet({ children, head, foot, step, maxBody, onHeight, ins
       }}
       style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: 16 + inset, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: -6 }, elevation: 12 }}
     >
-      <View {...headPan.panHandlers}>
+      <View {...barPan.panHandlers}>
         <Pressable
-          onPress={() => Date.now() - now.current.dragged > 400 && settle(!now.current.open)} // the end of a drag is not a tap
-          disabled={!children}
+          onPress={() => Date.now() - now.current.dragged > 400 && settle(now.current.at === 'down' ? 'mid' : 'down')} // the end of a drag is not a tap
+          disabled={!children && !inside}
           accessibilityRole="button"
-          accessibilityLabel={open ? L('Pastga tushirish', 'Опустить шторку') : L('Yuqoriga ko‘tarish', 'Поднять шторку')}
-          style={{ height: 28, marginHorizontal: -20, alignItems: 'center', justifyContent: 'center' }}
+          accessibilityLabel={at === 'down' ? L('Yuqoriga ko‘tarish', 'Поднять шторку') : L('Pastga tushirish', 'Опустить шторку')}
+          style={{ height: 30, marginHorizontal: -20, alignItems: 'center', justifyContent: 'center' }}
         >
-          <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: '#C9D3CD' }} />
+          <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: '#B9C5BE' }} />
         </Pressable>
-        {head ? <View style={{ gap: 10 }}>{head}</View> : null}
+        {mini && at === 'down' ? mini : null}
+        {above ? <View style={{ gap: 10 }}>{above}</View> : null}
       </View>
-      {children ? (
+      {children || inside ? (
         <Animated.View {...bodyPan.panHandlers} style={{ height: h, overflow: 'hidden' }}>
-          <ScrollView style={{ height: full || undefined, flexGrow: 0 }} scrollEnabled={scrolls} scrollEventThrottle={50} onScroll={(e) => setEnd(e.nativeEvent.contentOffset.y + e.nativeEvent.layoutMeasurement.height >= e.nativeEvent.contentSize.height - 8)} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setContent(Math.ceil(y))}>
-            <View style={{ gap: 12, paddingTop: 12, paddingBottom: 6 }}>{children}</View>
-          </ScrollView>
-          {/* what goes on under the button fades out instead of being cut through a line */}
-          {scrolls && !end ? (
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 26 }}>
-              <Svg width="100%" height="26">
-                <Defs>
-                  <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#fff" stopOpacity="0" />
-                    <Stop offset="0.75" stopColor="#fff" stopOpacity="1" />
-                  </LinearGradient>
-                </Defs>
-                <Rect x="0" y="0" width="100%" height="26" fill="url(#fade)" />
-              </Svg>
+          <ScrollView ref={(r) => { list.current = r as typeof list.current; }} style={{ height: up || undefined, flexGrow: 0 }} scrollEnabled={scrolls} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setAll(Math.ceil(y))}>
+            <View onLayout={(e) => setFirst(Math.ceil(e.nativeEvent.layout.height))} style={{ gap: 12, paddingTop: inside ? 0 : 12, paddingBottom: 4 }}>
+              {inside}
+              {children}
             </View>
-          ) : null}
+            {more ? <View style={{ gap: 12, paddingTop: 10, paddingBottom: 6 }}>{more}</View> : null}
+          </ScrollView>
         </Animated.View>
       ) : null}
-      {foot ? <View style={{ gap: 8, paddingTop: scrolls && open ? 4 : 12 }}>{foot}</View> : null}
+      {hidden && at === 'mid' ? (
+        <Pressable onPress={() => settle('up')} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 6 }}>
+          <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{L('Batafsil', 'Подробнее')}</Text>
+          <View style={{ transform: [{ rotate: '-90deg' }] }}><Icon name="chev" size={15} color={G} width={2.4} /></View>
+        </Pressable>
+      ) : null}
+      {foot ? <View style={{ gap: 8, paddingTop: hidden && at === 'mid' ? 8 : 12 }}>{foot}</View> : null}
     </View>
   );
+}
+
+/** The one line of a lowered sheet: where to and how long, or what is on the meter. */
+export function MiniLine({ title, right }: { title: string; right?: string | null }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 26 }}>
+      <Text numberOfLines={1} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 16 }}>{title}</Text>
+      {right ? <Text style={{ color: G, fontFamily: B7, fontSize: 17 }}>{right}</Text> : null}
+    </View>
+  );
+}
+
+export type Stop = { id: string; take: boolean; place: string; number: string };
+/** Several orders in hand: the stops in the order they are to be made, the one on the map filled in. A tap changes it. */
+export function StopsBar({ stops, value, onPick }: { stops: Stop[]; value: string | null; onPick: (id: string) => void }) {
+  const L = useL();
+  const wide = stops.length < 3;
+  const row = stops.map((s, i) => {
+    const on = s.id === value;
+    return (
+      <Pressable key={s.id} onPress={() => onPick(s.id)} accessibilityRole="button" accessibilityLabel={s.number} accessibilityState={{ selected: on }} style={{ flex: wide ? 1 : undefined, width: wide ? undefined : 168, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: on ? G : '#fff', borderRadius: 16, paddingVertical: 8, paddingHorizontal: 10, minHeight: 52, shadowColor: '#14211A', shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 }}>
+        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: on ? '#fff' : SOFT, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{i + 1}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ color: on ? '#D5E6DA' : MUTE, fontFamily: B6, fontSize: 12 }}>{s.take ? L('Olish', 'Забрать') : L('Yetkazish', 'Отвезти')}</Text>
+          <Text numberOfLines={1} style={{ color: on ? '#fff' : INK, fontFamily: B7, fontSize: 14 }}>{s.place}</Text>
+        </View>
+      </Pressable>
+    );
+  });
+  return wide ? <View style={{ flexDirection: 'row', gap: 8 }}>{row}</View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>{row}</ScrollView>;
 }
 
 /** Where the order is: a green bar over every step that is behind or going on now. */

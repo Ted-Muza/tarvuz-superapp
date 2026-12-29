@@ -118,7 +118,7 @@ function buildHtml(state: MapState, pickable: boolean, interactive: boolean) {
 .tz-shop{background:#0a4f3c}.tz-me{background:#1fa94c}
 .tz-courier{width:38px;height:38px;border-radius:50%;background:#e8194b;border:3px solid #fff;box-shadow:0 0 0 6px rgba(232,25,75,.22),0 4px 12px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden}
 .tz-pro{width:42px;height:42px;border-radius:14px;border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-sizing:border-box;box-shadow:0 3px 10px rgba(0,0,0,.3)}
-.tz-courier img{width:100%;height:100%;object-fit:cover}</style></head>
+.tz-courier img{width:100%;height:100%;object-fit:cover}${IS_PRO ? '.leaflet-control-attribution{background:none!important;box-shadow:none;font-size:9px;color:#7d8c84;padding:0 6px 2px}.leaflet-control-attribution a{color:inherit;text-decoration:none}' : ''}</style></head>
 <body><div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/protomaps-leaflet@5.1.0/dist/protomaps-leaflet.js"></script>
@@ -126,10 +126,12 @@ function buildHtml(state: MapState, pickable: boolean, interactive: boolean) {
 var post=function(m){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(m));};
 var map=L.map('map',{zoomControl:false,attributionControl:true,dragging:${interactive},touchZoom:${interactive},doubleClickZoom:${interactive},scrollWheelZoom:false,tap:true}).setView(${JSON.stringify(center)},${state.zoom ?? 13});
 var osm=function(){L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',updateWhenIdle:true,keepBuffer:4}).addTo(map);};
-if(window.protomapsL){try{var F=${IS_PRO ? JSON.stringify(PRO_MAP) : 'null'};protomapsL.leafletLayer(F?{url:'${OUR_MAP_URL}',paintRules:protomapsL.paintRules(F),labelRules:protomapsL.labelRules(F,'uz'),backgroundColor:F.background,maxDataZoom:14}:{url:'${OUR_MAP_URL}',flavor:'light',lang:'uz',maxDataZoom:14}).addTo(map);if(F)map.attributionControl.setPrefix('');}catch(e){osm();}}else{osm();}
+if(window.protomapsL){try{var F=${IS_PRO ? JSON.stringify(PRO_MAP) : 'null'};protomapsL.leafletLayer(F?{url:'${OUR_MAP_URL}',paintRules:protomapsL.paintRules(F),labelRules:protomapsL.labelRules(F,'uz'),backgroundColor:F.background,maxDataZoom:14,attribution:'© OpenStreetMap'}:{url:'${OUR_MAP_URL}',flavor:'light',lang:'uz',maxDataZoom:14}).addTo(map);if(F)map.attributionControl.setPrefix('');}catch(e){osm();}}else{osm();}
 var PIN='<img class="tz-pin" src="https://app.tarvuzgo.uz/brand/tarvuz-icon.png" alt="">';
 var PRO={bike:['#0F4D2E','M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15h5l3-6h-3m3 0 4 6m-4-9h2.5'],car:['#0F4D2E','M5.5 17v2m13-2v2M4 17h16v-4.5l-2-5.5H6l-2 5.5V17Zm0-4.5h16M7.5 14.75h.01m9 0h.01'],bag:['#0A3520','M6 8.5h12l1 11.5H5L6 8.5Zm3 0V7a3 3 0 0 1 6 0v1.5'],user:['#0A3520','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8.5a7.5 7.5 0 0 1 15 0'],drop:['#D62839','M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z']};
 function icon(m){
+  // a stop of another order in hand: white, the one to go to now is filled
+  if(m.kind==='pro'&&m.label&&m.label.indexOf('alt-')===0){var w=PRO[m.label.slice(4)]||PRO.drop;return L.divIcon({className:'',html:'<div class="tz-pro" style="width:34px;height:34px;border-radius:12px;background:#fff;border-color:'+w[0]+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="'+w[0]+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+w[1]+'"/></svg></div>',iconSize:[34,34],iconAnchor:[17,17]});}
   if(m.kind==='pro'&&m.label==='next')return L.divIcon({className:'',html:'<div class="tz-pro" style="background:#fff;border-color:#5F9A7A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F4D2E" stroke-width="2" stroke-linecap="round"><path d="'+PRO.user[1]+'"/></svg></div>',iconSize:[42,42],iconAnchor:[21,21]});
   if(m.kind==='pro'){var q=PRO[m.label]||PRO.drop,me=m.label==='bike'||m.label==='car';return L.divIcon({className:'',html:'<div class="tz-pro" style="background:'+q[0]+(me?';box-shadow:0 0 0 9px rgba(15,77,46,.2),0 3px 10px rgba(0,0,0,.3)':'')+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+q[1]+'"/></svg></div>',iconSize:[42,42],iconAnchor:[21,21]});}
   if(!m.kind||m.kind==='pin')return L.divIcon({className:'',html:PIN,iconSize:[44,44],iconAnchor:[22,42]});
@@ -151,9 +153,10 @@ window.applyState=function(s){
   if(then){map.removeLayer(then);then=null;}
   if(s.then&&s.then.length>1)then=L.polyline(s.then,{color:'#5F9A7A',weight:5,dashArray:'1 10',lineCap:'round'}).addTo(map);
   if(s.route&&s.route.length>1)line=s.follow||s.top||s.then?L.layerGroup([L.polyline(s.route,{color:'#fff',weight:13,opacity:1,lineJoin:'round',lineCap:'round'}),L.polyline(s.route,{color:'#0F4D2E',weight:7,lineJoin:'round',lineCap:'round'})]).addTo(map):L.polyline(s.route,{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
-  var pts=(s.markers||[]).map(function(m){return [m.lat,m.lng];});
+  var near=(s.markers||[]).filter(function(m){return !(m.label&&String(m.label).indexOf('alt-')===0);});
+  var pts=near.map(function(m){return [m.lat,m.lng];});
   var top=s.top||0,bot=s.bottom||0;
-  var key=(s.markers||[]).map(function(m){return m.id;}).join(',')+(top||bot?'|'+top+'|'+bot:'');
+  var key=near.map(function(m){return m.id;}).join(',')+(top||bot?'|'+top+'|'+bot:'');
   // the middle of the part of the map that is seen
   var see=function(ll,z){map.setView(ll,z,{animate:false});if(top||bot)map.panBy([0,(bot-top)/2],{animate:false});};
   var foot=document.querySelector('.leaflet-bottom.leaflet-right');if(foot)foot.style.bottom=bot+'px';

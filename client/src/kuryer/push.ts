@@ -2,7 +2,8 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
-import { api, getToken } from './api';
+import { offerCard, offerSession, inRussian } from '@/offer-alert';
+import { api, apiBaseUrl, getToken } from './api';
 import { channels, notePush, notePushTapped, pushAddress, setPushAddress } from './notify';
 
 /**
@@ -17,8 +18,8 @@ const BUILT_WITH_PUSH = (Constants.expoConfig?.extra as { push?: boolean } | und
 
 async function giveAddress(token: string): Promise<void> {
   try {
-    // without the full-screen offer: the server sends an offer as an ordinary notification, drawn by the system
-    await api.post('/push/device', { token, offerScreen: false, platform: Platform.OS });
+    // offerScreen: this app draws an offer itself, the server sends it as data (Android, modules/offer-alert)
+    await api.post('/push/device', { token, offerScreen: offerCard, platform: Platform.OS });
     await setPushAddress(token);
   } catch {
     /* no network right now: asked again with the next start of a shift */
@@ -32,6 +33,7 @@ let listeningForAddress = false;
  * server this phone's push address when the build can have one.
  */
 export async function registerPush(): Promise<void> {
+  offerSession(apiBaseUrl(), getToken() ?? '', inRussian());
   await channels();
   const current = await Notifications.getPermissionsAsync();
   const granted = current.granted || (await Notifications.requestPermissionsAsync()).granted;
@@ -64,6 +66,7 @@ export async function pushStatus(): Promise<'off' | 'none' | 'on'> {
 
 /** Signing out: this phone stops getting this courier's pushes. Call while the session is still there. */
 export async function forgetPush(): Promise<void> {
+  offerSession(apiBaseUrl(), '', inRussian());
   const token = await pushAddress();
   if (token) await api.post('/push/device/forget', { token }).catch(() => undefined);
   await setPushAddress(null);

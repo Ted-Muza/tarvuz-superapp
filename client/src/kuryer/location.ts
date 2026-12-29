@@ -5,7 +5,9 @@ import { hydrateStorage } from '@/go/web/storage';
 import { hubHas, hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { api, ApiError, getToken } from './api';
 import { clockOffset, restoreClock } from './clock';
-import { channels, note, offerNoticed, orderNoticed } from './notify';
+import { cardOf } from './alert';
+import { channels, firstWord, hushOffer, note, offerNoticed, orderNoticed } from './notify';
+import type { Offer } from './steps';
 import { add, clear, fixTime, flush, forget, lastPoint, send, sift, Sift } from './track';
 
 /**
@@ -38,7 +40,8 @@ export function setShiftScreen(inFront: boolean): void {
   shiftScreen = inFront;
 }
 
-type OfferLite = { id: string; pool?: boolean; delivery?: { order?: { total?: string; branch?: { partner?: { name?: string } } } } };
+/** The offer the service has rung for, while it is still open. */
+let ringing: string | null = null;
 type Watched = Record<string, { status: string; name: string; rung?: boolean }>;
 
 /** An order the courier is taking himself on this phone: kept among the watched ones under this state until it is his. */
@@ -75,7 +78,7 @@ async function watchDeliveries(now: number): Promise<void> {
   const open: Watched = {};
   for (const d of list) open[d.order.id] = { status: d.order.status, name: d.order.partner?.name ?? '', rung: before?.[d.order.id]?.rung };
   for (const [id, at] of taking) if (now - at > TAKING_MS || now < at) taking.delete(id);
-  const rings: [string, string, Record<string, string>][] = [];
+  const rings: [string, string, Record<string, string>, boolean?][] = [];
   if (before) {
     for (const [id, d] of Object.entries(open)) {
       if (!before[id] && !taking.has(id)) {
@@ -106,12 +109,13 @@ async function watchDeliveries(now: number): Promise<void> {
         }
         status = 'TAKEN';
       }
-      if (status === 'CANCELLED') rings.push(['Buyurtma bekor qilindi · Заказ отменён', d.name, { orderId: id }]);
-      else if (status !== 'DELIVERED') rings.push(['Buyurtma sizdan olindi · Заказ снят с вас', d.name, {}]);
+      if (status === 'CANCELLED') {
+        if (firstWord(id, now)) rings.push(['Buyurtma bekor qilindi · Заказ отменён', d.name, { orderId: id }, true]);
+      } else if (status !== 'DELIVERED' && firstWord(id, now)) rings.push(['Buyurtma sizdan olindi · Заказ снят с вас', d.name, {}, true]);
     }
   }
   await AsyncStorage.setItem(WATCH, JSON.stringify(open));
-  for (const [title, body, data] of rings) await orderNoticed(title, body, data, now);
+  for (const [title, body, data, gone] of rings) await orderNoticed(title, body, data, now, gone);
 }
 
 const sendRoad = oneAtATime(20000);
@@ -159,12 +163,18 @@ onFixes('courier', async (locations) => {
   if (!(shiftScreen && AppState.currentState === 'active') && now - lastOffers >= 2000) {
     lastOffers = now;
     askOffers(now, async () => {
-      const offers = await api.get<OfferLite[]>('/couriers/me/offers');
+      const offers = await api.get<Offer[]>('/couriers/me/offers');
+      // answered, run out or taken by another: it must not go on ringing
+      if (ringing && !offers.some((o) => o.id === ringing)) {
+        await hushOffer(ringing);
+        ringing = null;
+      }
       // a personal offer comes before an open one, as on the shift screen
       const offer = [...offers].sort((a, b) => Number(!!a.pool) - Number(!!b.pool))[0];
       if (!offer) return;
       const order = offer.delivery?.order;
-      await offerNoticed(offer.id, 'Yangi buyurtma · Новый заказ', [order?.branch?.partner?.name, order?.total].filter(Boolean).join(' · '), Date.now());
+      ringing = offer.id;
+      await offerNoticed(offer.id, 'Yangi buyurtma · Новый заказ', [order?.branch?.partner?.name, order?.total].filter(Boolean).join(' · '), Date.now(), cardOf(offer, AppState.currentState !== 'active'));
     });
   }
   if (now - lastDeliveries >= 15000) {

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { offerCard, OfferShown, showOffer, stopOffer } from '@/offer-alert';
 
 /**
  * What makes the courier's phone ring, and that it rings once.
@@ -11,10 +12,16 @@ import { Platform } from 'react-native';
  * not come within a few seconds — no Google services on the phone, a token that went stale — the service rings itself.
  */
 
-/** The server names the channel of each push (fcm.service.ts): 'urgent' — an offer, a cancelled or changed order; 'orders' — the rest. */
+/**
+ * The server names the channel of each push (fcm.service.ts): 'urgent' — a cancelled or changed order (an offer comes to this
+ * app as data and rings by itself, offer-alert.ts); 'orders' — the rest. So 'urgent' has the sound of a cancelled order, and a
+ * new one rings on a channel of its own: the two must not be mixed up by ear.
+ */
 export const URGENT = 'urgent';
 export const ORDERS = 'orders';
+export const NEW_ORDER = 'new-orders-v2';
 const OFFER_SOUND = 'offer_alert_long.wav';
+const CANCEL_SOUND = 'order_cancelled.wav';
 /** The channel the test builds of December rang on; removed, its job is URGENT's now. */
 const OLD_CHANNEL = 'courier-offers';
 
@@ -29,12 +36,21 @@ export const ORDER_PUSH_MS = 60_000;
 
 let channelsReady = false;
 
-/** Both channels are loud. URGENT has the long ring: the server's pushes use it too, so an offer rings the same way either way. */
+/** All are loud; each kind of news has its own sound. */
 export async function channels(): Promise<void> {
   if (channelsReady || Platform.OS !== 'android') return;
   channelsReady = true;
   try {
     await Notifications.setNotificationChannelAsync(URGENT, {
+      name: 'Bekor qilindi / Отмена заказа',
+      importance: Notifications.AndroidImportance.MAX,
+      sound: CANCEL_SOUND,
+      enableVibrate: true,
+      vibrationPattern: [0, 700],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      lightColor: '#D62839',
+    });
+    await Notifications.setNotificationChannelAsync(NEW_ORDER, {
       name: 'Yangi buyurtmalar / Новые заказы',
       importance: Notifications.AndroidImportance.MAX,
       sound: OFFER_SOUND,
@@ -61,11 +77,35 @@ export async function channels(): Promise<void> {
 /** A loud courier notification with the long ring. `after`: seconds to wait before it (the ring test of the profile). */
 export async function ring(title: string, body: string, data: Record<string, string>, after = 0): Promise<void> {
   await channels();
-  const channel = Platform.OS === 'android' ? { channelId: URGENT } : null;
+  const channel = Platform.OS === 'android' ? { channelId: NEW_ORDER } : null;
   await Notifications.scheduleNotificationAsync({
     content: { title, body, sound: OFFER_SOUND, priority: Notifications.AndroidNotificationPriority.MAX, data: { type: 'courier', ...data } },
     trigger: after > 0 ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: after, ...channel } : channel,
   });
+}
+
+/** An order cancelled or taken away: two falling notes, once — nothing like the ring of a new one, and nothing keeps ringing. */
+export async function ringCancelled(title: string, body: string, data: Record<string, string>): Promise<void> {
+  stopOffer();
+  await channels();
+  await Notifications.scheduleNotificationAsync({
+    content: { title, body, sound: CANCEL_SOUND, priority: Notifications.AndroidNotificationPriority.MAX, data: { type: 'courier', ...data } },
+    trigger: Platform.OS === 'android' ? { channelId: URGENT } : null,
+  });
+}
+
+/** The offer is answered or gone: its ring stops at once, wherever it came from. Without an id: every ring of an offer. */
+export async function hushOffer(offerId?: string): Promise<void> {
+  stopOffer(offerId ? `go:${offerId}` : null);
+  if (offerCard) return;
+  try {
+    for (const n of await Notifications.getPresentedNotificationsAsync()) {
+      const id = (n.request.content.data as { offerId?: string } | null | undefined)?.offerId;
+      if (id && (!offerId || id === offerId)) await Notifications.dismissNotificationAsync(n.request.identifier);
+    }
+  } catch {
+    /* it falls silent by itself */
+  }
 }
 
 /** A courier notification with the ordinary sound: something to know, nothing to answer within seconds. */
@@ -163,7 +203,9 @@ const firstSeen = new Map<string, number>();
  * Without a push on this phone it rings at once. With one, the push is given PUSH_WAIT_MS to ring; if none has come by
  * then, the phone rings itself. Either way the offer rings once.
  */
-export async function offerNoticed(offerId: string, title: string, body: string, now = Date.now()): Promise<void> {
+export async function offerNoticed(offerId: string, title: string, body: string, now = Date.now(), card?: Omit<OfferShown, 'id' | 'title'>): Promise<void> {
+  // the app's own card and signal: once for an offer, the push of the server included (offer-alert.ts)
+  if (offerCard && card) return showOffer({ id: `go:${offerId}`, title, ...card });
   const rung = await rungOffers();
   if (rung.includes(offerId)) return;
   if (!(await pushAddress())) return ringOnce(offerId, title, body);
@@ -186,10 +228,19 @@ export async function offerNoticed(offerId: string, title: string, body: string,
  * The service has noticed something about an order that the server also sends a push about (given by the dispatcher,
  * cancelled, taken away). With a push on this phone that has just told the courier, nothing more; otherwise the phone rings.
  */
-export async function orderNoticed(title: string, body: string, data: Record<string, string>, now = Date.now()): Promise<void> {
+export async function orderNoticed(title: string, body: string, data: Record<string, string>, now = Date.now(), gone = false): Promise<void> {
   if (await pushAddress()) {
     await lookInShade();
     if (pushed.order >= now - ORDER_PUSH_MS) return;
   }
-  await ring(title, body, data).catch(() => undefined);
+  await (gone ? ringCancelled : ring)(title, body, data).catch(() => undefined);
+}
+
+/** The end of an order is said once: by the screen that shows it or by the service that watches his deliveries. */
+const told = new Map<string, number>();
+export function firstWord(orderId: string, now = Date.now()): boolean {
+  const at = told.get(orderId);
+  if (at !== undefined && Math.abs(now - at) < 10 * 60_000) return false;
+  told.set(orderId, now);
+  return true;
 }

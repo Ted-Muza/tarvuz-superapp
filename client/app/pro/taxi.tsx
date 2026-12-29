@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { Redirect, router, Stack, useFocusEffect } from 'expo-router';
+import { Redirect, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Switch, Text, useWindowDimensions, Vibration, View } from 'react-native';
@@ -9,7 +9,9 @@ import { useL } from '@/l';
 import { activeTimeSurcharges, BOKA, calculate, calculateContinuation, measure, MeterResult, pointInPolygon, Receipt, Tariff, tariffFromJson } from '@/taxi-meter/core';
 import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, NavPoint, openExternalNav, setNavApp, setNavAuto } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
-import { askNotify, notifyOrder } from '@/taxi-meter/notify';
+import { askNotify, notifyLost, notifyOrder, releaseHeld, watchHeld } from '@/taxi-meter/notify';
+import { stopOffer } from '@/offer-alert';
+import { askPhone } from '@/phone-permissions';
 import { IS_PRO, PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
@@ -21,7 +23,7 @@ import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, PastOrde
 import { Field } from '@/ui';
 // the look (colours, letters, the button, the slider) is shared with the courier's section
 import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
-import { BottomSheet, CountBtn, Empty, Icon, EtaBadge, FeedCard, LineBar, NextBox, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, Toggle, WeekBars, useStayAwake, useWorkBack } from '@/pro-kit';
+import { MiniLine, BottomSheet, CountBtn, Empty, Icon, EtaBadge, FeedCard, LineBar, NextBox, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, Toggle, WeekBars, useStayAwake, useWorkBack } from '@/pro-kit';
 
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -144,6 +146,14 @@ export default function TaxiDriver() {
     setError(e instanceof TaxiError ? words(e.message) : e instanceof ApiError ? goWords(e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
   };
 
+  const ringOrder = (o: DriverOrder, leftS: number | null | undefined) =>
+    void driverToken().then((token) =>
+      notifyOrder({
+        id: o.id, title: ruRef.current ? 'Новый заказ' : 'Yangi buyurtma', sum: o.estimate ? `≈ ${money(o.estimate)} ${ruRef.current ? 'сум' : 'so‘m'}` : '',
+        place: `${o.pickup.text}${o.destination ? ` → ${o.destination.text}` : ''}`, leftS, token, card: false,
+      }),
+    );
+
   const load = useCallback(async () => {
     if (!(await driverToken())) return setSigned(false);
     setSigned(true);
@@ -165,7 +175,7 @@ export default function TaxiDriver() {
           lastOffer.current = m.order.id;
           Vibration.vibrate([0, 600, 300, 600, 300, 600]);
           const o = m.order;
-          notifyOrder(o.id, ruRef.current ? 'Новый заказ' : 'Yangi buyurtma', `${o.pickup.text}${o.destination ? ` → ${o.destination.text}` : ''}${o.estimate ? ` · ≈ ${money(o.estimate)}` : ''}`);
+          ringOrder(o, m.offerLeftS);
         }
       } else {
         lastOffer.current = null;
@@ -175,7 +185,14 @@ export default function TaxiDriver() {
         lastNext.current = m.next.id;
         Vibration.vibrate([0, 400, 200, 400]);
         const n = m.next;
-        notifyOrder(n.id, ruRef.current ? 'Следующий заказ рядом' : 'Keyingi buyurtma yaqin', `${n.pickup.text}${n.estimate ? ` · ≈ ${money(n.estimate)}` : ''}`);
+        ringOrder(n, m.nextLeftS);
+      }
+      // answered, run out or gone to another: silence at once
+      if (m.order?.state !== 'offered' && m.next?.state !== 'offered') stopOffer();
+      if (await watchHeld(m.order)) {
+        void notifyLost(L('Buyurtma bekor qilindi', 'Заказ отменён'), L('Bu mijozga borish shart emas', 'К этому клиенту ехать не нужно'));
+        saidAt.current = Date.now();
+        setError(L('Buyurtma bekor qilindi: bu mijozga borish shart emas', 'Заказ отменён: к этому клиенту ехать не нужно'));
       }
       setNextLeft(m.next?.state === 'offered' ? m.nextLeftS ?? 0 : null);
       if (m.order?.state !== 'assigned') setRefusing(false);
@@ -379,6 +396,9 @@ export default function TaxiDriver() {
     if (busy) return;
     setBusy(key);
     setError(null);
+    stopOffer(); // whatever he presses, the phone falls silent
+    // his own doing: the order that disappears after it has not been cancelled
+    if (['finish', 'refuse', 'noshow'].includes(key) && meRef.current?.order) releaseHeld(meRef.current.order.id);
     try {
       await fn();
       await load();
@@ -397,6 +417,26 @@ export default function TaxiDriver() {
     pos.current = { lat: l.coords.latitude, lon: l.coords.longitude, acc: l.coords.accuracy ?? null };
     return pos.current;
   };
+
+  // "take" pressed on the card over another app or over the lock screen: the app has been opened to do it
+  const params = useLocalSearchParams<{ accept?: string }>();
+  const taking2 = Number(params.accept) || null;
+  useEffect(() => {
+    if (!taking2 || !me) return;
+    const mine = [me.order, me.next].find((x) => x?.id === taking2);
+    router.setParams({ accept: undefined });
+    if (mine?.state === 'offered') void act('accept', () => taxiDriver.accept(mine.id));
+    else if (!mine) {
+      saidAt.current = Date.now();
+      setError(L('Bu buyurtma endi yo‘q: vaqti tugadi', 'Этого заказа уже нет: вышло время'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taking2, me]);
+  // what the phone must allow is asked once, by the phone's own questions
+  useEffect(() => {
+    if (signed) void askPhone(L);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signed]);
 
   const goOnline = () =>
     act('online', async () => {
@@ -663,6 +703,21 @@ export default function TaxiDriver() {
       const arrived = o.state === 'arrived';
       // on a small phone it stands before the buttons, where it is seen without scrolling
       const toRide = o.destination ? <Place icon="pin" color={RED} label={L('KEYIN OLIB BORISH', 'ПОТОМ ВЕЗТИ')} title={o.destination.text} /> : null;
+      // read once: what is seen when the sheet is pulled up (why he refuses is asked at once)
+      const more = (
+        <>
+          <Small>{`${L('Taxminan', 'Примерно')}: ${money(o.estimate)} ${SUM}${o.surcharges.length ? ` · ${o.surcharges.map((x) => x.name).join(', ')}` : ''}${o.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(o.pickupAt)}` : ''} · ${o.contactPhone || o.client.phone}`}</Small>
+          {refusing ? (
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{L('Nega rad etyapsiz?', 'Почему отказываетесь?')}</Text>
+              {reasons.map((x) => <Btn key={x} title={x} bg="#fff" fg={RED} border="#E8B7BC" busy={busy === 'refuse'} onPress={() => act('refuse', () => taxiDriver.refuse(o.id, x))} />)}
+              <Btn title={L('Orqaga', 'Назад')} bg="transparent" fg={MUTE} onPress={() => setRefusing(false)} />
+            </View>
+          ) : !arrived && (me.refuseLeftS ?? 0) > 0 ? (
+            <Btn title={`${L('Buyurtmadan voz kechish', 'Отказаться от заказа')} · ${clock(me.refuseLeftS ?? 0)}`} bg="transparent" fg={RED} onPress={openRefuse} />
+          ) : null}
+        </>
+      );
       const slide = arrived ? (
         <Slide key="start" title={L('Mijoz mashinada · boshlash', 'Клиент в машине · начать')} busy={busy === 'start'} onDone={() => startTrip(o)} />
       ) : (
@@ -673,7 +728,8 @@ export default function TaxiDriver() {
           key={o.id}
           step={`${o.state}${refusing ? ':refuse' : ''}`}
           onHeight={setSheetH}
-          maxBody={win.height < 700 ? 196 : undefined}
+          mini={<MiniLine title={o.pickup.text} right={arrived ? clock(waitS) : minutes} />}
+          more={refusing ? null : more}
           head={
             <>
               {win.height >= 700 && <Steps names={steps} at={0} />}
@@ -693,23 +749,13 @@ export default function TaxiDriver() {
               {paid > 0 && <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 18 }}>{`+${money(paid)} ${SUM}`}</Text>}
             </View>
           )}
-          {win.height < 700 && toRide}
+          {toRide}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {!arrived && <Tile icon="nav" title={L('Navigator', 'Навигатор')} onPress={() => openNav(o.pickup)} />}
             <Tile icon="phone" title={L('Qo‘ng‘iroq', 'Позвонить')} onPress={() => call(o)} />
             {arrived && <Tile icon="close" title={L('Mijoz chiqmadi', 'Клиент не вышел')} onPress={() => Alert.alert(L('Mijoz chiqmadi', 'Клиент не вышел'), L('Buyurtma yopiladi', 'Заказ будет закрыт'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: () => act('noshow', () => taxiDriver.noShow(o.id)) }])} />}
           </View>
-          {win.height >= 700 && toRide}
-          <Small>{`${L('Taxminan', 'Примерно')}: ${money(o.estimate)} ${SUM}${o.surcharges.length ? ` · ${o.surcharges.map((x) => x.name).join(', ')}` : ''}${o.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(o.pickupAt)}` : ''} · ${o.contactPhone || o.client.phone}`}</Small>
-          {refusing ? (
-            <View style={{ gap: 8 }}>
-              <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{L('Nega rad etyapsiz?', 'Почему отказываетесь?')}</Text>
-              {reasons.map((x) => <Btn key={x} title={x} bg="#fff" fg={RED} border="#E8B7BC" busy={busy === 'refuse'} onPress={() => act('refuse', () => taxiDriver.refuse(o.id, x))} />)}
-              <Btn title={L('Orqaga', 'Назад')} bg="transparent" fg={MUTE} onPress={() => setRefusing(false)} />
-            </View>
-          ) : !arrived && (me.refuseLeftS ?? 0) > 0 ? (
-            <Btn title={`${L('Buyurtmadan voz kechish', 'Отказаться от заказа')} · ${clock(me.refuseLeftS ?? 0)}`} bg="transparent" fg={RED} onPress={openRefuse} />
-          ) : null}
+          {refusing && more}
         </BottomSheet>,
         !arrived &&
           navModal(
@@ -778,7 +824,7 @@ export default function TaxiDriver() {
           key={o.id}
           step={stopOn ? 'stop' : 'trip'}
           onHeight={setSheetH}
-          maxBody={win.height < 700 ? 126 : Math.min(130, Math.round(win.height * 0.14))}
+          mini={<MiniLine title={o.destination?.text ?? L('Safar', 'Поездка')} right={`${money(total)} ${SUM}`} />}
           head={
             <>
               {win.height >= 700 && nextBox}
