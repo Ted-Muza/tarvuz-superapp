@@ -13,4 +13,4 @@ __pycache__/
 *.pyc
 
 # the native code of our own modules is ours, unlike the generated android folder
-!modules/*/android/
+!client/modules/*/android/

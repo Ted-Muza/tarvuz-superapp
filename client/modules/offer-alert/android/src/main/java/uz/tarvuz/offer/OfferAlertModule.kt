@@ -1,0 +1,83 @@
+package uz.tarvuz.offer
+
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONObject
+
+/** What the screens and the background service of Tarvuz Pro ask of OfferAlert, and the phone's permissions it needs. */
+class OfferAlertModule : Module() {
+  private val context: Context?
+    get() = appContext.reactContext
+
+  private fun open(intent: Intent): Boolean {
+    val c = context ?: return false
+    return try {
+      c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  private fun mine(): Uri = Uri.parse("package:${context?.packageName}")
+
+  private fun status(): Map<String, Boolean> {
+    val c = context ?: return emptyMap()
+    val full = Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() != false
+    return mapOf(
+      "overlay" to OfferAlert.canDraw(c),
+      "fullScreen" to full,
+      "battery" to (c.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) != false),
+      "xiaomi" to listOf("xiaomi", "redmi", "poco").contains(Build.MANUFACTURER.lowercase()),
+    )
+  }
+
+  private fun session(api: String, token: String, ru: Boolean) {
+    val c = context ?: return
+    OfferAlert.prefs(c).edit().putString("api", api).putString("token", token).putBoolean("ru", ru).apply()
+  }
+
+  /** Xiaomi has switches of its own: windows from the background and over the lock screen. */
+  private fun xiaomi(): Boolean {
+    val page = Intent("miui.intent.action.APP_PERM_EDITOR")
+      .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+      .putExtra("extra_pkgname", context?.packageName)
+    return open(page) || open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, mine()))
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("TarvuzOffer")
+
+    Function("show") { offer: String ->
+      val c = context
+      if (c == null) false else OfferAlert.show(c, JSONObject(offer))
+    }
+
+    Function("stop") { id: String? ->
+      context?.let { OfferAlert.stop(it, id) }
+    }
+
+    // for a push that comes while the app is closed: where "skip" is said, and in which language
+    Function("session") { api: String, token: String, ru: Boolean -> session(api, token, ru) }
+
+    Function("status") { status() }
+
+    // the phone's own question "let the app work in the background?"
+    Function("askBattery") { open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, mine())) }
+
+    Function("openOverlay") { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, mine())) }
+
+    Function("openFullScreen") {
+      if (Build.VERSION.SDK_INT >= 34) open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, mine())) else false
+    }
+
+    Function("openXiaomi") { xiaomi() }
+  }
+}

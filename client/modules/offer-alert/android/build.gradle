@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'uz.tarvuz'
+version = '1.0.0'
+
+android {
+  namespace "uz.tarvuz.offer"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  implementation 'androidx.core:core:1.17.0'
+  // the push service extends the one of expo-notifications: everything that is not an offer goes on to it unchanged
+  implementation project(':expo-notifications')
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}
