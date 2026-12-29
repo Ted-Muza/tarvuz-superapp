@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { Pressable, PressableProps, StyleProp, Text, TextProps, TextStyle, View, ViewStyle } from 'react-native';
 import { useTheme } from '@/go/lib/theme-context';
+import { IS_PRO } from '@/config';
 import { font, heading, w } from './theme';
 
 /** Body text: Manrope in the page's ink colour (body { font-family: Manrope; color: var(--ink) }). */
@@ -56,7 +57,7 @@ export function PrimaryButton({
     <Press
       onPress={onPress}
       disabled={disabled}
-      style={[{ width: '100%', padding: 14, borderRadius: 10, backgroundColor: c.crust, alignItems: 'center', opacity: disabled ? 0.5 : 1 }, style]}
+      style={[{ width: '100%', padding: 14, borderRadius: IS_PRO ? 16 : 10, backgroundColor: c.crust, alignItems: 'center', opacity: disabled ? 0.5 : 1 }, style]}
     >
       <Text style={[{ color: '#fff', fontSize: 15 }, w(700), textStyle]}>{title}</Text>
     </Press>
@@ -82,7 +83,7 @@ export function SecondaryButton({
     <Press
       onPress={onPress}
       disabled={disabled}
-      style={[{ paddingVertical: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: c.border, borderRadius: 10, backgroundColor: c.bg, alignItems: 'center', opacity: disabled ? 0.5 : 1 }, style]}
+      style={[{ paddingVertical: 8, paddingHorizontal: 14, minHeight: IS_PRO ? 48 : undefined, justifyContent: 'center', borderWidth: 1, borderColor: c.border, borderRadius: IS_PRO ? 14 : 10, backgroundColor: c.bg, alignItems: 'center', opacity: disabled ? 0.5 : 1 }, style]}
     >
       <Text style={[{ color: c.ink, fontSize: 14 }, w(600), textStyle]}>{title}</Text>
     </Press>

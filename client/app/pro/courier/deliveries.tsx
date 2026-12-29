@@ -11,6 +11,7 @@ import { useTheme } from '@/go/lib/theme-context';
 import { usePolling } from '@/go/lib/use-polling';
 import { Press, Row, Txt } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
+import { Empty, Icon } from '@/pro-kit';
 
 interface OpenDelivery {
   id: string;
@@ -83,10 +84,7 @@ export default function DeliveriesScreen() {
   else if (!deliveries) body = <Txt muted style={{ fontSize: 13 }}>{t('auth.loading')}</Txt>;
   else if (deliveries.length === 0)
     body = (
-      <View style={{ alignItems: 'center', paddingTop: 44 }}>
-        <Text style={{ fontSize: 40, marginBottom: 10 }}>📭</Text>
-        <Txt muted style={{ fontSize: 13 }}>{t('courier.noDeliveries')}</Txt>
-      </View>
+      <Empty icon="box" title={t('courier.noDeliveries')} text={locale === 'uz' ? 'Buyurtma olganingizda u shu yerda ko‘rinadi.' : 'Когда возьмёте заказ, он появится здесь.'} />
     );
   else {
     const [current, ...queued] = deliveries;
@@ -102,7 +100,7 @@ export default function DeliveriesScreen() {
       <>
         {groups.map((g) => (
           <View key={g[0].order.branch.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.warnBg, marginBottom: 12 }}>
-            <Text style={{ fontSize: 18 }}>🛍️</Text>
+            <Icon name="bag" size={22} color={c.warnInk} />
             <View style={{ flex: 1 }}>
               <Txt weight={800} style={{ fontSize: 13 }}>
                 {t('courier.pickupGroupTitle').replace('{count}', String(g.length)).replace('{branch}', g[0].order.branch.name)}
@@ -119,18 +117,18 @@ export default function DeliveriesScreen() {
           <Text style={[{ fontSize: 12, letterSpacing: 1.2, color: c.accentBright }, w(800)]}>{t('courier.currentJob').toUpperCase()}</Text>
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
             <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ fontSize: 14 }}>🏪</Text>
+              <Icon name="bag" size={17} color={c.accent} />
             </View>
             <View style={{ flex: 1 }}>
               <Txt weight={700} style={{ fontSize: 16 }}>{current.order.partner.name}</Txt>
               <Txt muted style={{ fontSize: 13, marginTop: 2 }}>
-                {current.order.orderNumber ? `🧾 №${current.order.orderNumber} · ` : ''}
+                {current.order.orderNumber ? `№ ${current.order.orderNumber} · ` : ''}
                 {dateOf(current.order.createdAt, true)}
               </Txt>
             </View>
             {current.prioritizedAt && (
               <View style={{ paddingVertical: 5, paddingHorizontal: 10, borderRadius: 8, backgroundColor: c.okBg }}>
-                <Text style={[{ fontSize: 12, color: c.accent }, w(800)]}>📌 {t('courier.pinned')}</Text>
+                <Text style={[{ fontSize: 12, color: c.accent }, w(800)]}>{t('courier.pinned')}</Text>
               </View>
             )}
           </View>

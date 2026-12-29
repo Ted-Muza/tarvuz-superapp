@@ -9,7 +9,7 @@ import { ActivityIndicator, Animated, PanResponder, Pressable, Text, Vibration, 
 export const G = '#0F4D2E', GD = '#0A3520', RED = '#D62839', BG = '#EEF2EF', INK = '#14211A', MUTE = '#4D5E55', SOFT = '#E7F1EB', LINE = '#E1E7E3';
 // A stop on the way is shown in amber: the driver must see at a glance that the stop is being counted (and must not forget it).
 export const AMBER = '#FFC400', AMBER_BG = '#FFF3C4', AMBER_INK = '#231A00', AMBER_LINE = '#E0A800';
-export const H = 'Unbounded_600SemiBold', B7 = 'Manrope_700Bold', B6 = 'Manrope_600SemiBold', B5 = 'Manrope_500Medium';
+export const H = 'Inter_800ExtraBold', B7 = 'Inter_700Bold', B6 = 'Inter_600SemiBold', B5 = 'Inter_500Medium';
 
 export function Btn({ title, onPress, bg = G, fg = '#fff', border, busy, big }: { title: string; onPress: () => void; bg?: string; fg?: string; border?: string; busy?: boolean; big?: boolean }) {
   return (
@@ -52,7 +52,7 @@ export function Slide({ title, onDone, color = G, busy }: { title: string; onDon
     <View onLayout={(e) => (max.current = Math.max(1, e.nativeEvent.layout.width - K - 8))} style={{ height: 64, borderRadius: 32, backgroundColor: color, justifyContent: 'center', padding: 4, overflow: 'hidden', opacity: busy ? 0.7 : 1 }}>
       <Text style={{ position: 'absolute', left: K + 8, right: 12, textAlign: 'center', color: '#fff', fontFamily: B7, fontSize: 17 }}>{title}</Text>
       <Animated.View {...pan.panHandlers} style={{ width: K, height: K, borderRadius: K / 2, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', transform: [{ translateX: x }] }}>
-        {busy ? <ActivityIndicator color={color} /> : <Text style={{ color, fontSize: 26, lineHeight: 30, fontFamily: B7 }}>››</Text>}
+        {busy ? <ActivityIndicator color={color} /> : <Text style={{ color, fontSize: 28, lineHeight: 32, fontFamily: B7, letterSpacing: -4, marginLeft: -4 }}>››</Text>}
       </Animated.View>
     </View>
   );

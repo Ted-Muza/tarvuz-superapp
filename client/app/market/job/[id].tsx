@@ -9,6 +9,7 @@ import { font, w } from '@/go/ui/theme';
 import { cat, JOB_STATUS, JobDetail, kindName, marketApi, sum } from '@/market';
 import { dayHourText, Stars, StatusPill } from '@/market-ui';
 import { Body, Button, Card, ErrorText, Label, Screen } from '@/ui';
+import WorkerJob from '@/worker-job';
 
 /**
  * One request, for both sides. The client sees the offers and picks one, then the executor's phone; the executor it is
@@ -61,6 +62,8 @@ export default function JobScreen() {
     );
 
   const isClient = job.role === 'client';
+  // the one who does the work sees it in the look of his own section
+  if (!isClient) return <WorkerJob job={job} error={error} busy={busy} onDone={() => confirm(L('Ish bajarildimi?', 'Работа выполнена?'), () => marketApi.finishJob(job.id))} onRelease={() => confirm(L('Buyurtmadan voz kechasizmi?', 'Отказаться от заказа?'), () => marketApi.release(job.id).then(() => router.back()))} />;
   const tone = job.status === 'OPEN' ? 'wait' : job.status === 'ASSIGNED' || job.status === 'DONE' ? 'ok' : 'off';
   const contact = isClient ? job.executor : job.client;
 

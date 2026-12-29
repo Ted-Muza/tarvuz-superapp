@@ -6,6 +6,7 @@ const TOKEN = 'taxiDriver.token.v1';
 
 export type DriverOrder = {
   id: number;
+  groupId?: number;
   state: 'offered' | 'assigned' | 'arrived' | 'in_trip' | 'payment' | 'done' | 'cancelled' | 'no_show' | 'searching';
   source: string;
   client: { phone: string; name: string | null };
@@ -27,7 +28,11 @@ export type DriverOrder = {
   finishedAt?: string | null;
   needsReview?: boolean;
 };
-export type AirOrder = { id: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null };
+export type AirOrder = { id: number; groupId?: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null; requiredAttrs?: string[]; payMethod?: string | null; pickupAt?: string | null; tripM?: number | null; lat?: number | null; lon?: number | null };
+/** A class of orders: `main` is the driver's own, the rest he turns on and off; every class has its own commission. */
+export type TakeGroup = { id: number; name: string; level: number; percent: number; fixed: number; main: boolean; on: boolean };
+export type PastOrder = { id: number; state: string; at: string; pickup: string; destination: string | null; groupId: number; payMethod: string | null; reason: string | null; total: number | null; net: number | null; km: number | null };
+export type WeekDay = { date: string; orders: number; total: number; net: number };
 export type DriverState = {
   id: number; name: string; callsign: string | null; car: string | null; online: boolean; balance: number; group: string | null;
   commissionPercent: number; commissionFixed: number; minBalance?: number; order: DriverOrder | null; offerLeftS: number | null; refuseLeftS?: number | null; air: AirOrder[];
@@ -36,6 +41,13 @@ export type DriverState = {
   canContinue?: { id: number; total: number; finishedAt: string } | null;
   continuesSegments?: { zone: 'city' | 'country'; km: number }[] | null;
   today?: { orders: number; total: number };
+  rating?: number; onlineSince?: string | null;
+  groups?: TakeGroup[];
+  /** delivery: the administrator's permission, and the driver's own switch */
+  courierAccess?: boolean; courierOn?: boolean;
+  onBreak?: boolean; breakReason?: string | null;
+  /** the order taken (or offered) while the current passenger is still in the car */
+  next?: DriverOrder | null; nextLeftS?: number | null; nextRadiusM?: number | null;
 };
 
 export class TaxiError extends Error {
@@ -89,11 +101,16 @@ export const taxiDriver = {
     token = r.token;
     await AsyncStorage.setItem(TOKEN, r.token);
   },
-  me: () => call<DriverState>('drivers/me'),
+  /** `next=1`: this app can show the next order during a trip, so the server may offer it. */
+  me: () => call<DriverState>('drivers/me?next=1'),
   /** The way by road from one point to another: length, minutes, the line and the turns. */
   route: (from: { lat: number; lon: number }, to: { lat: number; lon: number }, lang: 'ru' | 'uz') => call<NavRoute>(`route?from=${from.lat},${from.lon}&to=${to.lat},${to.lon}&steps=1&lang=${lang}`),
   online: (id: number, online: boolean) => call(`drivers/${id}/online`, 'POST', { online }),
   position: (id: number, lat: number, lon: number) => call(`drivers/${id}/position`, 'POST', { lat, lon, t: Math.round(Date.now() / 1000) }),
+  takes: (id: number, body: { groupIds?: number[]; courier?: boolean }) => call<{ groups: TakeGroup[] }>(`drivers/${id}/takes`, 'POST', body),
+  setBreak: (id: number, on: boolean) => call(`drivers/${id}/break`, 'POST', { on, reason: 'delivery' }),
+  past: (before?: number) => call<PastOrder[]>(`drivers/me/orders${before ? `?before=${before}` : ''}`),
+  week: () => call<WeekDay[]>('drivers/me/week'),
   accept: (orderId: number) => call(`orders/${orderId}/accept`, 'POST', {}),
   refuse: (orderId: number, reason = 'Отказ водителя') => call(`orders/${orderId}/refuse`, 'POST', { reason }),
   /** A client picked up on the street, or the continuation of an order closed by mistake. */

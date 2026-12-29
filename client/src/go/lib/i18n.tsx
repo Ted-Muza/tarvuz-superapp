@@ -1210,7 +1210,7 @@ const dictionaries = {
     'courier.meterInCity': "Siz hozircha shahardasiz — narx qat'iy",
     'courier.meterOutside': 'Shahar tashqarisida',
     'courier.meterHint': "Narx shahar tashqarisiga chiqqan sari oshadi. Yakuniy narx — buyurtmani topshirgan joyda.",
-    'common.sum': "so'm",
+    'common.sum': 'so‘m',
   },
 } as const;
 

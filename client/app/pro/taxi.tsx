@@ -14,11 +14,13 @@ import { IS_PRO, PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
 import { getToken as courierToken } from '@/kuryer/api';
-import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiError, taxiDriver } from '@/taxiDriver';
+import { signOutCourier, takeDelivery, useDeliverySide } from '@/both';
+import { dropOf, itemCount, metres, payOf, shopOf } from '@/kuryer/steps';
+import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, PastOrder, TaxiError, taxiDriver, WeekDay } from '@/taxiDriver';
 import { Field } from '@/ui';
 // the look (colours, letters, the button, the slider) is shared with the courier's section
 import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
-import { BottomSheet, CountBtn, Empty, Icon, EtaBadge, FeedCard, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useStayAwake, useWorkBack } from '@/pro-kit';
+import { BottomSheet, CountBtn, Empty, Icon, EtaBadge, FeedCard, LineBar, NextBox, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, Toggle, WeekBars, useStayAwake, useWorkBack } from '@/pro-kit';
 
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -31,6 +33,8 @@ const hm = (d: string) => new Date(d).toLocaleTimeString('ru-RU', { hour: '2-dig
 type Live = { meter: MeterResult; receipt: Receipt; stopS: number; seconds: number; accuracy: number | null; fixes: number };
 type Tab = 'map' | 'air' | 'orders' | 'profile';
 /** Bo‘ka: where the map opens until the phone knows where it is. */
+/** Orders by phone, and the driver's own call for help: the service's short number. */
+const DISPATCHER = '1057';
 const BOKA_CENTER: [number, number] = [40.8111, 69.1986];
 type Ledger = { at: string; amount: number; kind: string; orderId: number | null; note: string | null }[];
 
@@ -72,9 +76,19 @@ export default function TaxiDriver() {
   const [navHave, setNavHave] = useState<NavApp[] | null>(null);
   const pos = useRef<{ lat: number; lon: number; acc: number | null } | null>(null);
   const lastOffer = useRef<number | null>(null);
+  const lastNext = useRef<number | null>(null);
+  const [nextLeft, setNextLeft] = useState<number | null>(null);
+  const nextSpan = useRef<{ id: number; total: number }>({ id: 0, total: 15 });
   const [tab, setTab] = useState<Tab>('map');
   /** how much of the map the sheet covers */
   const [sheetH, setSheetH] = useState(300);
+  const [past, setPast] = useState<PastOrder[] | null>(null);
+  const [week, setWeek] = useState<WeekDay[] | null>(null);
+  const [money2, setMoney2] = useState(false);
+  /** the screen is in front: the courier's screen may lie over it while a delivery is on */
+  const [front, setFront] = useState(true);
+  /** switches just pressed, shown before the server has answered */
+  const [wish, setWish] = useState<{ groups?: Record<number, boolean>; courier?: boolean }>({});
   const offerSpan = useRef<{ id: number; total: number }>({ id: 0, total: 15 });
   const wasOnline = useRef<boolean | null>(null);
   const meRef = useRef<DriverState | null>(null);
@@ -95,7 +109,23 @@ export default function TaxiDriver() {
   const tariffRef = useRef(tariff);
   tariffRef.current = tariff;
 
-  const say = (e: unknown) => setError(e instanceof TaxiError ? e.message : L('Internetni tekshiring', 'Проверьте интернет'));
+  /** What the taxi server refuses with, in Uzbek: it speaks Russian only. A refusal not known here is shown as it is. */
+  const UZ: [RegExp, string][] = [
+    [/уже взят|нельзя перейти|другому водителю/i, 'Buyurtmani boshqa haydovchi oldi'],
+    [/не открыт/i, 'Bu sinf sizga ochilmagan'],
+    [/баланс ниже/i, 'Balans past: hisobni to‘ldiring'],
+    [/слишком далеко|не дальше/i, 'Buyurtma juda uzoq'],
+    [/у водителя нет/i, 'Buyurtma talabi mashinangizga mos emas'],
+    [/доступ к доставке/i, 'Yetkazib berishga ruxsatni administrator beradi'],
+    [/доставк/i, 'Avval yetkazib berishni yakunlang'],
+    [/уже есть/i, 'Sizda buyurtma bor'],
+    [/сначала закончите/i, 'Avval hozirgi buyurtmani yakunlang'],
+    [/перерыв/i, 'Siz tanaffusdasiz'],
+    [/отказаться/i, 'Endi voz kechib bo‘lmaydi: operatorga qo‘ng‘iroq qiling'],
+    [/лиценз/i, 'Litsenziya muddati tugagan yoki kiritilmagan: operatorga ayting'],
+  ];
+  const words = (text: string) => (text === 'TAXI_ORDER' ? L('Sizda taksi buyurtmasi bor: avval uni yakunlang', 'У вас заказ такси: сначала закончите его') : ruRef.current ? text : UZ.find(([re]) => re.test(text))?.[1] ?? text);
+  const say = (e: unknown) => setError(e instanceof TaxiError ? words(e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
 
   const load = useCallback(async () => {
     if (!(await driverToken())) return setSigned(false);
@@ -124,6 +154,13 @@ export default function TaxiDriver() {
         lastOffer.current = null;
         setLeft(null);
       }
+      if (m.next?.state === 'offered' && lastNext.current !== m.next.id) {
+        lastNext.current = m.next.id;
+        Vibration.vibrate([0, 400, 200, 400]);
+        const n = m.next;
+        notifyOrder(n.id, ruRef.current ? 'Следующий заказ рядом' : 'Keyingi buyurtma yaqin', `${n.pickup.text}${n.estimate ? ` · ≈ ${money(n.estimate)}` : ''}`);
+      }
+      setNextLeft(m.next?.state === 'offered' ? m.nextLeftS ?? 0 : null);
       if (m.order?.state !== 'assigned') setRefusing(false);
     } catch (e) {
       if (e instanceof TaxiError && e.status === 401) {
@@ -164,6 +201,7 @@ export default function TaxiDriver() {
   useFocusEffect(
     useCallback(() => {
       load();
+      setFront(true);
       const a = setInterval(load, 2000);
       const b = setInterval(() => {
         tick();
@@ -186,6 +224,7 @@ export default function TaxiDriver() {
       })();
       return () => {
         gone = true;
+        setFront(false);
         clearInterval(a);
         clearInterval(b);
         clearInterval(c);
@@ -221,6 +260,30 @@ export default function TaxiDriver() {
     const t = setTimeout(() => setLeft((v) => (v == null ? v : Math.max(0, v - 1))), 1000);
     return () => clearTimeout(t);
   }, [left]);
+
+  useEffect(() => {
+    if (nextLeft == null || nextLeft <= 0) return;
+    const t = setTimeout(() => setNextLeft((v) => (v == null ? v : Math.max(0, v - 1))), 1000);
+    return () => clearTimeout(t);
+  }, [nextLeft]);
+
+  // deliveries, for a driver the administrator let take them: the same line, the same "Efir"
+  const sentAt = useRef(0);
+  const toDelivery = useCallback(() => {
+    // the button and the watch over the deliveries may both ask in the same second: one screen is opened, not two
+    if (Date.now() - sentAt.current < 5000) return;
+    sentAt.current = Date.now();
+    setTab('map'); router.push({ pathname: '/pro/courier', params: { from: 'taxi' } });
+  }, []);
+  const side = useDeliverySide(me, front, { title: 'Tarvuz Pro', body: L('Siz liniyadasiz: taksi va yetkazib berish', 'Вы на линии: такси и доставка') }, toDelivery);
+
+  // what he has done: asked when he looks there, and again after every order
+  const doneToday = me?.today?.orders;
+  useEffect(() => {
+    if (!signed) return;
+    if (tab === 'orders') taxiDriver.past().then(setPast).catch(() => undefined);
+    taxiDriver.week().then(setWeek).catch(() => undefined);
+  }, [tab, doneToday, signed]);
 
   // If the app was closed in the middle of a trip, the taximeter keeps counting; if it somehow is not running, start it again
   // (a trip already being counted keeps its fixes: only the service comes back).
@@ -405,13 +468,22 @@ export default function TaxiDriver() {
       </ScrollView>
     );
 
-  if (!me) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center', padding: 20, gap: 12 }}>{title}{err ?? <ActivityIndicator color={G} />}{error && courierToken() ? <Btn title={L('Kuryerlikka o‘tish', 'Перейти в доставку')} bg="#fff" fg={G} border={G} onPress={() => router.replace('/pro/courier')} /> : null}</View>;
+  if (!me) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center', padding: 20, gap: 12 }}>{title}{err ?? <ActivityIndicator color={G} />}{error && courierToken() ? <Btn title={L('Yetkazishga o‘tish', 'Перейти в доставку')} bg="#fff" fg={G} border={G} onPress={() => router.replace('/pro/courier')} /> : null}</View>;
 
   const o = me.order;
+  const next = me.next ?? null;
+  const groups = me.groups ?? [];
+  const classOf = (groupId?: number) => groups.find((g) => g.id === groupId);
+  /** what is left to the driver of an order's sum: the commission is of the class of the order, not of his own */
+  const netOf = (sum: number, groupId?: number) => {
+    const g = classOf(groupId);
+    return sum - Math.round((sum * (g?.percent ?? me.commissionPercent)) / 100) - (g?.fixed ?? me.commissionFixed);
+  };
+  const help = () => Linking.openURL(`tel:${DISPATCHER}`).catch(() => undefined);
   // ---- a new order: the map, "skip" at the top, the order and the accept button with the countdown at the bottom ----
   // when the seconds are out the offer leaves the screen at once, without waiting for the server to take it away
   if (o?.state === 'offered' && (left == null || left > 0)) {
-    const mine = o.estimate == null ? null : o.estimate - Math.round((o.estimate * me.commissionPercent) / 100) - me.commissionFixed;
+    const mine = o.estimate == null ? null : netOf(o.estimate, o.groupId);
     // the whole time given for the answer is not sent by the server: the first number seen for this offer is taken as it
     if (offerSpan.current.id !== o.id) offerSpan.current = { id: o.id, total: Math.max(1, left ?? me.offerLeftS ?? 15) };
     else if ((left ?? 0) > offerSpan.current.total) offerSpan.current.total = left ?? offerSpan.current.total;
@@ -422,7 +494,7 @@ export default function TaxiDriver() {
       ...(o.pickup.lat != null && o.pickup.lon != null ? [{ id: 'from', lat: o.pickup.lat, lng: o.pickup.lon, kind: 'pro' as const, label: 'user' }] : []),
       ...(o.destination?.lat != null && o.destination?.lon != null ? [{ id: 'to', lat: o.destination.lat, lng: o.destination.lon, kind: 'pro' as const, label: 'drop' }] : []),
     ];
-    const tags = [me.group, o.source === 'app' ? L('Ilovadan', 'Из приложения') : L('Telefon orqali', 'По телефону'), o.pickupAt ? `${L('Vaqtga', 'Ко времени')} ${hm(o.pickupAt)}` : null, ...o.surcharges.map((s) => s.name)].filter(Boolean) as string[];
+    const tags = [classOf(o.groupId)?.name ?? me.group, o.source === 'app' ? L('Ilovadan', 'Из приложения') : L('Telefon orqali', 'По телефону'), o.pickupAt ? `${L('Vaqtga', 'Ко времени')} ${hm(o.pickupAt)}` : null, ...o.surcharges.map((s) => s.name)].filter(Boolean) as string[];
     return (
       <View style={{ flex: 1, backgroundColor: BG }}>
         {noHead}
@@ -444,7 +516,7 @@ export default function TaxiDriver() {
                 <Text style={{ color: G, fontFamily: H, fontSize: 36, lineHeight: 42 }}>{o.estimate == null ? '—' : `≈ ${money(o.estimate)}`}</Text>
                 <Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{SUM}</Text>
               </View>
-              {mine != null && <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14, marginTop: -8 }}>{`${L('Komissiyadan keyin sizga', 'Вам после комиссии')}: ${money(mine)} ${SUM}`}</Text>}
+              {mine != null && <Text style={{ color: INK, fontFamily: B7, fontSize: 16, marginTop: -6 }}>{`${L('Komissiyadan keyin sizga', 'Вам после комиссии')}: ${money(mine)} ${SUM}`}</Text>}
             </>
           }
           foot={
@@ -478,7 +550,7 @@ export default function TaxiDriver() {
     ) : null;
 
   // ---- the trip just ended: what the server counted ----
-  if (done && !o) {
+  if (done && o?.state !== 'in_trip') {
     const rc = done.receipt;
     const line = (a: string, b: number) => (b ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: INK, fontFamily: B5, fontSize: 14 }}>{a}</Text><Text style={{ color: INK, fontFamily: B6, fontSize: 14 }}>{money(b)}</Text></View> : null);
     return (
@@ -499,8 +571,17 @@ export default function TaxiDriver() {
             <Text style={{ color: G, fontFamily: H, fontSize: 46, lineHeight: 56 }}>{money(done.total)}</Text>
             <Text style={{ color: G, fontFamily: B7, fontSize: 20 }}>{SUM}</Text>
           </View>
-          <Small>{`${L('Buyurtma', 'Заказ')} ${done.id}`}</Small>
+          <Small>{`${L('Buyurtma', 'Заказ')} ${done.id}${done.total != null ? ` · ${L('komissiyadan keyin sizga', 'вам после комиссии')} ${money(netOf(done.total, done.groupId))} ${SUM}` : ''}`}</Small>
         </Box>
+        {o && (
+          <View style={{ backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 20, padding: 16, gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={{ color: G, fontFamily: B7, fontSize: 12.5, letterSpacing: 0.3 }}>{L('KEYINGI BUYURTMA KUTMOQDA', 'СЛЕДУЮЩИЙ ЗАКАЗ ЖДЁТ')}</Text>
+              {o.estimate != null && <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`≈ ${money(o.estimate)} ${SUM}`}</Text>}
+            </View>
+            <Place icon="user" color={GD} label={L('YO‘LOVCHINI OLISH', 'ЗАБРАТЬ ПАССАЖИРА')} title={o.pickup.text} sub={o.destination ? `→ ${o.destination.text}` : null} />
+          </View>
+        )}
         <Box style={{ gap: 10, borderRadius: 20 }}>
           {rc && line(L('O‘tirish', 'Посадка'), rc.boarding)}
           {rc && line(`${L('Masofa', 'Расстояние')} ${km2(done.meter?.totalKm)} ${KM}`, rc.distance)}
@@ -513,8 +594,8 @@ export default function TaxiDriver() {
         </Box>
         </ScrollView>
         <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(16, insets.bottom + 8), gap: 10 }}>
-          <Btn title={L('Mijoz yana ketyapti: safarni davom ettirish', 'Клиент едет дальше: продолжить поездку')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => streetTrip(done.id)} />
-          <Btn big title={L('Tayyor', 'Готово')} onPress={() => setDone(null)} />
+          {(!o || (o.state === 'assigned' && !next)) && <Btn title={L('Mijoz yana ketyapti: safarni davom ettirish', 'Клиент едет дальше: продолжить поездку')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => streetTrip(done.id)} />}
+          <Btn big title={o ? L('Keyingi yo‘lovchiga', 'К следующему пассажиру') : L('Tayyor', 'Готово')} onPress={() => setDone(null)} />
         </View>
       </View>
     );
@@ -539,8 +620,10 @@ export default function TaxiDriver() {
             markers: [
               ...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'pro' as const, label: 'car' }] : []),
               ...(target?.lat != null && target?.lon != null ? [{ id: inTrip ? 'to' : 'from', lat: target.lat, lng: target.lon, kind: 'pro' as const, label: inTrip ? 'drop' : 'user' }] : []),
+              ...(next?.pickup.lat != null && next.pickup.lon != null ? [{ id: 'next', lat: next.pickup.lat, lng: next.pickup.lon, kind: 'pro' as const, label: 'next' }] : []),
             ],
             route: nav?.line,
+            then: inTrip && target?.lat != null && target.lon != null && next?.pickup.lat != null && next.pickup.lon != null ? [[target.lat, target.lon], [next.pickup.lat, next.pickup.lon]] : undefined,
             center: BOKA_CENTER,
             fit: true,
             follow: true,
@@ -549,7 +632,7 @@ export default function TaxiDriver() {
           }}
         />
         <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
-          <OrderPlate small={`${doing} · ${L('buyurtma', 'заказ')} ${o.id}`} title={(inTrip ? o.destination?.text : null) || o.client.name || o.pickup.text} />
+          <OrderPlate small={`${doing} · ${ru ? 'заказ ' : '№ '}${o.id}`} title={(inTrip ? o.destination?.text : null) || o.client.name || o.pickup.text} onHelp={help} helpTitle={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} />
         </View>
         {sheet}
         {extra}
@@ -593,6 +676,7 @@ export default function TaxiDriver() {
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {!arrived && <Tile icon="nav" title={L('Navigator', 'Навигатор')} onPress={() => openNav(o.pickup)} />}
             <Tile icon="phone" title={L('Qo‘ng‘iroq', 'Позвонить')} onPress={() => call(o)} />
+            {arrived && <Tile icon="close" title={L('Mijoz chiqmadi', 'Клиент не вышел')} onPress={() => Alert.alert(L('Mijoz chiqmadi', 'Клиент не вышел'), L('Buyurtma yopiladi', 'Заказ будет закрыт'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: () => act('noshow', () => taxiDriver.noShow(o.id)) }])} />}
           </View>
           {o.destination && <Place icon="pin" color={RED} label={L('KEYIN OLIB BORISH', 'ПОТОМ ВЕЗТИ')} title={o.destination.text} />}
           <Small>{`${L('Taxminan', 'Примерно')}: ${money(o.estimate)} ${SUM}${o.surcharges.length ? ` · ${o.surcharges.map((x) => x.name).join(', ')}` : ''}${o.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(o.pickupAt)}` : ''} · ${o.contactPhone || o.client.phone}`}</Small>
@@ -605,7 +689,6 @@ export default function TaxiDriver() {
           ) : !arrived && (me.refuseLeftS ?? 0) > 0 ? (
             <Btn title={`${L('Buyurtmadan voz kechish', 'Отказаться от заказа')} · ${clock(me.refuseLeftS ?? 0)}`} bg="transparent" fg={RED} onPress={openRefuse} />
           ) : null}
-          {arrived && <Btn title={L('Mijoz chiqmadi', 'Клиент не вышел')} bg="transparent" fg={RED} busy={busy === 'noshow'} onPress={() => Alert.alert(L('Mijoz chiqmadi', 'Клиент не вышел'), L('Buyurtma yopiladi', 'Заказ будет закрыт'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: () => act('noshow', () => taxiDriver.noShow(o.id)) }])} />}
         </BottomSheet>,
         !arrived &&
           navModal(
@@ -651,13 +734,15 @@ export default function TaxiDriver() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <Text style={{ color: stopOn ? AMBER_INK : INK, fontFamily: B7, fontSize: 14.5 }}>{`${km2(live?.meter.totalKm)} ${KM}`}</Text>
             <Text style={{ color: stopOn ? AMBER_INK : INK, fontFamily: B7, fontSize: 14.5 }}>{hms(live?.seconds ?? 0)}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            {live?.accuracy != null && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: good ? G : RED }} />
-              <Text style={{ color: stopOn ? AMBER_INK : MUTE, fontFamily: B6, fontSize: 13 }}>{live?.accuracy != null ? `GPS ${Math.round(live.accuracy)} ${ru ? 'м' : 'm'}` : 'GPS …'}</Text>
-            </View>
+              <Text style={{ color: stopOn ? AMBER_INK : MUTE, fontFamily: B6, fontSize: 13 }}>{`GPS ${Math.round(live.accuracy)} ${ru ? 'м' : 'm'}`}</Text>
+            </View>}
           </View>
         </View>
       );
+      // over the taximeter where there is room for it; on a small phone it is in the part that folds away
+      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYINGI BUYURTMA OLINDI', 'СЛЕДУЮЩИЙ ЗАКАЗ ВЗЯТ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} /> : null;
       const stopBtn = (
         <Pressable onPress={pressStop} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 56, borderRadius: 18, backgroundColor: stopOn ? AMBER_INK : AMBER_BG, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: pressed ? 0.85 : 1 })}>
           <Text style={{ color: stopOn ? AMBER : AMBER_INK, fontFamily: B7, fontSize: 17 }}>{stopOn ? L('Yo‘lda davom etish', 'Продолжить поездку') : L('To‘xtash', 'Остановка')}</Text>
@@ -672,7 +757,8 @@ export default function TaxiDriver() {
           maxBody={Math.min(130, Math.round(win.height * 0.14))}
           head={
             <>
-              <Steps names={steps} at={1} />
+              {win.height >= 700 && nextBox}
+              {win.height >= 700 && <Steps names={steps} at={1} />}
               {meterBox}
               {(!stopOn || !!o.destination || !street) && (
                 <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -691,6 +777,7 @@ export default function TaxiDriver() {
             </>
           }
         >
+          {win.height < 700 && nextBox}
           {live != null && live.accuracy == null && <Small color={RED}>{L('GPS signali kutilmoqda: masofa hali hisoblanmayapti', 'Ждём сигнал GPS: расстояние пока не считается')}</Small>}
           {o.destination && <Place icon="pin" color={RED} label={L('OLIB BORISH', 'ВЕЗТИ')} title={o.destination.text} right={minutes} rightSub={far} />}
           {rc && (
@@ -724,14 +811,88 @@ export default function TaxiDriver() {
     }
   }
 
+  // ---- the next order is offered while the passenger is still in the car: over the trip, with its own countdown ----
+  if (o?.state === 'in_trip' && next?.state === 'offered' && (nextLeft == null || nextLeft > 0)) {
+    if (nextSpan.current.id !== next.id) nextSpan.current = { id: next.id, total: Math.max(1, nextLeft ?? 15) };
+    const at = (p?: { lat: number | null; lon: number | null } | null) => (p?.lat != null && p.lon != null ? { lat: p.lat, lon: p.lon } : null);
+    const b = at(o.destination), a = at(next.pickup), z = at(next.destination);
+    const left = here && b ? Math.round(metres(here, b) * 1.3) : null, off = a && b ? metres(b, a) : null, trip = a && z ? Math.round(metres(a, z) * 1.3) : null;
+    const m2 = (m: number) => (m >= 1000 ? km(m, KM) : `${Math.round(m / 10) * 10} ${ru ? 'м' : 'm'}`);
+    return (
+      <View style={{ flex: 1, backgroundColor: BG }}>
+        {noHead}
+        <WebMap
+          style={{ flex: 1, borderRadius: 0 }}
+          state={{
+            markers: [
+              ...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'pro' as const, label: 'car' }] : []),
+              ...(b ? [{ id: 'to', lat: b.lat, lng: b.lon, kind: 'pro' as const, label: 'drop' }] : []),
+              ...(a ? [{ id: 'next', lat: a.lat, lng: a.lon, kind: 'pro' as const, label: 'next' }] : []),
+            ],
+            route: nav?.line,
+            then: a && b ? [[b.lat, b.lon], [a.lat, a.lon]] : undefined,
+            center: BOKA_CENTER, fit: true, top: insets.top + 66, bottom: sheetH,
+          }}
+        />
+        <View style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 14 }}>
+          <SkipPill title={L('O‘tkazib yuborish', 'Пропустить')} busy={busy === 'refuse'} onPress={() => act('refuse', () => taxiDriver.refuse(next.id))} />
+        </View>
+        <BottomSheet
+          key={next.id}
+          onHeight={setSheetH}
+          inset={insets.bottom}
+          head={
+            <>
+              {left != null && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: BG, borderRadius: 12, padding: 10 }}><Icon name="pin" size={18} color={G} /><Text style={{ flex: 1, color: INK, fontFamily: B6, fontSize: 14 }}>{`${L('Hozirgi safar tugashiga', 'До конца этой поездки')} ${m2(left)}`}</Text></View>}
+              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('KEYINGI BUYURTMA YAQIN', 'СЛЕДУЮЩИЙ ЗАКАЗ РЯДОМ')}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: -6 }}>
+                <Text style={{ color: G, fontFamily: H, fontSize: 36, lineHeight: 42 }}>{next.estimate == null ? '—' : `≈ ${money(next.estimate)}`}</Text>
+                <Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{SUM}</Text>
+              </View>
+              {next.estimate != null && <Text style={{ color: INK, fontFamily: B7, fontSize: 16, marginTop: -6 }}>{`${L('Komissiyadan keyin sizga', 'Вам после комиссии')}: ${money(netOf(next.estimate, next.groupId))} ${SUM}`}</Text>}
+            </>
+          }
+          foot={
+            <>
+              {err}
+              <CountBtn title={L('Keyingi qilib olish', 'Взять следом')} left={nextLeft} total={nextSpan.current.total} unit={L('s', 'с')} busy={busy === 'accept'} onPress={() => act('accept', () => taxiDriver.accept(next.id))} />
+            </>
+          }
+        >
+          <Place icon="user" color={GD} label={L('YO‘LOVCHINI OLISH', 'ЗАБРАТЬ ПАССАЖИРА')} title={next.pickup.text} sub={off != null ? `${m2(off)} ${L('B nuqtadan', 'от точки Б')}` : null} />
+          {next.destination && <Place icon="pin" color={RED} label={L('OLIB BORISH', 'ВЕЗТИ')} title={next.destination.text} sub={trip != null ? `≈ ${km(trip, KM)}` : null} />}
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <PayBadge cash={next.payMethod !== 'card'} text={next.payMethod === 'card' ? L('Karta', 'Карта') : L('Naqd', 'Наличные')} />
+            {classOf(next.groupId) && <View style={{ backgroundColor: BG, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 }}><Text style={{ color: '#33443B', fontFamily: B7, fontSize: 12.5 }}>{classOf(next.groupId)!.name}</Text></View>}
+          </View>
+          <Small>{L('Hozirgi buyurtmani odatdagidek yakunlang.', 'Текущий заказ завершите как обычно.')}</Small>
+        </BottomSheet>
+      </View>
+    );
+  }
+
   // ---- free: the map with the line switch, the free orders ("Efir"), the driver's orders and day, the profile ----
   const low = me.balance < (me.minBalance ?? -5000);
   const KIND: Record<string, string> = {
     commission: L('Komissiya', 'Комиссия'), topup: L('To‘ldirish', 'Пополнение'), payout: L('To‘lov', 'Выплата'), fine: L('Jarima', 'Штраф'), bonus: L('Mukofot', 'Премия'),
     tax: L('Soliq', 'Налог'), card_income: L('Karta to‘lovi', 'Оплата картой'), manual: L('Tuzatish', 'Правка'),
   };
-  // the server of the taxi gives no second order while one is in hand
-  const air = me.online && !o ? me.air : [];
+  const short = win.height < 700;
+  const paused = !!me.onBreak && me.breakReason === 'delivery';
+  // free: every order around; with a passenger in the car: only those by the point where the trip ends (the server picks them)
+  const air = me.online && !next && (!o || o.state === 'in_trip') ? me.air : [];
+  const freight = me.online && !o ? side.offers : [];
+  const lineFor = me.online && me.onlineSince ? Math.max(0, (now - new Date(me.onlineSince).getTime()) / 1000) : null;
+  const lineText = me.online ? `${paused ? L('Yetkazishda', 'На доставке') : L('Liniyada', 'На линии')}${lineFor != null ? ` · ${Math.floor(lineFor / 3600)}:${String(Math.floor((lineFor % 3600) / 60)).padStart(2, '0')}` : ''}` : L('Liniyada emas', 'Не на линии');
+  const isOn = (g: { id: number; on: boolean }) => wish.groups?.[g.id] ?? g.on;
+  const courierOn = wish.courier ?? !!me.courierOn;
+  const choose = (body: { groups?: Record<number, boolean>; courier?: boolean }) => {
+    setWish((v) => ({ groups: { ...v.groups, ...body.groups }, courier: body.courier ?? v.courier }));
+    const want = { ...wish.groups, ...body.groups };
+    act('takes', () => taxiDriver.takes(me.id, { ...(body.groups ? { groupIds: groups.filter((g) => !g.main && (want[g.id] ?? g.on)).map((g) => g.id) } : {}), ...(body.courier != null ? { courier: body.courier } : {}) })).finally(() => setWish({}));
+  };
+  const taking = [...groups.filter((g) => g.main || isOn(g)).map((g) => g.name), ...(me.courierAccess && courierOn && courierToken() ? [L('Yetkazish', 'Доставка')] : [])];
+  const pastToday = (past ?? []).filter((x) => new Date(x.at).toDateString() === new Date(now).toDateString());
   // a list that could not be read is shown as empty with the reason above it, not as a wheel that never stops
   const openLedger = () => taxiDriver.ledger(me.id).then(setLedger).catch((e) => { say(e); setLedger([]); });
   const pickTab = (k: Tab) => {
@@ -740,16 +901,16 @@ export default function TaxiDriver() {
   };
   const tabs: TabItem<Tab>[] = [
     { key: 'map', icon: 'map', title: L('Xarita', 'Карта') },
-    { key: 'air', icon: 'list', title: L('Efir', 'Эфир'), badge: air.length },
+    { key: 'air', icon: 'list', title: L('Efir', 'Эфир'), badge: air.length + freight.length },
     { key: 'orders', icon: 'doc', title: L('Buyurtmalar', 'Заказы') },
     { key: 'profile', icon: 'user', title: L('Profil', 'Профиль') },
   ];
-  const todayStrip = (
-    <TodayStrip label={L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')} total={money(me.today?.total ?? 0)} unit={SUM} lines={[`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`]} />
-  );
-  const todayWhite = (
-    <TodayStrip white label={L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')} total={money(me.today?.total ?? 0)} unit={SUM} lines={[`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`]} />
-  );
+  const netToday = week?.length ? week[week.length - 1].net : null;
+  // the money that is his, after the commission; the older server does not count it, then what the clients paid
+  const dayLines = [`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`];
+  const dayLabel = netToday != null ? L('BUGUN SIZGA QOLDI', 'СЕГОДНЯ ВАМ') : L('BUGUN · SAFARLAR', 'СЕГОДНЯ · ПОЕЗДКИ');
+  const todayStrip = <TodayStrip label={dayLabel} total={money(netToday ?? me.today?.total ?? 0)} unit={SUM} lines={dayLines} />;
+  const todayWhite = <TodayStrip white label={dayLabel} total={money(netToday ?? me.today?.total ?? 0)} unit={SUM} lines={dayLines} />;
   const lowBox = low ? (
     <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 2, borderColor: RED }}>
       <Text style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{`${L('Balans past', 'Баланс ниже')} ${money(me.minBalance ?? -5000)}: ${L('buyurtmalar kelmaydi. Hisobni operator orqali to‘ldiring.', 'заказы не приходят. Пополните счёт у оператора.')}`}</Text>
@@ -774,14 +935,26 @@ export default function TaxiDriver() {
         <View style={{ flex: 1 }}>
           <WebMap style={{ flex: 1, borderRadius: 0 }} state={{ markers: here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'pro', label: 'car' }] : [], center: BOKA_CENTER, zoom: 14, top: insets.top + 76, bottom: sheetH }} />
           <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
-            <LineBar online={me.online} status={me.online ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')} title={me.online ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={busy === 'online'} onPress={goOnline} />
+            <LineBar online={me.online} status={lineText} title={me.online ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} short={me.online ? L('Chiqish', 'Уйти') : L('Boshlash', 'Выйти')} busy={busy === 'online'} onPress={goOnline} />
             {lowBox}
+            {paused && (
+              <Pressable onPress={() => (courierToken() ? toDelivery() : act('resume', () => taxiDriver.setBreak(me.id, false)))} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: GD, borderRadius: 18, padding: 14, opacity: pressed ? 0.85 : 1 })}>
+                <Icon name="bag" size={22} color="#fff" />
+                <Text style={{ flex: 1, color: '#fff', fontFamily: B7, fontSize: 15 }}>{courierToken() ? L('Yetkazish buyurtmasi bor: taksi buyurtmalari to‘xtatilgan', 'У вас заказ доставки: такси на паузе') : L('Taksi pauzada. Davom ettirish uchun bosing', 'Такси на паузе. Нажмите, чтобы продолжить')}</Text>
+                <Icon name="chev" size={20} color="#fff" />
+              </Pressable>
+            )}
             {error ? <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 10 }}>{err}</View> : null}
           </View>
-          <BottomSheet step={me.online ? 'on' : 'off'} onHeight={setSheetH} head={<Text style={{ color: INK, fontFamily: B7, fontSize: 21 }}>{me.online ? L('Yaqin atrofdan buyurtma qidirilmoqda…', 'Ищем заказы рядом…') : L('Siz liniyada emassiz', 'Вы не на линии')}</Text>}>
-            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14.5, marginTop: -6 }}>
-              {me.online ? L('Buyurtma kelganda telefon jiringlaydi, ilova yopiq bo‘lsa ham.', 'Когда придёт заказ, телефон зазвонит, даже если приложение свёрнуто.') : L('Buyurtma olish uchun yuqoridagi «Liniyaga chiqish» tugmasini bosing.', 'Чтобы получать заказы, нажмите «Выйти на линию» наверху.')}
-            </Text>
+          <BottomSheet step={me.online ? 'on' : 'off'} onHeight={setSheetH} head={<Text style={{ color: INK, fontFamily: B7, fontSize: 21 }}>{paused ? L('Siz yetkazishdasiz', 'Вы на доставке') : me.online ? L('Yaqin atrofdan buyurtma qidirilmoqda…', 'Ищем заказы рядом…') : L('Siz liniyada emassiz', 'Вы не на линии')}</Text>}>
+            {!(short && me.online) && <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14.5, marginTop: -6 }}>
+              {paused ? L('Yetkazib bo‘lgach, taksi buyurtmalari yana keladi.', 'Когда доставите, заказы такси пойдут снова.') : me.online ? L('Buyurtma kelganda telefon jiringlaydi, ilova yopiq bo‘lsa ham.', 'Когда придёт заказ, телефон зазвонит, даже если приложение свёрнуто.') : L('Buyurtma olish uchun yuqoridagi «Liniyaga chiqish» tugmasini bosing.', 'Чтобы получать заказы, нажмите «Выйти на линию» наверху.')}
+            </Text>}
+            {!!taking.length && <Pressable onPress={() => setTab('profile')} accessibilityRole="button" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              <Text style={{ color: MUTE, fontFamily: B6, fontSize: 13.5 }}>{L('Olaman:', 'Беру:')}</Text>
+              {taking.map((t) => <View key={t} style={{ backgroundColor: SOFT, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5 }}><Text style={{ color: G, fontFamily: B7, fontSize: 13 }}>{t}</Text></View>)}
+              <Icon name="chev" size={16} color={MUTE} />
+            </Pressable>}
             {todayStrip}
             {me.online && me.canContinue && (
               <View style={{ gap: 8, borderWidth: 2, borderColor: G, borderRadius: 16, padding: 12 }}>
@@ -790,7 +963,7 @@ export default function TaxiDriver() {
                 <Btn title={L('Safarni davom ettirish', 'Продолжить поездку')} busy={busy === 'street'} onPress={() => streetTrip(me.canContinue!.id)} />
               </View>
             )}
-            {me.online && <Btn title={L('Yo‘ldan mijoz oldim · taksometr', 'Клиент с улицы · таксометр')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => Alert.alert(L('Yo‘ldan mijoz', 'Клиент с улицы'), L('Taksometr hozir boshlanadi, tarif bo‘yicha hisoblanadi.', 'Таксометр начнёт считать сейчас, по вашему тарифу.'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Boshlash', 'Начать'), onPress: () => streetTrip() }])} />}
+            {me.online && !paused && <Btn title={L('Yo‘ldan mijoz oldim · taksometr', 'Клиент с улицы · таксометр')} bg="#fff" fg={G} border={G} busy={busy === 'street'} onPress={() => Alert.alert(L('Yo‘ldan mijoz', 'Клиент с улицы'), L('Taksometr hozir boshlanadi, tarif bo‘yicha hisoblanadi.', 'Таксометр начнёт считать сейчас, по вашему тарифу.'), [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Boshlash', 'Начать'), onPress: () => streetTrip() }])} />}
           </BottomSheet>
         </View>
       )}
@@ -798,29 +971,77 @@ export default function TaxiDriver() {
       {tab === 'air' &&
         page(
           <>
-            {pageTitle(L('Efir', 'Эфир'), air.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${L('Buyurtmalar', 'Заказов')}: ${air.length}`}</Text></View> : undefined)}
-            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -6 }}>{L('Bo‘sh buyurtmalar. Kim birinchi bossa, o‘sha oladi.', 'Свободные заказы. Кто первый нажал, тот взял.')}</Text>
+            {pageTitle(L('Efir', 'Эфир'), air.length + freight.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${L('Buyurtmalar', 'Заказов')}: ${air.length + freight.length}`}</Text></View> : undefined)}
+            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -6 }}>{o?.state === 'in_trip' ? L(`Safaringiz tugaydigan joydan ${me.nextRadiusM ?? 500} m gacha bo‘lgan buyurtmalar. Olingani keyingi bo‘ladi.`, `Заказы не дальше ${me.nextRadiusM ?? 500} м от точки, где вы закончите. Взятый станет следующим.`) : L('Kim birinchi bossa, o‘sha oladi.', 'Кто первый нажал, тот взял.')}</Text>
             {err}
             {lowBox}
+            {o && (
+              <Pressable onPress={() => setTab('map')} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: SOFT, borderRadius: 14, padding: 14, opacity: pressed ? 0.8 : 1 })}>
+                <Icon name="pin" size={20} color={G} />
+                <Text numberOfLines={1} style={{ flex: 1, color: G, fontFamily: B7, fontSize: 15 }}>{`${L('Buyurtma', 'Заказ')} ${o.id} · ${o.state === 'in_trip' ? L('yo‘lda', 'в пути') : o.state === 'arrived' ? L('mijozni kutyapsiz', 'ждёте клиента') : L('mijozga ketyapsiz', 'едете к клиенту')}`}</Text>
+                <Icon name="chev" size={18} color={G} />
+              </Pressable>
+            )}
+            {o?.state === 'in_trip' && air.some((a) => a.lat != null) && o.destination?.lat != null && o.destination.lon != null && (
+              <WebMap
+                style={{ height: 150, borderRadius: 18 }}
+                interactive={false}
+                state={{
+                  markers: [
+                    ...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'pro' as const, label: 'car' }] : []),
+                    { id: 'to', lat: o.destination.lat, lng: o.destination.lon, kind: 'pro' as const, label: 'drop' },
+                    ...air.filter((a) => a.lat != null && a.lon != null).map((a) => ({ id: `a${a.id}`, lat: a.lat!, lng: a.lon!, kind: 'pro' as const, label: 'next' })),
+                  ],
+                  route: nav?.line,
+                  fit: true,
+                }}
+              />
+            )}
             {!me.online && <Empty icon="power" title={L('Siz liniyada emassiz', 'Вы не на линии')} text={L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')} button={L('Liniyaga chiqish', 'Выйти на линию')} busy={busy === 'online'} onPress={goOnline} />}
-            {!!o && <Empty icon="car" title={L('Siz buyurtmadasiz', 'Вы на заказе')} text={L('Bo‘sh buyurtmalar bu safar tugagach ochiladi.', 'Свободные заказы откроются, когда закончите эту поездку.')} button={L('Buyurtmaga qaytish', 'Вернуться к заказу')} onPress={() => setTab('map')} />}
-            {me.online && !o && !air.length && <Empty icon="list" title={L('Bo‘sh buyurtma yo‘q', 'Свободных заказов нет')} text={L('Ro‘yxat o‘zi yangilanadi. Yangi buyurtma kelganda telefon jiringlaydi.', 'Список обновляется сам. Когда придёт новый заказ, телефон зазвонит.')} />}
+            {paused && <Empty icon="bag" title={L('Siz yetkazishdasiz', 'Вы на доставке')} text={L('Yetkazib bo‘lgach, taksi buyurtmalari yana keladi.', 'Когда доставите, заказы такси пойдут снова.')} button={L('Yetkazishga qaytish', 'Вернуться к доставке')} onPress={toDelivery} />}
+            {me.online && !paused && next && <Empty icon="check" title={L('Keyingi buyurtma olingan', 'Следующий заказ уже взят')} text={`${next.pickup.text}${next.destination ? ` → ${next.destination.text}` : ''}`} button={L('Buyurtmaga qaytish', 'Вернуться к заказу')} onPress={() => setTab('map')} />}
+            {me.online && !paused && !next && !!o && !air.length && <Empty icon="car" title={o.state === 'in_trip' ? L('Hozircha yaqinda buyurtma yo‘q', 'Рядом с точкой Б заказов нет') : L('Avval mijozni oling', 'Сначала заберите клиента')} text={o.state === 'in_trip' ? L('Paydo bo‘lsa, telefon o‘zi aytadi.', 'Появится — телефон подскажет сам.') : L('Yo‘lga chiqqach, keyingi buyurtmani shu yerdan olasiz.', 'Когда повезёте его, здесь можно будет взять следующий заказ.')} button={L('Buyurtmaga qaytish', 'Вернуться к заказу')} onPress={() => setTab('map')} />}
+            {me.online && !paused && !o && !air.length && !freight.length && <Empty icon="list" title={L('Bo‘sh buyurtma yo‘q', 'Свободных заказов нет')} text={L('Ro‘yxat o‘zi yangilanadi. Yangi buyurtma kelganda telefon jiringlaydi.', 'Список обновляется сам. Когда придёт новый заказ, телефон зазвонит.')} />}
             {air.map((a) => {
               // minutes of the way: by the straight distance at a town speed of 30 km/h (the server gives metres, not minutes)
               const min = a.distanceM == null ? null : Math.max(1, Math.round((a.distanceM * 1.3) / 500));
-              const net = a.estimate == null ? null : a.estimate - Math.round((a.estimate * me.commissionPercent) / 100) - me.commissionFixed;
+              const cls = classOf(a.groupId);
               return (
                 <FeedCard
                   key={a.id}
-                  price={a.estimate == null ? '—' : money(a.estimate)}
-                  unit={SUM}
+                  tag={groups.length > 1 && cls ? { text: cls.name, icon: 'car' } : null}
+                  price={a.estimate == null ? L('taksometr', 'по счётчику') : money(a.estimate)}
+                  unit={a.estimate == null ? '' : SUM}
+                  net={a.estimate == null ? null : `${L('Sizga', 'Вам')} ${money(netOf(a.estimate, a.groupId))} ${SUM}`}
                   eta={min == null ? null : `≈ ${min} ${L('daq', 'мин')}`}
-                  note={net == null ? null : `${L('sizga', 'вам')} ≈ ${money(net)}`}
                   title={`${a.pickup}${a.destination ? ` → ${a.destination}` : ''}`}
-                  sub={a.distanceM == null ? null : `${L('Yo‘lovchi sizdan', 'Пассажир от вас в')} ${km(a.distanceM, KM)}`}
-                  button={L('Olish', 'Взять')}
+                  sub={a.distanceM == null ? null : `${o ? L('Safar oxiridan', 'От точки Б') : L('Yo‘lovchi sizdan', 'Пассажир от вас в')} ${km(a.distanceM, KM)}${a.pickupAt ? ` · ${L('vaqtga', 'ко времени')} ${hm(a.pickupAt)}` : ''}`}
+                  pay={<PayBadge cash={a.payMethod !== 'card'} text={a.payMethod === 'card' ? L('Karta', 'Карта') : L('Naqd', 'Наличные')} />}
+                  note={[a.tripM != null ? `${L('safar', 'поездка')} ≈ ${km(a.tripM, KM)} · ${Math.max(1, Math.round(a.tripM / 500))} ${L('daq', 'мин')}` : null, a.requiredAttrs?.length ? a.requiredAttrs.join(', ') : null].filter(Boolean).join(' · ') || null}
+                  button={o ? L('Keyingi qilib olish', 'Взять следом') : L('Olish', 'Взять')}
                   busy={busy === `take${a.id}`}
                   onPress={() => act(`take${a.id}`, () => taxiDriver.accept(a.id))}
+                />
+              );
+            })}
+            {freight.map((f) => {
+              const d = f.delivery.order, from = shopOf(d), pay = payOf(d), n = itemCount(d);
+              const way = here && from.point ? metres(here, from.point) : null;
+              return (
+                <FeedCard
+                  key={f.id}
+                  tag={{ text: L('Yetkazish', 'Доставка'), icon: 'bag', hot: true }}
+                  price={money(f.courierPay ?? Number(d.total))}
+                  unit={SUM}
+                  net={f.courierPay != null ? L('sizga yetkazish uchun', 'вам за доставку') : L('buyurtma summasi', 'сумма заказа')}
+                  eta={way == null ? null : `≈ ${Math.max(1, Math.round((way * 1.3) / 500))} ${L('daq', 'мин')}`}
+                  title={[from.name, dropOf(d, ru).main].filter(Boolean).join(' → ')}
+                  sub={way == null ? null : `${L('Muassasa sizdan', 'Заведение от вас в')} ${km(way, KM)}`}
+                  pay={<PayBadge cash={pay.kind === 'cash'} text={pay.kind === 'cash' ? `${L('Naqd', 'Наличные')} ${money(pay.amount)}` : pay.kind === 'meter' ? L('Hisoblagich bo‘yicha', 'По счётчику') : L('To‘langan', 'Оплачено')} />}
+                  note={[n ? `${n} ${L('dona', 'шт.')}` : null, d.distanceKm != null ? `${String(d.distanceKm).replace('.', ',')} ${KM}` : null].filter(Boolean).join(' · ') || null}
+                  button={L('Yetkazishni olish', 'Взять доставку')}
+                  busy={busy === `go${f.id}`}
+                  onPress={() => act(`go${f.id}`, async () => { if (await takeDelivery(f)) toDelivery(); else throw new TaxiError(L('Buyurtmani boshqa kuryer oldi', 'Заказ уже взял другой курьер'), 409); })}
                 />
               );
             })}
@@ -844,17 +1065,33 @@ export default function TaxiDriver() {
               </Pressable>
             ) : <Box><Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{me.online ? L('Hozir buyurtma yo‘q. Kelishi bilan shu yerda va xaritada ko‘rinadi.', 'Сейчас заказа нет. Как только придёт, он появится здесь и на карте.') : L('Siz liniyada emassiz.', 'Вы не на линии.')}</Text></Box>}
             {todayWhite}
-            {me.canContinue && (
-              <Box style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{`${L('Oxirgi buyurtma', 'Последний заказ')} ${me.canContinue.id}`}</Text>
-                  <Small>{`${L('yopildi', 'закрыт')} ${hm(me.canContinue.finishedAt)}`}</Small>
-                </View>
-                <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`${money(me.canContinue.total)} ${SUM}`}</Text>
+            {next && (
+              <>
+                {section(L('KEYINGI', 'СЛЕДУЮЩИЙ'))}
+                <NextBox label={L('Keyingi qilib olingan', 'Взят следом')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} sub={L('Hozirgi safar tugagach', 'После завершения поездки')} />
+              </>
+            )}
+            {pastToday.length > 0 && section(L('BUGUN BAJARILGAN', 'ВЫПОЛНЕНО СЕГОДНЯ'))}
+            {pastToday.length > 0 && (
+              <Box style={{ paddingVertical: 4 }}>
+                {pastToday.map((x, i) => (
+                  <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: LINE }}>
+                    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: SOFT, alignItems: 'center', justifyContent: 'center' }}><Icon name={x.state === 'done' ? 'car' : 'close'} size={21} color={x.state === 'done' ? G : RED} /></View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{[x.pickup, x.destination].filter(Boolean).join(' → ')}</Text>
+                      <Small>{[hm(x.at), x.km != null ? `${km2(x.km)} ${KM}` : null, classOf(x.groupId)?.name, x.state === 'done' ? null : x.state === 'no_show' ? L('mijoz chiqmadi', 'клиент не вышел') : L('bekor qilindi', 'отменён')].filter(Boolean).join(' · ')}</Small>
+                    </View>
+                    {x.state === 'done' && x.total != null && <View style={{ alignItems: 'flex-end' }}><Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{money(x.total)}</Text>{x.net != null && <Small>{`${L('sizga', 'вам')} ${money(x.net)}`}</Small>}</View>}
+                  </View>
+                ))}
               </Box>
             )}
-            {section(L('BALANS AMALLARI', 'ОПЕРАЦИИ ПО БАЛАНСУ'))}
-            <Box style={{ gap: 6 }}>
+            {past && !pastToday.length && !o && <Small>{L('Bugun hali buyurtma bajarilmagan.', 'Сегодня выполненных заказов ещё нет.')}</Small>}
+            <Pressable onPress={() => setMoney2((v) => !v)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
+              {section(L('BALANS AMALLARI', 'ОПЕРАЦИИ ПО БАЛАНСУ'))}
+              <Text style={{ color: G, fontFamily: B7, fontSize: 14 }}>{money2 ? L('Yopish', 'Скрыть') : L('Ko‘rsatish', 'Показать')}</Text>
+            </Pressable>
+            {money2 && <Box style={{ gap: 6 }}>
               {!ledger ? <ActivityIndicator color={G} /> : null}
               {ledger?.slice(0, 25).map((x, i) => (
                 <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: i ? 1 : 0, borderTopColor: LINE, paddingTop: i ? 6 : 0 }}>
@@ -863,7 +1100,7 @@ export default function TaxiDriver() {
                 </View>
               ))}
               {ledger && !ledger.length ? <Small>{L('Hali amallar yo‘q', 'Операций пока нет')}</Small> : null}
-            </Box>
+            </Box>}
           </>,
         )}
 
@@ -879,25 +1116,57 @@ export default function TaxiDriver() {
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{me.name}</Text>
                 <Small>{[L('Haydovchi', 'Водитель'), me.car, me.callsign].filter(Boolean).join(' · ')}</Small>
+                {me.rating != null && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 }}><Icon name="star" size={16} color="#E0A800" width={2.2} /><Text style={{ color: INK, fontFamily: B7, fontSize: 14 }}>{me.rating.toFixed(1).replace('.', ',')}</Text></View>}
               </View>
             </Box>
-            <Box style={{ gap: 10 }}>
-              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: -6 }}>
-                <Text style={{ color: G, fontFamily: H, fontSize: 30 }}>{money(me.today?.total ?? 0)}</Text>
-                <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{SUM}</Text>
+            <Box style={{ gap: 10, borderRadius: 20 }}>
+              <View style={{ gap: 3 }}>
+                <View>
+                  <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{netToday != null ? L('BUGUN · SIZGA QOLDI', 'СЕГОДНЯ · ВАМ ОСТАЛОСЬ') : L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                    <Text style={{ color: G, fontFamily: H, fontSize: 30 }}>{money(netToday ?? me.today?.total ?? 0)}</Text>
+                    <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{SUM}</Text>
+                  </View>
+                </View>
+                <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14 }}>{`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0} · ${L('Mijozlar to‘ladi', 'Клиенты заплатили')}: ${money(me.today?.total ?? 0)}`}</Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Buyurtmalar', 'Заказов')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{me.today?.orders ?? 0}</Text></View>
-                <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Balans', 'Баланс')}</Small><Text style={{ color: low ? RED : INK, fontFamily: B7, fontSize: 19 }}>{money(me.balance)}</Text></View>
+              {week && <WeekBars days={week.map((d) => ({ date: d.date, total: d.net }))} ru={ru} unit={SUM} />}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 10 }}>
+                <Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{L('Balans', 'Баланс')}</Text>
+                <Text style={{ color: low ? RED : INK, fontFamily: B7, fontSize: 18 }}>{`${money(me.balance)} ${SUM}`}</Text>
               </View>
-              <Small>{L('Mijozlar to‘lagan summa, xizmat komissiyasi ayirilmagan.', 'Сколько заплатили клиенты, до комиссии службы.')}</Small>
-              <Small>{`${L('Tarif', 'Тариф')} «${tariff.name}» · ${L('xizmat komissiyasi', 'комиссия службы')} ${me.commissionPercent}%${me.commissionFixed ? ` + ${money(me.commissionFixed)}` : ''}`}</Small>
+            </Box>
+            {section(L('QAYSI BUYURTMALARNI OLAMAN', 'КАКИЕ ЗАКАЗЫ БРАТЬ'))}
+            <Box style={{ paddingVertical: 4, borderRadius: 20 }}>
+              {groups.map((g, i) => (
+                <Toggle
+                  key={g.id}
+                  first={!i}
+                  icon="car"
+                  title={g.name}
+                  sub={`${g.main ? L('sizning sinfingiz', 'ваш класс') : L('sinfi pastroq', 'по желанию')} · ${L('komissiya', 'комиссия')} ${String(g.percent).replace('.', ',')}%${g.fixed ? ` + ${money(g.fixed)}` : ''}`}
+                  on={g.main || isOn(g)}
+                  locked={g.main}
+                  onChange={(v) => choose({ groups: { [g.id]: v } })}
+                />
+              ))}
+              {me.courierAccess ? (
+                <Toggle
+                  icon="bag"
+                  first={!groups.length}
+                  title={L('Yetkazib berish', 'Доставка')}
+                  sub={!courierToken() ? L('Kuryer sifatida kirish kerak', 'Нужно войти как курьер') : side.error === 'CLOSED' ? L('Smenani dispetcher yopdi. Qayta yoqish uchun o‘chirib-yoqing', 'Смену закрыл диспетчер. Чтобы открыть, выключите и включите') : side.error && courierOn && me.online ? L('Yetkazish serveri javob bermadi, qayta urinamiz', 'Сервер доставки не ответил, пробуем снова') : L('Bo‘sh vaqtda Tarvuz Go buyurtmalari ham keladi', 'Когда свободны, придут и заказы Tarvuz Go')}
+                  on={courierOn && !!courierToken()}
+                  onChange={(v) => { if (v && !courierToken()) router.replace({ pathname: '/pro/enter', params: { add: '1' } }); else choose({ courier: v }); }}
+                />
+              ) : (
+                <Toggle icon="bag" first={!groups.length} title={L('Yetkazib berish', 'Доставка')} sub={L('Ruxsatni administrator beradi', 'Доступ открывает администратор')} on={false} locked />
+              )}
             </Box>
             {lowBox}
-            <Box style={{ paddingVertical: 4 }}>
+            <Box style={{ paddingVertical: 4, borderRadius: 20 }}>
               <View>
-                <Row first title={L('Navigator', 'Навигатор')} value={(() => { const a = NAV_APPS.find((x) => x.id === navApp)!; return ru ? a.ru : a.uz; })()} onPress={() => { if (!navPick) installedNavApps().then(setNavHave).catch(() => undefined); setNavPick((v) => !v); }} />
+                <Row first icon="nav" title={L('Navigator', 'Навигатор')} value={(() => { const a = NAV_APPS.find((x) => x.id === navApp)!; return ru ? a.ru : a.uz; })()} onPress={() => { if (!navPick) installedNavApps().then(setNavHave).catch(() => undefined); setNavPick((v) => !v); }} />
               </View>
               {navPick &&
                 NAV_APPS.map((a) => {
@@ -919,12 +1188,13 @@ export default function TaxiDriver() {
               {navPick && (navApp === 'yandexnavi' || navApp === 'yandexmaps') && (
                 <View style={{ paddingBottom: 10 }}><Small>{L('Yandex boshqa ilovalardan kuniga 5 martagacha ochiladi (xizmatning Yandex kaliti bo‘lmaguncha), keyin yo‘nalish brauzerda ochiladi.', 'Яндекс открывается из других программ до 5 раз в сутки, пока у службы нет своего ключа Яндекса; потом маршрут откроется в браузере.')}</Small></View>
               )}
-              <Row title={L('Ish rejimi', 'Режим работы')} value={courierToken() ? L('Kuryerlikka o‘tish', 'Перейти в доставку') : L('Kuryer sifatida kirish', 'Войти и как курьер')} onPress={() => (courierToken() ? router.replace('/pro/courier') : router.replace({ pathname: '/pro/enter', params: { add: '1' } }))} />
-              <Row title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
+              <Row icon="swap" title={L('Ish rejimi', 'Режим работы')} value={L('Taksi haydovchisi', 'Водитель такси')} onPress={() => router.replace({ pathname: '/pro/enter', params: { choose: '1' } })} />
+              <Row icon="help" title={L('Dispetcher', 'Диспетчер')} value={DISPATCHER} onPress={help} />
+              <Row icon="globe" title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
             </Box>
             <Pressable
               // the server would take him off the line in the middle of a trip
-              onPress={() => o ? Alert.alert(L('Buyurtma bor', 'У вас заказ'), L('Avval buyurtmani tugating, keyin chiqish mumkin.', 'Сначала закончите заказ, потом можно выйти.')) : Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await driverLogout(); setMe(null); setSigned(false); } }])}
+              onPress={() => o || paused ? Alert.alert(L('Buyurtma bor', 'У вас заказ'), L('Avval buyurtmani tugating, keyin chiqish mumkin.', 'Сначала закончите заказ, потом можно выйти.')) : Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await signOutCourier(); await driverLogout(); setMe(null); setSigned(false); } }])}
               style={({ pressed }) => ({ height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: '#D5DDD8', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
             >
               <Text style={{ color: RED, fontFamily: B7, fontSize: 16 }}>{L('Akkauntdan chiqish', 'Выйти из аккаунта')}</Text>

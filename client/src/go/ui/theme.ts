@@ -1,3 +1,4 @@
+import { IS_PRO } from '@/config';
 import { ImageStyle, StyleSheet, TextStyle, ViewStyle } from 'react-native';
 import { useTheme } from '@/go/lib/theme-context';
 
@@ -62,12 +63,51 @@ const dark: Palette = {
   dark: true,
 };
 
-export const palettes = { light, dark };
+/** Tarvuz Pro: the light grey-green page of its mockups, in every screen, by day and by night (its screens have one look). */
+const pro: Palette = {
+  ...light,
+  accent: '#0F4D2E',
+  accentDark: '#0A3520',
+  accentSoft: '#E7F1EB',
+  accentBright: '#0F4D2E',
+  crust: '#0F4D2E',
+  coral: '#D62839',
+  coralDark: '#B01F2E',
+  coralSoft: '#FBE5E7',
+  ink: '#14211A',
+  muted: '#4D5E55',
+  border: '#D5DDD8',
+  line: '#E1E7E3',
+  bg: '#EEF2EF',
+  surface: '#FFFFFF',
+  // a tint that shows both on the page and on a white block (the chips of the history, a place for a number)
+  soft: '#E0ECE4',
+  card: '#FFFFFF',
+  shell: '#EEF2EF',
+  bezel: '#14211A',
+  deep: '#0A3520',
+  okBg: '#E7F1EB',
+  hotBg: '#FBE5E7',
+  hotInk: '#B01F2E',
+  warnBg: '#FFF3C4',
+  warnInk: '#4A3800',
+  dark: false,
+};
+
+export const palettes = IS_PRO ? { light: pro, dark: pro } : { light, dark };
 
 export const radius = { lg: 20, md: 14, sm: 10 };
 
 /** Unbounded for headings, prices and buttons; Manrope for text — the website's two fonts, in the weights it loads. */
-export const font = {
+/**
+ * Tarvuz Pro is set in Inter, as its mockups are: one plain face for words and numbers, and the only one of the three that has
+ * the letters of Uzbek Cyrillic (қ, ғ, ҳ, ў) — addresses are written with them.
+ */
+const PRO_FONT = {
+  h400: 'Inter_500Medium', h600: 'Inter_700Bold', h800: 'Inter_800ExtraBold',
+  t400: 'Inter_400Regular', t500: 'Inter_500Medium', t600: 'Inter_600SemiBold', t700: 'Inter_700Bold', t800: 'Inter_800ExtraBold',
+};
+export const font = IS_PRO ? PRO_FONT : {
   h400: 'Unbounded_400Regular',
   h600: 'Unbounded_600SemiBold',
   h800: 'Unbounded_800ExtraBold',

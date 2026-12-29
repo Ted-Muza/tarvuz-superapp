@@ -53,6 +53,8 @@ class Fake:
         self.phone = '+998901234567'
         self.driver_locked = False
         self.password = 'stand-in-password'
+        self.shift = None         # the courier's shift as this phone has left it: 'start' / 'end'
+        self.market = None        # the executor's side: {'profile', 'feed', 'work', 'listings'} when somebody is signed in there
         self.driver_account = None
         self.courier_account = False
         self.no_routes = False    # the route server does not answer
@@ -96,6 +98,41 @@ class Fake:
             return 401, {'message': 'Invalid credentials'}
         if u.netloc.endswith('tarvuztaxi.uz'):
             # the taxi driver's own server: only what his screen asks first (the look of the two sections is shared)
+            if path == '/drivers/me/week':
+                import datetime
+                t = datetime.date.today()
+                return 200, [{'date': str(t - datetime.timedelta(days=6 - i)), 'orders': 2 + i, 'total': n, 'net': round(n * 0.9)} for i, n in enumerate([120000, 86000, 0, 143000, 97000, 160000, 31000])]
+            if path == '/drivers/me/orders':
+                return 200, [{'id': 75, 'state': 'done', 'at': iso(), 'pickup': 'Школа 3', 'destination': 'Вокзал', 'groupId': 3, 'payMethod': 'cash', 'reason': None, 'total': 24000, 'net': 21600, 'km': 5.2},
+                             {'id': 74, 'state': 'no_show', 'at': iso(), 'pickup': 'Базар', 'destination': None, 'groupId': 1, 'payMethod': 'cash', 'reason': None, 'total': None, 'net': None, 'km': None}]
+            m = re.match(r'^/drivers/\d+/takes$', path)
+            if m and method == 'POST' and self.driver:
+                if (body or {}).get('groupIds') is not None:
+                    for g in self.driver.get('groups', []):
+                        g['on'] = g['main'] or g['id'] in body['groupIds']
+                if isinstance((body or {}).get('courier'), bool):
+                    self.driver['courierOn'] = body['courier']
+                return 201, {'groups': self.driver.get('groups', [])}
+            m = re.match(r'^/drivers/\d+/break$', path)
+            if m and method == 'POST' and self.driver:
+                if body.get('on') and self.driver.get('order'):
+                    return 409, {'message': 'сейчас у вас заказ такси'}
+                self.driver['onBreak'] = bool(body.get('on')); self.driver['breakReason'] = 'delivery' if body.get('on') else None
+                return 201, {'onBreak': self.driver['onBreak']}
+            nx = self.driver.get('next') if self.driver else None
+            m = re.match(r'^/orders/(\d+)/(accept|refuse)$', path)
+            if m and method == 'POST' and nx and nx['id'] == int(m.group(1)):
+                if m.group(2) == 'refuse':
+                    self.driver['next'] = None
+                else:
+                    nx['state'] = 'assigned'
+                self.driver['nextLeftS'] = None
+                return 201, {}
+            m = re.match(r'^/orders/(\d+)/finish$', path)
+            if m and method == 'POST' and self.driver and self.driver.get('order'):
+                o = dict(self.driver['order'], state='done', total=24000, finishedAt=iso(), receipt={'boarding': 5000, 'distance': 19000, 'waiting': 0, 'stops': 0, 'idle': 0, 'surcharges': []}, meter={'totalKm': 5.2})
+                self.driver['order'] = self.driver.get('next'); self.driver['next'] = None  # as the real server: the next one becomes the current
+                return 201, o
             if path == '/drivers/me':
                 return (200, self.driver) if self.driver else (401, {'message': 'нужен вход'})
             m = re.match(r'^/orders/(\d+)/arrived$', path)
@@ -134,6 +171,33 @@ class Fake:
                 return 200, {'km': km, 'minutes': max(1, round(km * 2.4)), 'meters': km * 1000, 'seconds': km * 144, 'approx': False,
                              'line': [a, mid, b], 'steps': [{'text': 'Поверните направо на улицу Навоий', 'm': 240, 'lat': mid[0], 'lon': mid[1], 'at': 240, 'turn': 'right'}]}
             return 404, {'message': 'not found'}
+        if path in ('/couriers/me/shifts/start', '/couriers/me/shifts/end') and method == 'POST':
+            self.shift = path.split('/')[-1]; self.status = 'ONLINE' if self.shift == 'start' else 'OFFLINE'
+            return 201, {}
+        if self.market is not None and path == '/clients/me':
+            return 200, {'id': 'c9', 'firstName': 'Бахтиёр', 'lastName': 'Демо', 'phone': '+998000000900'}
+        if self.market is not None and path.startswith('/market/'):
+            k = self.market
+            if path == '/market/executor': return 200, k['profile']
+            if path == '/market/executor/jobs': return 200, k['feed']
+            if path == '/market/executor/work': return 200, k['work']
+            if path == '/market/executor/listings': return 200, k['listings']
+            m = re.match(r'^/market/jobs/([^/]+)/(offer|accept)$', path)
+            if m and method == 'POST':
+                j = next(x for x in k['feed'] if x['id'] == m.group(1))
+                if m.group(2) == 'accept':
+                    k['feed'].remove(j); k['work'].insert(0, dict(j, status='ASSIGNED'))
+                else:
+                    j['myOffer'] = str(body['price']); j['offerCount'] += 1
+                return 201, {}
+            m = re.match(r'^/market/bookings/([^/]+)/(confirm|reject|done)$', path)
+            if m and method == 'POST':
+                for l in k['listings']:
+                    for b in l['bookings']:
+                        if b['id'] == m.group(1): b['status'] = {'confirm': 'CONFIRMED', 'reject': 'REJECTED', 'done': 'DONE'}[m.group(2)]
+                return 201, {}
+            m = re.match(r'^/market/jobs/([^/]+)$', path)
+            if m: return 200, dict(next(x for x in k['work'] + k['feed'] if x['id'] == m.group(1)), role='executor', offers=[], executor=None, client={'name': 'Азиз', 'phone': '+998000000201'})
         if path == '/couriers/me' and method == 'GET':
             return 200, {'id': 'cr1', 'fullName': 'Курьер Демо', 'vehicle': 'MOTORCYCLE', 'status': self.status, 'photoUrl': None, 'rating': 4.9}
         if path == '/couriers/me/offers':

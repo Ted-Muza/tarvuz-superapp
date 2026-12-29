@@ -8,7 +8,9 @@ import { testRing } from '@/kuryer/alert';
 import { trackStatus } from '@/kuryer/track';
 import { api, ApiError, assetUrl, SITE_URL } from '@/kuryer/api';
 import { useAuth } from '@/kuryer/auth-context';
+import { signOutDriver } from '@/both';
 import { pushStatus, registerPush } from '@/kuryer/push';
+import { Icon } from '@/pro-kit';
 import { Top } from '@/kuryer/pro-parts';
 import { usePolling } from '@/go/lib/use-polling';
 import { useFocusEffect } from 'expo-router';
@@ -21,10 +23,10 @@ import CarRequest, { TransportTarget } from '@/kuryer/components/CarRequest';
 import { font, heading, w } from '@/go/ui/theme';
 
 const VEHICLE_OPTIONS = [
-  { value: 'WALK', icon: '🚶', ru: 'Пешком', uz: 'Piyoda' },
-  { value: 'BICYCLE', icon: '🚲', ru: 'Велосипед', uz: 'Velosiped' },
-  { value: 'MOTORCYCLE', icon: '🛵', ru: 'Скутер / мото', uz: 'Skuter / moto' },
-  { value: 'CAR', icon: '🚗', ru: 'Авто', uz: 'Avtomobil' },
+  { value: 'WALK', icon: 'user', ru: 'Пешком', uz: 'Piyoda' },
+  { value: 'BICYCLE', icon: 'bag', ru: 'Велосипед', uz: 'Velosiped' },
+  { value: 'MOTORCYCLE', icon: 'bag', ru: 'Скутер / мото', uz: 'Skuter / moto' },
+  { value: 'CAR', icon: 'car', ru: 'Авто', uz: 'Avtomobil' },
 ] as const;
 
 /** The courier's profile: photo, vehicle, language, support, the ring check, sign out, and how this phone works right now. */
@@ -123,30 +125,30 @@ export default function CourierProfileScreen() {
 
   const vehicleKnown = VEHICLE_OPTIONS.some((v) => v.value === courier.vehicle);
   const label = { fontSize: 12, letterSpacing: 1.2, color: c.muted, ...w(800) };
-  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 13, paddingVertical: 14, paddingHorizontal: 15, borderRadius: 14 };
+  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 13, minHeight: 56, paddingHorizontal: 15, borderRadius: 16, backgroundColor: c.card };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
     <Top title={t('nav.profile')} />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}>
-      <View style={{ backgroundColor: c.crust, marginHorizontal: 16, marginTop: 4, padding: 20, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ backgroundColor: c.card, marginHorizontal: 16, marginTop: 4, padding: 20, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         {courier.photoUrl ? (
-          <Image source={{ uri: assetUrl(courier.photoUrl) }} style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: '#7ee29a' }} contentFit="cover" />
+          <Image source={{ uri: assetUrl(courier.photoUrl) }} style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent }} contentFit="cover" />
         ) : (
-          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: '#7ee29a', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontFamily: font.h800, fontSize: 22, color: c.accentDark }}>{courier.fullName.charAt(0).toUpperCase()}</Text>
+          <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontFamily: font.h800, fontSize: 22, color: '#fff' }}>{courier.fullName.charAt(0).toUpperCase()}</Text>
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[heading, { fontSize: 19, color: '#fff' }]} numberOfLines={1}>
+          <Text style={[heading, { fontSize: 19, color: c.ink }]} numberOfLines={1}>
             {courier.fullName}
           </Text>
-          <Text style={[{ fontSize: 13, color: '#7ee29a', marginTop: 3 }, w(700)]}>
+          <Text style={[{ fontSize: 14, color: c.muted, marginTop: 3 }, w(600)]}>
             {vehicleKnown ? t(`courier.vehicle.${courier.vehicle}` as TranslationKey) : courier.vehicle}
           </Text>
           <Pressable onPress={uploadPhoto} disabled={uploadingPhoto} hitSlop={6}>
-            <Text style={[{ marginTop: 8, fontSize: 12, color: '#7ee29a' }, w(800)]}>
-              {uploadingPhoto ? t('profile.uploading') : `📷 ${courier.photoUrl ? t('profile.changePhoto') : t('profile.addPhoto')}`}
+            <Text style={[{ marginTop: 8, fontSize: 14, color: c.accent }, w(700)]}>
+              {uploadingPhoto ? t('profile.uploading') : `${courier.photoUrl ? t('profile.changePhoto') : t('profile.addPhoto')}`}
             </Text>
           </Pressable>
         </View>
@@ -154,14 +156,14 @@ export default function CourierProfileScreen() {
 
       <View style={{ padding: 16 }}>
         <SoftCard style={{ marginTop: 4, backgroundColor: c.card }}>
-          <Text style={label}>🚦 {(locale === 'uz' ? 'Transportim' : 'Мой транспорт').toUpperCase()}</Text>
+          <Text style={label}>{(locale === 'uz' ? 'Transportim' : 'Мой транспорт').toUpperCase()}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {VEHICLE_OPTIONS.map((v) => {
               const on = courier.vehicle === v.value;
               return (
-                <Press key={v.value} disabled={savingVehicle} onPress={() => pickVehicle(v.value)} style={{ flexBasis: '48%', flexGrow: 1, paddingVertical: 9, paddingHorizontal: 4, borderRadius: 10, backgroundColor: on ? c.crust : c.card, alignItems: 'center' }}>
-                  <Text style={[{ fontSize: 12, color: on ? '#fff' : c.ink }, w(800)]}>
-                    {v.icon} {locale === 'uz' ? v.uz : v.ru}
+                <Press key={v.value} disabled={savingVehicle} onPress={() => pickVehicle(v.value)} style={{ flexBasis: '48%', flexGrow: 1, minHeight: 46, justifyContent: 'center', paddingHorizontal: 4, borderRadius: 14, backgroundColor: on ? c.crust : c.bg, alignItems: 'center' }}>
+                  <Text style={[{ fontSize: 14.5, color: on ? '#fff' : c.ink }, w(700)]}>
+                    {locale === 'uz' ? v.uz : v.ru}
                   </Text>
                 </Press>
               );
@@ -178,38 +180,38 @@ export default function CourierProfileScreen() {
         </SoftCard>
         {error && <Txt style={{ color: c.hotInk, fontSize: 13, marginTop: 10 }}>{error}</Txt>}
 
-        <View style={{ gap: 2, marginTop: 18 }}>
+        <View style={{ gap: 8, marginTop: 18 }}>
           <View style={row}>
-            <Text style={{ fontSize: 17 }}>🌐</Text>
+            <Icon name="globe" size={22} color={c.accent} />
             <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.language')}</Txt>
             <Pressable onPress={() => changeLanguage(locale === 'ru' ? 'uz' : 'ru')} hitSlop={8}>
               <Txt weight={800} style={{ fontSize: 13, color: c.accent }}>{locale === 'ru' ? 'Русский' : "O'zbekcha"}</Txt>
             </Pressable>
           </View>
           <Press style={row} onPress={() => setShowSupport((v) => !v)}>
-            <Text style={{ fontSize: 17, color: c.ink }}>☎</Text>
+            <Icon name="help" size={22} color={c.accent} />
             <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.support')}</Txt>
-            <Txt muted style={{ fontSize: 13 }}>{showSupport ? '↑' : '→'}</Txt>
+            <Icon name="chev" size={18} color={c.muted} />
           </Press>
         </View>
 
         {showSupport && (
           <SoftCard style={{ backgroundColor: c.card }}>
-            {config?.supportTelegram && <SecondaryButton title={`💬 ${t('profile.supportTelegram')}`} onPress={() => Linking.openURL(config.supportTelegram!)} />}
-            {config?.supportPhone && <SecondaryButton title={`📞 ${t('profile.supportCall')}`} onPress={() => Linking.openURL(`tel:${config.supportPhone}`)} />}
+            {config?.supportTelegram && <SecondaryButton title={`${t('profile.supportTelegram')}`} onPress={() => Linking.openURL(config.supportTelegram!)} />}
+            {config?.supportPhone && <SecondaryButton title={`${t('profile.supportCall')}`} onPress={() => Linking.openURL(`tel:${config.supportPhone}`)} />}
             {config && !config.supportTelegram && !config.supportPhone && <Txt muted style={{ fontSize: 13 }}>{t('profile.supportNotConfigured')}</Txt>}
           </SoftCard>
         )}
 
         <SoftCard style={{ backgroundColor: c.card }}>
-          <SecondaryButton title={`🔔 ${t('profile.pushTest')}`} disabled={pushState === 'sending'} onPress={pushTest} />
+          <SecondaryButton title={`${t('profile.pushTest')}`} disabled={pushState === 'sending'} onPress={pushTest} />
           <Txt muted style={{ fontSize: 12 }}>
             {pushState === 'sent' ? t('profile.pushTestSent') : pushState === 'failed' ? t('profile.pushTestError') : t('profile.pushTestHint')}
           </Txt>
         </SoftCard>
-        <SoftCard style={{ backgroundColor: c.card }}>
-          <SecondaryButton title={`↩ ${t('profile.logout')}`} onPress={logout} />
-        </SoftCard>
+        <Pressable onPress={() => void signOutDriver().then(logout, () => Alert.alert(uz ? 'Sizda taksi buyurtmasi bor' : 'У вас заказ такси', uz ? 'Avval uni yakunlang.' : 'Сначала закончите его.'))} accessibilityRole="button" style={({ pressed }) => ({ height: 54, marginTop: 14, borderRadius: 18, borderWidth: 1.5, borderColor: '#E8B7BC', backgroundColor: c.card, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+          <Text style={[{ color: c.coral, fontSize: 16 }, w(700)]}>{t('profile.logout')}</Text>
+        </Pressable>
         <View style={{ marginTop: 14, gap: 12, alignItems: 'center' }}>
           <Pressable onPress={() => Linking.openURL(`${SITE_URL}/privacy`)} hitSlop={8}>
             <Txt muted style={{ fontSize: 13, textDecorationLine: 'underline' }}>{t('footer.privacy')}</Txt>

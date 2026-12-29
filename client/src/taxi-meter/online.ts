@@ -21,10 +21,11 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ lat, lon, t }),
   });
-  const r = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me`, { headers: { Authorization: `Bearer ${token}` } });
+  const r = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me?next=1`, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) return;
-  const me = (await r.json()) as { order?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null };
-  const o = me.order;
+  const me = (await r.json()) as { next?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null; order?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null };
+  // an order for him now, or the next one while he is still driving
+  const o = me.order?.state === 'offered' ? me.order : me.next;
   if (o && o.state === 'offered') {
     const sum = o.estimate ? ` · ≈ ${Math.round(o.estimate).toLocaleString('ru-RU')}` : '';
     await notifyOrder(o.id, ru ? 'Новый заказ' : 'Yangi buyurtma', `${o.pickup?.text ?? ''}${o.destination?.text ? ` → ${o.destination.text}` : ''}${sum}`);
