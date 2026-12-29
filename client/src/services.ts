@@ -11,14 +11,18 @@ export type ServiceInfo = {
   /** The service works: its tile opens this screen. Without it the tile opens the "coming soon" page. */
   live?: { pathname: string; params?: Record<string, string> };
   title: Two;
+  /** the name under an icon on the home screen, when the full one is too long for it */
+  short?: Two;
   sub: Two;
   price: Two;
   categories: Two[];
   steps: Two[];
 };
 
+const SHORT: Partial<Record<ServiceKind, Two>> = { hushyor: ['Hushyor haydovchi', 'Трезвый водитель'], quvvat: ['Akkumulyator', 'Прикурить авто'], qorbobo: ['Qorbobo', 'Дед Мороз'] };
 const special = (kind: ServiceKind, category: string, title: Two, sub: Two, steps: Two[]): ServiceInfo => ({
   kind,
+  short: SHORT[kind],
   live: { pathname: '/market/job-new', params: { kind: 'USTA', category } },
   title,
   sub,
@@ -89,6 +93,7 @@ export const services: ServiceInfo[] = [
     kind: 'yuk',
     live: { pathname: '/market', params: { kind: 'YUK' } },
     title: ['Yuk tashish', 'Грузовые'],
+    short: ['Yuk tashish', 'Грузовые'],
     sub: ['Damas, Labo, Isuzu, evakuator', 'Дамас, Лабо, Исузу, эвакуатор'],
     price: ['Shahar ichida — tarif bo‘yicha aniq narx', 'По городу — точная цена по тарифу'],
     categories: [
@@ -109,6 +114,7 @@ export const services: ServiceInfo[] = [
     kind: 'texnika',
     live: { pathname: '/market', params: { kind: 'TEXNIKA' } },
     title: ['Maxsus texnika', 'Спецтехника'],
+    short: ['Texnika', 'Техника'],
     sub: ['Ekskavator, avtokran, samosval', 'Экскаватор, автокран, самосвал'],
     price: ['Soatbay narx, egasi belgilaydi', 'Цена за час, её назначает владелец'],
     categories: [
@@ -128,6 +134,7 @@ export const services: ServiceInfo[] = [
     kind: 'shaharlararo',
     live: { pathname: '/market', params: { kind: 'TRIP' } },
     title: ['Shaharlararo', 'Межгород'],
+    short: ['Shaharlar-aro', 'Межгород'],
     sub: ['Bo‘ka ↔ Toshkent va boshqalar', 'Бука ↔ Ташкент и другие'],
     price: ['Bir o‘rin uchun qat’iy narx', 'Фиксированная цена за место'],
     categories: [

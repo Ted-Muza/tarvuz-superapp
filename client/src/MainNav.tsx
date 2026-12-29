@@ -19,7 +19,7 @@ export default function MainNav({ active }: { active: 'home' | 'orders' | 'news'
     { key: 'home', label: L('Asosiy', 'Главная'), Icon: HomeIcon, go: () => router.navigate('/') },
     { key: 'orders', label: L('Buyurtmalar', 'Заказы'), Icon: BoxIcon, go: () => router.navigate('/orders') },
     { key: 'news', label: L('Yangiliklar', 'Новости'), Icon: NewsTabIcon, go: () => router.navigate({ pathname: '/board', params: { kind: 'NEWS' } }) },
-    { key: 'profile', label: L('Profil', 'Профиль'), Icon: PersonIcon, go: () => router.navigate('/delivery/profile') },
+    { key: 'profile', label: L('Profil', 'Профиль'), Icon: PersonIcon, go: () => router.navigate('/profile') },
   ];
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10) }}>
