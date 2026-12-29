@@ -336,8 +336,8 @@ export function Place({ icon, color, label, title, sub, note, right, rightSub, h
       <View style={{ flex: 1 }}>
         <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
         <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
-        {sub ? <Text numberOfLines={3} style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{sub}</Text> : null}
-        {note ? <Text style={{ color: INK, fontFamily: B7, fontSize: 14.5 }}>{note}</Text> : null}
+        {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{sub}</Text> : null}
+        {note ? <Text style={{ marginTop: 4, color: INK, fontFamily: B7, fontSize: 14.5 }}>{note}</Text> : null}
       </View>
       {right ? (
         <View style={{ alignItems: 'flex-end' }}>

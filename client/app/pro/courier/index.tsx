@@ -1007,15 +1007,15 @@ export default function CourierHome() {
               <>
                 {!low && <Steps names={[L('Muassasaga', 'К заведению'), L('Mijozga', 'К клиенту'), L('Topshirish', 'Вручение')]} at={beforePickup ? 0 : atDoor ? 2 : 1} />}
                 {beforePickup ? (
-                  <Place icon="bag" color={GD} label={L('BUYURTMANI OLISH', 'ЗАБРАТЬ ЗАКАЗ')} title={shop.name || '—'} sub={shop.address || null} right={minutes} rightSub={far} />
+                  <Place icon="bag" color={GD} label={L('BUYURTMANI OLISH', 'ЗАБРАТЬ ЗАКАЗ')} title={(low && shop.address) || shop.name || '—'} sub={low ? null : shop.address || null} right={minutes} rightSub={far} />
                 ) : (
                   <Place
                     icon="pin"
                     color={RED}
                     label={atDoor ? L('TOPSHIRISH', 'ОТДАТЬ') : L('YETKAZISH', 'ДОСТАВИТЬ')}
                     title={drop.main || '—'}
-                    sub={drop.details || null}
-                    note={[drop.note, order.comment !== drop.note ? order.comment : null].filter(Boolean).join('\n') || null}
+                    sub={[drop.details, drop.note].filter(Boolean).join('\n') || null}
+                    note={order.comment !== drop.note ? order.comment || null : null}
                     right={atDoor ? clock(waited) : minutes}
                     rightSub={atDoor ? L('kutish', 'ожидание') : far}
                     hot={late}

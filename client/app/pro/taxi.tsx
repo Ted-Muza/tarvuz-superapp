@@ -649,7 +649,7 @@ export default function TaxiDriver() {
           }}
         />
         <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
-          <OrderPlate small={`${doing} · ${ru ? 'заказ ' : '№ '}${o.id}`} title={(inTrip ? o.destination?.text : null) || o.client.name || o.pickup.text} onHelp={help} helpTitle={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} />
+          <OrderPlate small={`${doing} · ${ru ? 'заказ ' : '№ '}${o.id}`} title={(inTrip ? o.destination?.text : null) || (/^(клиент|mijoz)$/i.test(o.client.name ?? '') ? null : o.client.name) || o.pickup.text} onHelp={help} helpTitle={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} />
         </View>
         {sheet}
         {extra}
@@ -753,7 +753,7 @@ export default function TaxiDriver() {
             <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: B7, fontSize: 18 }}>{SUM}</Text>
             {win.height < 700 && !stopOn && <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12.5 }}>{zone}</Text>}
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          {!(win.height < 700 && live != null && live.accuracy == null) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <Text style={{ color: stopOn ? AMBER_INK : INK, fontFamily: B7, fontSize: 14.5 }}>{`${km2(live?.meter.totalKm)} ${KM}`}</Text>
             <Text style={{ color: stopOn ? AMBER_INK : INK, fontFamily: B7, fontSize: 14.5 }}>{hms(live?.seconds ?? 0)}</Text>
             {live?.accuracy != null && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -761,7 +761,7 @@ export default function TaxiDriver() {
               <Text style={{ color: stopOn ? AMBER_INK : MUTE, fontFamily: B6, fontSize: 13 }}>{`GPS ${Math.round(live.accuracy)} ${ru ? 'м' : 'm'}`}</Text>
             </View>}
             <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: B7, fontSize: 13.5 }}>{bill ? L('yopish', 'скрыть') : L('hisob', 'расчёт')}</Text>
-          </View>
+          </View>}
           {live != null && live.accuracy == null && <Text style={{ alignSelf: 'stretch', textAlign: 'center', backgroundColor: AMBER_BG, borderRadius: 10, paddingVertical: 5, paddingHorizontal: 8, marginTop: 6, color: AMBER_INK, fontFamily: B7, fontSize: 13 }}>{L('GPS kutilmoqda: masofa hisoblanmayapti', 'Ждём GPS: расстояние не считается')}</Text>}
         </Pressable>
       );
