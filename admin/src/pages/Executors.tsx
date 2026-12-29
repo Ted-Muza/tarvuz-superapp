@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useT } from '../i18n';
-import { CATS, KINDS, money } from '../market';
+import { CATS, FREIGHT, KINDS, MACHINERY, MASTERS, money, SPECIAL } from '../market';
 
 type Status = 'PENDING' | 'APPROVED' | 'BLOCKED';
 type Executor = { id: string; name: string; about: string | null; vehicle: string | null; kinds: string[]; categories: string[]; status: Status; rejectReason: string | null; ratingSum: number; ratingCount: number; phone: string | null; accountName: string | null; createdAt: string };
@@ -32,6 +32,60 @@ export default function Executors() {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [status]);
+
+  // ── a new executor added by staff: approved at once ──
+  const [adding, setAdding] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [vehicle, setVehicle] = useState('');
+  const [about, setAbout] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string | null>(null);
+  const toggle = (key: string) => setPicked((old) => (old.includes(key) ? old.filter((x) => x !== key) : [...old, key]));
+  /** Which service a speciality belongs to: the server keeps both. */
+  const kindOf = (key: string) => (key === 'trip' ? 'TRIP' : FREIGHT.includes(key) ? 'YUK' : MACHINERY.includes(key) ? 'TEXNIKA' : 'USTA');
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaved(null);
+    if (!picked.length) return setError(t('Отметьте, что делает исполнитель', 'Ijrochi nima qilishini belgilang'));
+    setBusy('new');
+    try {
+      await api.post('/market/admin/executors', {
+        phone,
+        name: name.trim(),
+        kinds: [...new Set(picked.map(kindOf))],
+        categories: picked,
+        ...(vehicle.trim() ? { vehicle: vehicle.trim() } : {}),
+        ...(about.trim() ? { about: about.trim() } : {}),
+      });
+      setSaved(t(`Добавлен: ${name.trim()}. Он входит в Tarvuz Pro по этому номеру (код придёт по СМС) и видит заявки.`, `Qo‘shildi: ${name.trim()}. U Tarvuz Pro’ga shu raqam bilan kiradi (kod SMS orqali keladi) va arizalarni ko‘radi.`));
+      setPhone('');
+      setName('');
+      setVehicle('');
+      setAbout('');
+      setPicked([]);
+      if (status === 'APPROVED') load();
+      else setStatus('APPROVED');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const boxes = (title: string, keys: string[]) => (
+    <div>
+      <div className="muted small" style={{ fontWeight: 800, marginBottom: 4 }}>{title}</div>
+      <div className="row wrap">
+        {keys.map((k) => (
+          <button type="button" key={k} className={picked.includes(k) ? 'tab on' : 'tab'} onClick={() => toggle(k)}>
+            {CATS[k] ? t(...CATS[k]) : k}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   async function set(e: Executor, next: Status) {
     let rejectReason: string | undefined;
@@ -69,6 +123,51 @@ export default function Executors() {
         ))}
       </div>
       {error && <p className="error">{error}</p>}
+      {saved && <p className="ok">{saved}</p>}
+      {!adding ? (
+        <button className="primary" onClick={() => setAdding(true)} style={{ marginBottom: 12 }}>
+          {t('+ Добавить исполнителя', '+ Ijrochi qo‘shish')}
+        </button>
+      ) : (
+        <form onSubmit={add} className="card form" style={{ maxWidth: 760 }}>
+          <strong>{t('Новый исполнитель', 'Yangi ijrochi')}</strong>
+          <p className="muted small">
+            {t(
+              'Добавляйте того, кого знаете сами: он начнёт работать сразу, без проверки. Заявки он получает в приложении Tarvuz Pro, куда входит по этому номеру телефона.',
+              'O‘zingiz tanigan odamni qo‘shing: u tekshiruvsiz darhol ishlay boshlaydi. Arizalarni Tarvuz Pro ilovasida oladi, unga shu telefon raqami bilan kiradi.',
+            )}
+          </p>
+          <div className="row wrap" style={{ alignItems: 'flex-end', gap: 12 }}>
+            <label>
+              {t('Телефон', 'Telefon')}
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998 90 123 45 67" inputMode="tel" required />
+            </label>
+            <label>
+              {t('Имя (видят клиенты)', 'Ismi (mijozlar ko‘radi)')}
+              <input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={60} required />
+            </label>
+            <label>
+              {t('Машина (если есть)', 'Mashina (bo‘lsa)')}
+              <input value={vehicle} onChange={(e) => setVehicle(e.target.value)} maxLength={80} placeholder="Cobalt 01 A 123 BC" />
+            </label>
+          </div>
+          {boxes(t('Особые услуги', 'Maxsus xizmatlar'), SPECIAL)}
+          {boxes(t(...KINDS.USTA), MASTERS)}
+          {boxes(t(...KINDS.YUK), FREIGHT)}
+          <label>
+            {t('О себе (необязательно)', 'O‘zi haqida (ixtiyoriy)')}
+            <input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={500} />
+          </label>
+          <div className="row">
+            <button className="primary" disabled={busy === 'new'}>
+              {t('Добавить', 'Qo‘shish')}
+            </button>
+            <button type="button" onClick={() => setAdding(false)}>
+              {t('Закрыть', 'Yopish')}
+            </button>
+          </div>
+        </form>
+      )}
       {list?.length === 0 && <p className="muted">{t('Пусто.', 'Bo‘sh.')}</p>}
       <div className="grid">
         {list?.map((e) => (

@@ -3,16 +3,17 @@ import { can, currentUser, setSignedOutHandler, signIn, signOut, Staff } from '.
 import { useLang, useT } from './i18n';
 import Board from './pages/Board';
 import Executors from './pages/Executors';
+import Jobs from './pages/Jobs';
 import PlaceComments from './pages/PlaceComments';
 import Places from './pages/Places';
 import Services from './pages/Services';
 import Summary from './pages/Summary';
 import Tariffs from './pages/Tariffs';
 
-type Page = 'summary' | 'board' | 'executors' | 'tariffs' | 'places' | 'comments' | 'services';
+type Page = 'summary' | 'board' | 'jobs' | 'executors' | 'tariffs' | 'places' | 'comments' | 'services';
 const pageFromHash = (): Page => {
-  const h = location.hash.replace('#/', '');
-  return h === 'board' || h === 'places' || h === 'services' || h === 'executors' || h === 'tariffs' || h === 'comments' ? h : 'summary';
+  const h = location.hash.replace('#/', '').split('?')[0]; // `#/jobs?phone=…` comes from the taxi operator's call card
+  return h === 'jobs' || h === 'board' || h === 'places' || h === 'services' || h === 'executors' || h === 'tariffs' || h === 'comments' ? h : 'summary';
 };
 
 export default function App() {
@@ -33,6 +34,7 @@ export default function App() {
   const nav: [Page, string, string][] = [
     ['summary', t('Сводка', 'Umumiy'), 'superapp.manage'],
     ['board', t('Объявления и новости', 'E’lon va yangiliklar'), 'board.manage'],
+    ['jobs', t('Заявки на услуги', 'Xizmat arizalari'), 'market.jobs'],
     ['executors', t('Исполнители', 'Ijrochilar'), 'superapp.manage'],
     ['tariffs', t('Тарифы на грузовые', 'Yuk tariflari'), 'superapp.manage'],
     ['places', t('Места', 'Joylar'), 'places.manage'],
@@ -69,6 +71,7 @@ export default function App() {
       <main>
         {current === 'summary' && <Summary />}
         {current === 'board' && <Board />}
+        {current === 'jobs' && <Jobs />}
         {current === 'executors' && <Executors />}
         {current === 'tariffs' && <Tariffs />}
         {current === 'places' && <Places />}
