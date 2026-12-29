@@ -8,7 +8,7 @@ import { TranslationKey, useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
-import { CarIcon, ScooterIcon } from '@/icons';
+import { DeliveryBadge, ServiceBadge, TaxiBadge } from '@/home-art';
 import { shortDate } from '@/l';
 import MainNav from '@/MainNav';
 import { taxiApi, TaxiTrip } from '@/taxiApi';
@@ -91,7 +91,7 @@ export default function Orders() {
         list.sort((a, b) => b.at - a.at);
         setItems(list);
         // one of the two sources did not answer: the list is shown, and says it is not complete
-        setPartial(d.status === 'rejected' || x.status === 'rejected');
+        setPartial(d.status === 'rejected' || x.status === 'rejected' || mj.status === 'rejected' || mb.status === 'rejected');
       });
       return () => {
         alive = false;
@@ -117,9 +117,7 @@ export default function Orders() {
         {partial && <Text style={[{ color: c.warnInk, backgroundColor: c.warnBg, fontSize: 13, padding: 12, borderRadius: 14, marginBottom: 6 }, w(600)]}>{L('Ro‘yxat to‘liq emas: xizmatlardan biri javob bermadi', 'Список неполный: один из сервисов не ответил')}</Text>}
         {items.map((o) => (
           <Press key={o.key} sink={0.985} onPress={o.open} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.line }}>
-            <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: o.taxi || o.service ? c.okBg : c.hotBg, alignItems: 'center', justifyContent: 'center' }}>
-              {o.service ? <WrenchIcon size={26} primary={c.accent} accent={c.coral} detail={c.okBg} /> : o.taxi ? <CarIcon size={26} primary={c.accent} accent={c.coral} detail={c.okBg} /> : <ScooterIcon size={26} primary={c.accent} accent={c.coral} detail={c.hotBg} />}
-            </View>
+            {o.service ? <ServiceBadge /> : o.taxi ? <TaxiBadge /> : <DeliveryBadge />}
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
                 {o.title}

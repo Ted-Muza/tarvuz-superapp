@@ -11,6 +11,8 @@ export default function DeliveryLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Tabs
+        // "back" returns to where the client came from (the super app's home, an order), not to the delivery's first tab
+        backBehavior="history"
         // The profile is one for the whole super app: under it stands the super app's own bar, not the delivery's.
         tabBar={(props) => (props.state.routes[props.state.index]?.name === 'profile' ? <MainNav active="profile" /> : <BottomNav {...props} />)}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, lazy: true, freezeOnBlur: true }}

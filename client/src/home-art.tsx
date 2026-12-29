@@ -1,51 +1,125 @@
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 
 /**
- * The two pictures of the home screen's main cards (the agreed layout "A: tiles"): a taxi car seen from the side and a
- * shopping bag. Drawn in the brand's own colours — rind green, flesh red, white — so they belong to the same family as
- * the service icons, only with more detail, because here they are pictures and not labels.
+ * The pictures of the home screen and of the orders list, drawn by the designer in the brand's own colours — rind green,
+ * flesh red, white, the taxi lamp's yellow. They are pictures, not labels, so they carry more detail than the service
+ * icons (src/icons.tsx). Plain shapes only: no gradients or filters, which the phone may not draw.
  */
-export function TaxiArt({ width = 108, glass = '#0a4f3c', body = '#ffffff', stripe = '#0a4f3c', shade = 'rgba(10,79,60,0.14)' }: { width?: number; glass?: string; body?: string; stripe?: string; shade?: string }) {
+
+/** A Tarvuz taxi from the side: white body, the rind stripe with a red thread, the yellow roof lamp. */
+export function TaxiArt({ size = 126, body = '#ffffff', line = '#0a4f3c', stripe = '#0a4f3c', glass = '#1d3b32', shade = 'rgba(10,79,60,0.16)' }: { size?: number; body?: string; line?: string; stripe?: string; glass?: string; shade?: string }) {
   return (
-    <Svg width={width} height={(width * 58) / 120} viewBox="0 0 120 58" fill="none">
-      <Ellipse cx="60" cy="52" rx="52" ry="4" fill={shade} />
-      {/* the roof sign */}
-      <Rect x="50" y="3" width="20" height="8" rx="2.5" fill="#ffc531" />
-      <Path d="M54 5h4v4h-4zM62 5h4v4h-4z" fill="#101413" opacity="0.85" />
-      {/* the body */}
-      <Path d="M8 38c0-5 3.5-9 8.5-9.800l10-1.7 9.5-11.500A12 12 0 0 1 45.3 10.600H73c4 0 7.7 2 9.9 5.300l7.6 11.3 13 2.300c5 .9 8.5 5.2 8.5 10.200v4.800a3.5 3.5 0 0 1-3.5 3.500h-97A3.5 3.5 0 0 1 8 44.500z" fill={body} stroke={stripe} strokeWidth="1.6" />
-      {/* the windows */}
-      <Path d="M39 17.600c1.1-1.4 2.8-2.2 4.6-2.200h11.900v11.800H31z" fill={glass} />
-      <Path d="M59 15.400h13.300c2 0 3.9 1 5 2.700l6.2 9.100H59z" fill={glass} />
-      {/* the rind stripe along the doors, as on the Tarvuz cars */}
-      <Rect x="9" y="33.5" width="102" height="5.5" rx="2.75" fill={stripe} />
-      <Rect x="104" y="29.5" width="7" height="3.6" rx="1.8" fill="#e8194b" />
-      <Rect x="9" y="30" width="6" height="3.4" rx="1.7" fill="#ffc531" />
-      {/* the wheels */}
-      <Circle cx="31" cy="46" r="8.6" fill="#101413" />
-      <Circle cx="31" cy="46" r="3.6" fill="#dfe5e1" />
-      <Circle cx="88" cy="46" r="8.6" fill="#101413" />
-      <Circle cx="88" cy="46" r="3.6" fill="#dfe5e1" />
+    <Svg width={size} height={(size * 90) / 240} viewBox="0 0 240 90" fill="none">
+      <Ellipse cx="121" cy="84" rx="108" ry="5" fill={shade} />
+      <Rect x="103" y="2" width="36" height="14" rx="4.5" fill="#ffc531" />
+      <Path d="M108 5h5v4h-5zM118 5h5v4h-5zM128 5h5v4h-5zM113 9h5v4h-5zM123 9h5v4h-5z" fill="#101413" />
+      <Path d="M10 58C10 50 15 46 26 44L58 39C70 24 90 15 116 15H152C172 15 188 26 200 39L224 43C231 45 233 50 233 56V62C233 66 230 68 226 68H16C12 68 10 65 10 62Z" fill={body} />
+      <Path d="M10.4 60H232.6V62C232.6 65.8 230 67.6 226 67.6H16C12.4 67.6 10.4 65.2 10.4 62Z" fill="#dce6e0" />
+      <Path d="M68 39C78 28 92 21 114 21H126V39Z" fill={glass} />
+      <Path d="M132 21H151C167 21 180 29 190 39H132Z" fill={glass} />
+      <Path d="M84 37L99 24H107L92 37Z" fill="#ffffff" fillOpacity="0.22" />
+      <Path d="M141 37L153 24H159L147 37Z" fill="#ffffff" fillOpacity="0.16" />
+      <Path d="M12.6 53.5C13.8 50.4 16.4 48 20.5 46.8L24 46H227C230 47.6 231.8 50.3 232.4 53.5Z" fill={stripe} />
+      <Path d="M11.5 55.3H232.8V57.5H10.7Z" fill="#e8194b" />
+      <Path d="M129 40V66M66 41C62.5 49 62.5 59 64 66M193 41C196.5 49 196.5 59 195 66" stroke="#101413" strokeOpacity="0.28" strokeWidth="1.6" />
+      <Rect x="105" y="41.5" width="13" height="3" rx="1.5" fill="#101413" fillOpacity="0.3" />
+      <Rect x="161" y="41.5" width="13" height="3" rx="1.5" fill="#101413" fillOpacity="0.3" />
+      <Path d="M71.5 38L62 36.3L61 41L70.5 41.5Z" fill={body} stroke={line} strokeWidth="1.6" strokeLinejoin="round" />
+      <Path d="M11 52.5L23.5 47L25.5 53.5L12 57.5Z" fill="#ffc531" />
+      <Path d="M232.3 50L222 46L221 53.5L233 56.5Z" fill="#e8194b" />
+      <Path d="M10 58C10 50 15 46 26 44L58 39C70 24 90 15 116 15H152C172 15 188 26 200 39L224 43C231 45 233 50 233 56V62C233 66 230 68 226 68H16C12 68 10 65 10 62Z" stroke={line} strokeWidth="2.4" strokeLinejoin="round" />
+      <Circle cx="60" cy="66" r="19" fill="#101413" />
+      <Circle cx="60" cy="66" r="10" fill="#eef2ef" />
+      <Circle cx="60" cy="66" r="4" fill={stripe} />
+      <Circle cx="182" cy="66" r="19" fill="#101413" />
+      <Circle cx="182" cy="66" r="10" fill="#eef2ef" />
+      <Circle cx="182" cy="66" r="4" fill={stripe} />
     </Svg>
   );
 }
 
-export function BagArt({ width = 74, paper = '#e7b46a', fold = '#c98f45' }: { width?: number; paper?: string; fold?: string }) {
+/** A paper bag of shopping: a loaf, greens and a tomato on top, a watermelon slice on the front. */
+export function BagArt({ size = 50, paper = '#e3b27a', side = '#cc985e', fold = '#b98450', shade = 'rgba(138,90,0,0.18)' }: { size?: number; paper?: string; side?: string; fold?: string; shade?: string }) {
   return (
-    <Svg width={width} height={(width * 78) / 76} viewBox="0 0 76 78" fill="none">
-      <Ellipse cx="38" cy="73" rx="27" ry="3.5" fill="rgba(138,90,0,0.16)" />
-      {/* what sticks out of the bag: a loaf, greens, a slice of watermelon */}
-      <Path d="M22 32L27 8c.5-2.4 3.8-2.7 4.7-.400L40 30z" fill="#f0c98a" />
-      <Path d="M26.5 15l4.5 1.800M25 22l6.5 2.4" stroke="#c98f45" strokeWidth="1.8" strokeLinecap="round" />
-      <Path d="M44 31c-3-9-1-17 6-22 1 8 5 12 10 15-3 5-9 8-16 7z" fill="#1fa94c" />
-      <Path d="M36 30a14 14 0 0 1 26-2z" fill="#e8194b" />
-      <Path d="M35 31a15.5 15.5 0 0 1 28.5-3.2" stroke="#0a4f3c" strokeWidth="3" strokeLinecap="round" />
-      <Circle cx="47" cy="25.5" r="1.2" fill="#101413" />
-      <Circle cx="53" cy="24" r="1.2" fill="#101413" />
-      {/* the bag */}
-      <Path d="M12 30h52l-3.5 38a4 4 0 0 1-4 3.600H19.500a4 4 0 0 1-4-3.600z" fill={paper} />
-      <Path d="M12 30h52l-1 10H13z" fill={fold} />
-      <Path d="M27 50c0-6 4.5-9.5 11-9.500S49 44 49 50" stroke="#8a5a00" strokeWidth="2.6" strokeLinecap="round" />
+    <Svg width={size} height={(size * 112) / 100} viewBox="0 0 100 112" fill="none">
+      <Ellipse cx="50" cy="106" rx="38" ry="4.5" fill={shade} />
+      <Path d="M27 40L37.5 8.5C38.7 4.9 44.2 5.5 44.5 9.3L47 40Z" fill="#f2cd8f" />
+      <Path d="M35.5 17L41.5 19.5M33.5 24.5L42.3 28" stroke="#c98f45" strokeWidth="2.6" strokeLinecap="round" />
+      <Path d="M50 40C46 28 49 16 59 9C61 19 66 25 73 29C69 36 61 40 50 40Z" fill="#1fa94c" />
+      <Path d="M56 40C54 31 57 23 65 18C66 25 70 30 76 33C72 38 65 40 56 40Z" fill="#0a4f3c" />
+      <Circle cx="74" cy="31" r="9" fill="#e8194b" />
+      <Path d="M74 22.5C74.5 20.5 76 19.3 78 19" stroke="#0a4f3c" strokeWidth="2.4" strokeLinecap="round" />
+      <Path d="M18 36H82L88 100Q88 105 83 105H17Q12 105 12 100Z" fill={paper} />
+      <Path d="M68 36H82L88 100Q88 105 83 105H74Z" fill={side} />
+      <Path d="M18 36H82L82.8 45H17.2Z" fill={fold} />
+      <Path d="M22 62A21 21 0 0 0 64 62Z" fill="#0a4f3c" />
+      <Path d="M25.2 62A17.8 17.8 0 0 0 60.8 62Z" fill="#ffffff" />
+      <Path d="M27.8 62A15.2 15.2 0 0 0 58.2 62Z" fill="#e8194b" />
+      <Ellipse cx="36.5" cy="66.5" rx="1.3" ry="2.1" fill="#101413" />
+      <Ellipse cx="43" cy="70.5" rx="1.3" ry="2.1" fill="#101413" />
+      <Ellipse cx="49.5" cy="66.5" rx="1.3" ry="2.1" fill="#101413" />
+    </Svg>
+  );
+}
+
+/** Order badge 44×44 (the plate is part of the drawing): a taxi — the roof lamp with checkers, lit. */
+export function TaxiBadge({ size = 44, plate = '#0a4f3c' }: { size?: number; plate?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 44 44" fill="none">
+      <Rect width="44" height="44" rx="15" fill={plate} />
+      <Path d="M22 6.5V9.5M12.3 9.3L14.2 11.7M31.7 9.3L29.8 11.7" stroke="#ffc531" strokeWidth="2.2" strokeLinecap="round" />
+      <Path d="M11.2 28L14.4 17.3A3.2 3.2 0 0 1 17.5 15H26.5A3.2 3.2 0 0 1 29.6 17.3L32.8 28Z" fill="#ffc531" />
+      <Path d="M15.5 18.5H19V22H15.5ZM22.5 18.5H26V22H22.5ZM19 22H22.5V25.5H19ZM26 22H29.5V25.5H26ZM12.9 22H15.5V25.5H11.85Z" fill="#101413" />
+      <Rect x="7.5" y="27" width="29" height="6.5" rx="3.25" fill="#ffffff" />
+    </Svg>
+  );
+}
+
+/** Order badge: delivery — a white bag with a watermelon slice. */
+export function DeliveryBadge({ size = 44, plate = '#e8194b' }: { size?: number; plate?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 44 44" fill="none">
+      <Rect width="44" height="44" rx="15" fill={plate} />
+      <Path d="M16.5 16V14.5A5.5 5.5 0 0 1 27.5 14.5V16" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" />
+      <Path d="M11.8 15.5H32.2L33.9 32.3A3.2 3.2 0 0 1 30.7 35.8H13.3A3.2 3.2 0 0 1 10.1 32.3Z" fill="#ffffff" />
+      <Path d="M14.8 22.5A7.2 7.2 0 0 0 29.2 22.5Z" fill="#0a4f3c" />
+      <Path d="M17.3 22.5A4.7 4.7 0 0 0 26.7 22.5Z" fill="#e8194b" />
+    </Svg>
+  );
+}
+
+/** Order badge: a service request — a wrench and a spark. */
+export function ServiceBadge({ size = 44, plate = '#ffc531' }: { size?: number; plate?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 44 44" fill="none">
+      <Rect width="44" height="44" rx="15" fill={plate} />
+      <Path d="M14.5 29.5L24 20" stroke="#0a4f3c" strokeWidth="5.4" strokeLinecap="round" />
+      <Path d="M32.3 15.2A5.3 5.3 0 1 1 28.8 11.7" stroke="#0a4f3c" strokeWidth="4.6" strokeLinecap="round" />
+      <Circle cx="13.3" cy="30.7" r="3.6" fill="#e8194b" />
+      <Path d="M30.5 26.5L31.6 29.4L34.5 30.5L31.6 31.6L30.5 34.5L29.4 31.6L26.5 30.5L29.4 29.4Z" fill="#ffffff" />
+    </Svg>
+  );
+}
+
+/** Father Frost's face: the hat with fur and a pompom, the beard, rosy cheeks. On a red plate pass a lighter hat. */
+export function SantaFace({ size = 50, hat = '#e8194b', fur = '#ffffff', furShade = '#dfe7ec' }: { size?: number; hat?: string; fur?: string; furShade?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+      <Path d="M11 28C11 14 19.5 4.5 31 4.5C43 4.5 53 13 54.5 29H11Z" fill={hat} />
+      <Path d="M13 30H45V43H13Z" fill="#f7cdb0" />
+      <Path d="M8 36.5C8 49 13 57 20 60.3C24 62.2 34 62.2 38 60.3C45 57 50 49 50 36.5L44 41H14Z" fill={furShade} />
+      <Path d="M9.5 36C9.5 47.5 14 55.3 20.6 58.5C24.5 60.3 33.5 60.3 37.4 58.5C44 55.3 48.5 47.5 48.5 36L43.5 40.5H14.5Z" fill={fur} />
+      <Circle cx="19" cy="40" r="3.4" fill="#f59a9a" />
+      <Circle cx="39" cy="40" r="3.4" fill="#f59a9a" />
+      <Circle cx="22.5" cy="35.5" r="1.9" fill="#101413" />
+      <Circle cx="35.5" cy="35.5" r="1.9" fill="#101413" />
+      <Path d="M25.8 48.5A3.2 3 0 0 0 32.2 48.5Z" fill="#b3122f" />
+      <Path d="M29 43.5C26.5 41.3 21 41.3 17.3 45C20.6 48.8 26.3 48.3 29 45C31.7 48.3 37.4 48.8 40.7 45C37 41.3 31.5 41.3 29 43.5Z" fill={fur} stroke={furShade} strokeWidth="1.2" strokeLinejoin="round" />
+      <Circle cx="29" cy="41.3" r="3.3" fill="#ef7f72" />
+      <Rect x="6.5" y="23.5" width="45" height="10.5" rx="5.25" fill={furShade} />
+      <Rect x="7.5" y="23.5" width="43" height="9.3" rx="4.65" fill={fur} />
+      <Circle cx="52.5" cy="31.5" r="6" fill={furShade} />
+      <Circle cx="52.5" cy="31" r="5.2" fill={fur} />
     </Svg>
   );
 }

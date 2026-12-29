@@ -8,7 +8,7 @@ import { withTaxi } from './taxiSession';
 
 export type SavedAddress = { id: string; label?: string | null; street?: string | null; latitude?: number | null; longitude?: number | null };
 
-const DONE = ['DELIVERED', 'CANCELLED'];
+const DONE = ['DELIVERED', 'CANCELLED', 'FAILED'];
 
 /**
  * What the home screen shows about this client, refreshed every time the screen is opened: the orders that are running

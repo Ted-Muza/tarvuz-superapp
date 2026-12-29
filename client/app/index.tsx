@@ -8,7 +8,7 @@ import { Snow } from '@/brand';
 import PromoBanners from '@/go/components/PromoBanners';
 import { api, Banner } from '@/go/lib/api';
 import { cityName, useCity } from '@/go/lib/city';
-import { BagArt, TaxiArt } from '@/home-art';
+import { BagArt, DeliveryBadge, SantaFace, TaxiArt, TaxiBadge } from '@/home-art';
 import { useAuth } from '@/go/lib/auth-context';
 import { Locale, TranslationKey, useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
@@ -112,7 +112,7 @@ function Home() {
   };
   /** A saved place → a ride there; not saved yet → the form that saves it. */
   const shortcut = (addr: SavedAddress | null, kind: 'home' | 'work') => {
-    if (!client) return needLogin('/');
+    if (!client) return router.push('/login');
     if (addr) openTaxi(addr);
     else router.push({ pathname: '/delivery/profile/addresses', params: { new: kind } });
   };
@@ -123,7 +123,7 @@ function Home() {
   const sand = c.dark ? '#3a2a14' : '#fff1de';
   const sandInk = c.dark ? '#ffd9a0' : '#8a5a00';
   const cardShadow = c.dark ? {} : { shadowColor: '#0a2a20', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 };
-  const head = { fontFamily: font.h800, fontSize: 17, color: c.ink } as const;
+  const head = { fontFamily: font.h800, fontSize: 16, color: c.ink } as const;
   const more = [{ color: c.accent, fontSize: 13.5 }, w(800)] as const;
 
   return (
@@ -137,7 +137,7 @@ function Home() {
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[{ color: c.muted, fontSize: 12.5 }, w(700)]}>{L('Siz shu yerdasiz', 'Вы здесь')}</Text>
-              <Text style={{ fontFamily: font.h800, fontSize: 16, color: c.ink }} numberOfLines={1}>
+              <Text style={[{ fontSize: 17, color: c.ink }, w(800)]} numberOfLines={1}>
                 {city ? cityName(city, ru ? 'ru' : 'uz') : 'Tarvuz'}
               </Text>
             </View>
@@ -150,7 +150,7 @@ function Home() {
             <View style={{ gap: 8, marginTop: 12 }}>
               {data.taxi && (
                 <Active
-                  icon={<CarIcon size={24} {...onColor(GREEN)} />}
+                  icon={<TaxiBadge size={42} />}
                   title={stateText(data.taxi.state_kind, ru)}
                   sub={[data.taxi.car, data.taxi.car_number].filter(Boolean).join(' · ') || L('Taksi', 'Такси')}
                   onPress={() => router.push({ pathname: '/taxi/[id]', params: { id: String(data.taxi!.order_id) } })}
@@ -159,7 +159,7 @@ function Home() {
               {data.delivery.map((o) => (
                 <Active
                   key={o.id}
-                  icon={<ScooterIcon size={24} {...onColor(GREEN)} />}
+                  icon={<DeliveryBadge size={42} />}
                   title={t(`orders.status.${o.status}` as TranslationKey)}
                   sub={o.partner.name}
                   onPress={() => router.push({ pathname: '/delivery/orders/[id]', params: { id: o.id } })}
@@ -171,24 +171,24 @@ function Home() {
           {/* The two main services, side by side: a picture, a name, one line. */}
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
             {taxiOn && (
-              <Press sink={0.97} onPress={() => openTaxi()} accessibilityRole="button" style={{ flex: 1, height: 112, borderRadius: 24, backgroundColor: c.okBg, padding: 14, overflow: 'hidden' }}>
-                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 18 }}>{L('Taksi', 'Такси')}</Text>
-                <Text style={[{ color: c.accent, fontSize: 12.5, marginTop: 2, maxWidth: '62%' }, w(700)]} numberOfLines={1}>
+              <Press sink={0.97} onPress={() => openTaxi()} accessibilityRole="button" style={{ flex: 1, height: 120, borderRadius: 24, backgroundColor: c.okBg, padding: 14, overflow: 'hidden' }}>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 17 }}>{L('Taksi', 'Такси')}</Text>
+                <Text style={[{ color: c.accent, fontSize: 12.5, marginTop: 3 }, w(700)]} numberOfLines={1}>
                   {L('Shahar bo‘ylab', 'По городу')}
                 </Text>
-                <View style={{ position: 'absolute', right: 6, bottom: 6 }}>
-                  <TaxiArt width={104} glass={c.dark ? '#0d3a2d' : '#0a4f3c'} />
+                <View style={{ position: 'absolute', right: 8, bottom: 8 }}>
+                  <TaxiArt size={126} shade={c.dark ? 'rgba(0,0,0,0.35)' : undefined} />
                 </View>
               </Press>
             )}
             {deliveryOn && (
-              <Press sink={0.97} onPress={() => router.push('/delivery')} accessibilityRole="button" style={{ flex: 1, height: 112, borderRadius: 24, backgroundColor: sand, padding: 14, overflow: 'hidden' }}>
-                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 18 }}>{L('Yetkazish', 'Доставка')}</Text>
-                <Text style={[{ color: sandInk, fontSize: 12.5, lineHeight: 16, marginTop: 2, maxWidth: '62%' }, w(700)]} numberOfLines={2}>
+              <Press sink={0.97} onPress={() => router.push('/delivery')} accessibilityRole="button" style={{ flex: 1, height: 120, borderRadius: 24, backgroundColor: sand, padding: 14, overflow: 'hidden' }}>
+                <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 17 }}>{L('Yetkazish', 'Доставка')}</Text>
+                <Text style={[{ color: sandInk, fontSize: 12.5, marginTop: 3 }, w(700)]} numberOfLines={1}>
                   {data.lastDelivery ? `${L('Yana', 'Снова')}: ${data.lastDelivery.partner.name}` : L('Taom va mahsulotlar', 'Еда и товары')}
                 </Text>
-                <View style={{ position: 'absolute', right: 8, bottom: 4 }}>
-                  <BagArt width={62} />
+                <View style={{ position: 'absolute', right: 10, bottom: 6 }}>
+                  <BagArt size={50} shade={c.dark ? 'rgba(0,0,0,0.35)' : undefined} />
                 </View>
               </Press>
             )}
@@ -201,7 +201,7 @@ function Home() {
                 <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
                   <SearchIcon color="#fff" />
                 </View>
-                <Text style={{ fontFamily: font.h800, fontSize: 18, color: c.ink, flex: 1 }} numberOfLines={1}>
+                <Text style={[{ fontSize: 17.5, color: c.ink, flex: 1 }, w(800)]} numberOfLines={1}>
                   {L('Qayerga boramiz?', 'Куда поедем?')}
                 </Text>
                 <ChevronRightIcon color={c.muted} />
@@ -219,8 +219,8 @@ function Home() {
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 80, borderRadius: 24, padding: 14, marginTop: 12, backgroundColor: c.hotBg, borderWidth: 1, borderColor: c.dark ? 'rgba(255,140,166,0.25)' : '#ffd0da', overflow: 'hidden' }}
             >
               <Snow color={c.dark ? 'rgba(255,255,255,0.10)' : '#ffffff'} />
-              <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: SANTA, alignItems: 'center', justifyContent: 'center' }}>
-                <SantaIcon size={36} {...onColor(SANTA)} />
+              <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: SANTA, alignItems: 'center', justifyContent: 'center' }}>
+                <SantaFace size={50} hat="#ff4f73" furShade="#f3c9d1" />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15.5, lineHeight: 20 }} numberOfLines={2}>
@@ -249,8 +249,8 @@ function Home() {
                 {shownServices.map((sv) => {
                   const Icon = serviceIcon[sv.kind];
                   return (
-                    <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} accessibilityRole="button" style={{ flexBasis: '45%', flexGrow: 1, maxWidth: '48.6%', minHeight: 60, borderRadius: 18, backgroundColor: c.card, paddingVertical: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
+                    <Press key={sv.kind} sink={0.97} onPress={() => router.push(sv.live as never)} accessibilityRole="button" style={{ flexBasis: '45%', flexGrow: 1, maxWidth: '48.6%', minHeight: 64, borderRadius: 18, backgroundColor: c.card, paddingVertical: 10, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: c.okBg, alignItems: 'center', justifyContent: 'center' }}>
                         <Icon size={28} {...tones(c.okBg)} />
                       </View>
                       <Text style={[{ color: c.ink, fontSize: 14, lineHeight: 18, flex: 1 }, w(800)]} numberOfLines={2}>
@@ -290,7 +290,7 @@ function Home() {
           )}
 
           {placesOn && (
-            <Row icon={<PlacesIcon size={28} {...tones(c.okBg)} />} title={L('Yaqin joylar', 'Места рядом')} sub={L('Kafe, do‘kon, dorixona', 'Кафе, магазины, аптеки')} onPress={() => router.push('/search')} top={22} />
+            <Row icon={<PlacesIcon size={28} {...tones(c.okBg)} />} title={L('Yaqin joylar', 'Места рядом')} sub={L('Kafe, do‘kon, dorixona', 'Кафе, магазины, аптеки')} onPress={() => router.push('/search')} top={banners.length > 0 ? 8 : 22} />
           )}
         </View>
 
@@ -370,7 +370,7 @@ function Active({ icon, title, sub, onPress }: { icon: ReactNode; title: string;
   const { c } = useTheme();
   return (
     <Press sink={0.985} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 20, backgroundColor: c.okBg }}>
-      <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: c.crust, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      {icon}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[{ color: c.ink, fontSize: 15 }, w(800)]} numberOfLines={1}>
           {title}

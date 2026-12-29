@@ -8,7 +8,7 @@ import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { font, w } from '@/go/ui/theme';
 import { Snow } from '@/brand';
-import { onColor, SantaIcon } from '@/icons';
+import { SantaFace } from '@/home-art';
 import { serviceByKind } from '@/services';
 import { cat, CATEGORIES, isSpecial, JobKind, kindName, marketApi, MASTER_CATEGORIES, SPECIAL_TEXT, sum } from '@/market';
 import { AddressField, Chips, DayHour, PhotoPicker, Spot } from '@/market-ui';
@@ -87,7 +87,8 @@ export default function JobNew() {
   }, [kind, category, cityId, from.lat, from.lng, to.lat, to.lng, loaders]);
 
   const send = async () => {
-    if (!client) return router.push({ pathname: '/login', params: { next: `/market/job-new?kind=${kind}${special ? `&category=${special}` : ''}` } });
+    // no `next`: after signing in the client comes back to this very form, with everything he typed still in it
+    if (!client) return router.push('/login');
     if (!category) return setError(kind === 'YUK' ? L('Mashina turini tanlang', 'Выберите тип машины') : L('Usta turini tanlang', 'Выберите мастера'));
     if (description.trim().length < 3) return setError(kind === 'YUK' ? L('Nima tashiladi? Yozing', 'Напишите, что везём') : words ? L('Bir-ikki og‘iz yozing', 'Напишите пару слов') : L('Ishni yozing', 'Опишите задачу'));
     if (from.text.trim().length < 3) return setError(L('Manzilni kiriting', 'Укажите адрес'));
@@ -123,8 +124,8 @@ export default function JobNew() {
       {santa && info && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16, backgroundColor: SANTA, overflow: 'hidden' }}>
           <Snow />
-          <View style={{ width: 60, height: 60, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-            <SantaIcon size={42} {...onColor(SANTA)} />
+          <View style={{ width: 60, height: 60, borderRadius: 22, backgroundColor: '#ffe8ed', alignItems: 'center', justifyContent: 'center' }}>
+            <SantaFace size={54} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 17, lineHeight: 22 }}>{info.title[i]}</Text>

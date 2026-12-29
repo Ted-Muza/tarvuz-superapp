@@ -42,7 +42,7 @@ export default function PartnersScreen() {
   useEffect(() => {
     if (!canList) return;
     api
-      .get<Partner[]>(cityId ? `/partners?cityId=${encodeURIComponent(cityId)}` : '/delivery/partners')
+      .get<Partner[]>(cityId ? `/partners?cityId=${encodeURIComponent(cityId)}` : '/partners')
       .then(setPartners)
       .catch((e) => setError(e instanceof ApiError ? e.message : t('partners.loadError')));
   }, [t, canList, cityId]);

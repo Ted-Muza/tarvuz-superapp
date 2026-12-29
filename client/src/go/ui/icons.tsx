@@ -176,3 +176,14 @@ export function PhoneIcon(p: UiProps) {
     </Ui>
   );
 }
+
+/** The news tab of the super app's bottom bar: outlined like its neighbours, lightly filled when it is the current one. */
+export function NewsTabIcon(p: NavProps) {
+  return (
+    <Nav {...p}>
+      <Path d="M4 5.5A1 1 0 0 1 5 4.5H15.5A1 1 0 0 1 16.5 5.5V18A2 2 0 0 0 18.5 20H6.5A2.5 2.5 0 0 1 4 17.5Z" fill={p.active ? p.color : 'none'} fillOpacity={p.active ? 0.18 : 0} />
+      <Path d="M16.5 9.5H19A1 1 0 0 1 20 10.5V18.5A1.5 1.5 0 0 1 18.5 20" />
+      <Path d="M7.5 8.5H13M7.5 12H13M7.5 15.5H10.5" />
+    </Nav>
+  );
+}

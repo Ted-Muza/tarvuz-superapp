@@ -44,7 +44,7 @@ function OrdersList() {
   const load = useCallback(
     () =>
       api
-        .get<{ items: OrderSummary[] }>('/delivery/orders')
+        .get<{ items: OrderSummary[] }>('/orders')
         .then((res) => {
           setOrders(res.items);
           setError(null);

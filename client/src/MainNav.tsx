@@ -2,10 +2,9 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/go/lib/theme-context';
-import { BoxIcon, HomeIcon, PersonIcon } from '@/go/ui/icons';
+import { BoxIcon, HomeIcon, NewsTabIcon, PersonIcon } from '@/go/ui/icons';
 import { Press } from '@/go/ui/kit';
 import { w } from '@/go/ui/theme';
-import { NewsIcon } from './icons';
 import { useL } from './l';
 
 /**
@@ -19,7 +18,7 @@ export default function MainNav({ active }: { active: 'home' | 'orders' | 'news'
   const items = [
     { key: 'home', label: L('Asosiy', 'Главная'), Icon: HomeIcon, go: () => router.navigate('/') },
     { key: 'orders', label: L('Buyurtmalar', 'Заказы'), Icon: BoxIcon, go: () => router.navigate('/orders') },
-    { key: 'news', label: L('Yangiliklar', 'Новости'), Icon: ({ color }: { active?: boolean; color: string }) => <NewsIcon size={24} primary={color} accent={color} detail={c.card} />, go: () => router.navigate({ pathname: '/board', params: { kind: 'NEWS' } }) },
+    { key: 'news', label: L('Yangiliklar', 'Новости'), Icon: NewsTabIcon, go: () => router.navigate({ pathname: '/board', params: { kind: 'NEWS' } }) },
     { key: 'profile', label: L('Profil', 'Профиль'), Icon: PersonIcon, go: () => router.navigate('/delivery/profile') },
   ];
   return (
@@ -29,7 +28,7 @@ export default function MainNav({ active }: { active: 'home' | 'orders' | 'news'
         return (
           <Press key={key} onPress={on ? undefined : go} style={{ flex: 1, alignItems: 'center', gap: 2 }} accessibilityRole="tab" accessibilityState={{ selected: on }}>
             {/* where we are now: a filled pill under the icon and a bold label */}
-            <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.okBg : 'transparent' }}>
+            <View style={{ width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.okBg : 'transparent' }}>
               <Icon active={on} color={on ? c.accent : c.muted} />
             </View>
             <Text style={[{ fontSize: 12, color: on ? c.accent : c.muted }, w(on ? 800 : 600)]}>{label}</Text>
