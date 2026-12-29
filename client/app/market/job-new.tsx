@@ -23,6 +23,13 @@ import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
  * a sober driver, a jump start): its own title and words, nothing to choose among.
  */
 const SANTA = '#b3122f';
+/** The steps when the price of the visit is set by staff: nobody offers a price, the first free Father Frost takes the request. */
+const SANTA_FIXED: [string, string][] = [
+  ['Manzil, kun va soatni tanlang', 'Укажите адрес, день и час'],
+  ['Arizani bo‘sh Qorbobo oladi', 'Заявку берёт свободный Дед Мороз'],
+  ['U sizga qo‘ng‘iroq qilib, kelishib oladi', 'Он позвонит вам и уточнит детали'],
+  ['Tashrifdan keyin naqd to‘lang', 'Оплата после визита, наличными'],
+];
 
 export default function JobNew() {
   const params = useLocalSearchParams<{ kind?: string; category?: string }>();
@@ -85,6 +92,20 @@ export default function JobNew() {
       alive = false;
     };
   }, [kind, category, cityId, from.lat, from.lng, to.lat, to.lng, loaders]);
+
+  // A service with one price for the visit: staff set it in the admin site. Without it executors offer their own price.
+  const [visitPrice, setVisitPrice] = useState<number | null>(null);
+  useEffect(() => {
+    if (!special) return;
+    let alive = true;
+    marketApi
+      .fixedPrice(special, cityId)
+      .then((r) => alive && setVisitPrice(r?.price ?? null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [special, cityId]);
 
   const send = async () => {
     // no `next`: after signing in the client comes back to this very form, with everything he typed still in it
@@ -184,9 +205,15 @@ export default function JobNew() {
           )}
         </Card>
       )}
+      {words && visitPrice != null && (
+        <Card style={{ backgroundColor: santa ? c.hotBg : c.okBg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={[{ color: c.ink, fontSize: 14.5, flex: 1 }, w(700)]}>{L('Tashrif narxi', 'Цена визита')}</Text>
+          <Text style={{ color: santa ? c.hotInk : c.accent, fontFamily: font.h800, fontSize: 20 }}>{sum(visitPrice)}</Text>
+        </Card>
+      )}
       {santa && info ? (
         <Card style={{ backgroundColor: c.hotBg, gap: 10, paddingVertical: 14 }}>
-          {info.steps.map((step, n) => (
+          {(visitPrice != null ? SANTA_FIXED : info.steps).map((step, n) => (
             <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: SANTA, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[{ color: '#fff', fontSize: 12.5 }, w(800)]}>{n + 1}</Text>
@@ -196,7 +223,7 @@ export default function JobNew() {
           ))}
         </Card>
       ) : (
-        words && <Body muted>{words.hint[i]}</Body>
+        words && <Body muted>{visitPrice != null ? L('Arizani birinchi bo‘sh ijrochi oladi. To‘lov — ish tugagach, naqd.', 'Заявку возьмёт первый свободный исполнитель. Оплата — после работы, наличными.') : words.hint[i]}</Body>
       )}
       {kind === 'USTA' && !words && <Body muted>{L('Ustalar narx taklif qiladi, siz reyting va narx bo‘yicha tanlaysiz. To‘lov — ish tugagach ustaga.', 'Мастера предложат цену, вы выберете по рейтингу и цене. Оплата — мастеру после работы.')}</Body>}
 

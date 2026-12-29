@@ -144,6 +144,8 @@ export const marketApi = {
   cancelJob: (id: string) => api.post(`/market/jobs/${id}/cancel`),
   finishJob: (id: string) => api.post(`/market/jobs/${id}/done`),
   rateJob: (id: string, rating: number) => api.post(`/market/jobs/${id}/rate`, { rating }),
+  /** The price of one visit that staff set for a service (Father Frost, a sober driver, a jump start); null — executors offer their own. */
+  fixedPrice: (category: string, cityId?: string) => api.get<{ price: number | null }>(`/market/quote?category=${category}${cityId ? `&cityId=${encodeURIComponent(cityId)}` : ''}`),
   quote: (q: { category: string; cityId?: string; fromLat: number; fromLng: number; toLat: number; toLng: number; loaders: number }) =>
     api.get<{ price: number | null }>(
       `/market/quote?category=${q.category}&fromLat=${q.fromLat}&fromLng=${q.fromLng}&toLat=${q.toLat}&toLng=${q.toLng}&loaders=${q.loaders}${q.cityId ? `&cityId=${encodeURIComponent(q.cityId)}` : ''}`,

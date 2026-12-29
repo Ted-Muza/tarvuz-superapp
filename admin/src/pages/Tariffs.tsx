@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cities, City } from '../api';
 import { useT } from '../i18n';
-import { CATS, FREIGHT, money } from '../market';
+import { CATS, FREIGHT, money, SPECIAL } from '../market';
 
 type Tariff = { id: string; category: string; cityId: string; base: string; perKm: string; loaderFee: string };
 
@@ -49,6 +49,27 @@ export default function Tariffs() {
     }
   }
 
+  // ── the price of a visit: Father Frost, a sober driver, a jump start ──
+  const [service, setService] = useState(SPECIAL[0]);
+  const [serviceCity, setServiceCity] = useState('');
+  const [servicePrice, setServicePrice] = useState('');
+  const [saved, setSaved] = useState<string | null>(null);
+  const freightList = list.filter((x) => !SPECIAL.includes(x.category));
+  const serviceList = list.filter((x) => SPECIAL.includes(x.category));
+
+  async function savePrice(e: React.FormEvent) {
+    e.preventDefault();
+    setSaved(null);
+    try {
+      await api.put('/market/admin/tariffs', { category: service, ...(serviceCity ? { cityId: serviceCity } : {}), base: Number(servicePrice), perKm: 0 });
+      setSaved(t(`Цена сохранена: ${t(...CATS[service])} — ${money(servicePrice)}. Клиент увидит её в приложении сразу.`, `Narx saqlandi: ${t(...CATS[service])} — ${money(servicePrice)}. Mijoz uni ilovada darhol ko‘radi.`));
+      setServicePrice('');
+      load();
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   async function remove(x: Tariff) {
     if (!window.confirm(t('Удалить тариф? Цену снова будут предлагать водители.', 'Tarif o‘chirilsinmi? Narxni yana haydovchilar taklif qiladi.'))) return;
     try {
@@ -69,7 +90,84 @@ export default function Tariffs() {
 
   return (
     <>
-      <h1>{t('Тарифы на грузовые', 'Yuk tashish tariflari')}</h1>
+      <h1>{t('Цены услуг', 'Xizmat narxlari')}</h1>
+      <p className="muted">
+        {t(
+          'Цена одного визита: Дед Мороз, трезвый водитель, прикурить авто. Клиент видит её в приложении до заказа, заявку берёт первый свободный исполнитель. Если цены нет, исполнители сами предлагают цену, а клиент выбирает.',
+          'Bir tashrif narxi: Qorbobo, hushyor haydovchi, mashinani o‘t oldirish. Mijoz uni ilovada buyurtmadan oldin ko‘radi, arizani birinchi bo‘sh ijrochi oladi. Narx bo‘lmasa, ijrochilar o‘zi narx taklif qiladi, mijoz tanlaydi.',
+        )}
+      </p>
+      {saved && <p className="ok">{saved}</p>}
+      <form onSubmit={savePrice} className="card form">
+        <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
+          <label>
+            {t('Услуга', 'Xizmat')}
+            <select value={service} onChange={(e) => setService(e.target.value)}>
+              {SPECIAL.map((k) => (
+                <option key={k} value={k}>
+                  {t(...CATS[k])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t('Город', 'Shahar')}
+            <select value={serviceCity} onChange={(e) => setServiceCity(e.target.value)}>
+              <option value="">{t('Все города', 'Barcha shaharlar')}</option>
+              {cityList.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t('Цена визита, сум', 'Tashrif narxi, so‘m')}
+            <input type="number" min={1000} step={1000} value={servicePrice} onChange={(e) => setServicePrice(e.target.value)} required />
+          </label>
+        </div>
+        <button className="primary">{t('Сохранить цену', 'Narxni saqlash')}</button>
+      </form>
+      {serviceList.length > 0 && (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('Услуга', 'Xizmat')}</th>
+                <th>{t('Город', 'Shahar')}</th>
+                <th>{t('Цена визита', 'Tashrif narxi')}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {serviceList.map((x) => (
+                <tr key={x.id}>
+                  <td>{CATS[x.category] ? t(...CATS[x.category]) : x.category}</td>
+                  <td>{cityName(x.cityId)}</td>
+                  <td className="price">{money(x.base)}</td>
+                  <td>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        setService(x.category);
+                        setServiceCity(x.cityId);
+                        setServicePrice(String(Number(x.base)));
+                      }}
+                    >
+                      {t('Изменить', 'O‘zgartirish')}
+                    </button>{' '}
+                    <button className="link" onClick={() => remove(x)}>
+                      {t('Убрать цену', 'Narxni olib tashlash')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h1 style={{ marginTop: 32 }}>{t('Тарифы на грузовые', 'Yuk tashish tariflari')}</h1>
       <p className="muted">
         {t(
           'Цена = подача + километры по дороге × цена за км + грузчики × цена грузчика. Пока тарифа нет, цену клиенту предлагают сами водители.',
@@ -116,7 +214,7 @@ export default function Tariffs() {
         <button className="primary">{t('Сохранить тариф', 'Tarifni saqlash')}</button>
       </form>
 
-      {list.length === 0 ? (
+      {freightList.length === 0 ? (
         <p className="muted">{t('Тарифов пока нет: цену во всех заявках предлагают водители.', 'Hozircha tarif yo‘q: barcha buyurtmalarda narxni haydovchilar taklif qiladi.')}</p>
       ) : (
         <div className="scroll">
@@ -132,7 +230,7 @@ export default function Tariffs() {
               </tr>
             </thead>
             <tbody>
-              {list.map((x) => (
+              {freightList.map((x) => (
                 <tr key={x.id}>
                   <td>{CATS[x.category] ? t(...CATS[x.category]) : x.category}</td>
                   <td>{cityName(x.cityId)}</td>

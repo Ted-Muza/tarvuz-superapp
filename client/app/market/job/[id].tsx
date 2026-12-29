@@ -89,7 +89,7 @@ export default function JobScreen() {
 
       {isClient && job.status === 'OPEN' && (
         <>
-          <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15 }}>{job.price != null ? L('Haydovchi qidirilmoqda', 'Ищем водителя') : `${L('Takliflar', 'Предложения')}: ${job.offers.length}`}</Text>
+          <Text style={{ color: c.ink, fontFamily: font.h800, fontSize: 15 }}>{job.price != null ? (job.kind === 'YUK' ? L('Haydovchi qidirilmoqda', 'Ищем водителя') : L('Ijrochi qidirilmoqda', 'Ищем исполнителя')) : `${L('Takliflar', 'Предложения')}: ${job.offers.length}`}</Text>
           {job.price == null && job.offers.length === 0 && <Body muted>{L('Hali taklif yo‘q. Ijrochilar javob berishi bilan shu yerda ko‘rinadi.', 'Предложений пока нет. Они появятся здесь, как только исполнители ответят.')}</Body>}
           {job.offers.map((o) => (
             <Card key={o.id} style={{ gap: 6 }}>
