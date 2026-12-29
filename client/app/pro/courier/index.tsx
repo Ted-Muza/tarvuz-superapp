@@ -51,7 +51,7 @@ import { B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small,
 import { NavPoint, openExternalNav } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
 import type { NavRoute } from '@/taxiDriver';
-import { BottomSheet, CountBtn, EtaBadge, FeedCard, Icon, LineBar, PayBadge, Row, SkipPill, TabBar, TabItem, TodayStrip } from '@/pro-kit';
+import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, Icon, LineBar, PayBadge, Row, SkipPill, TabBar, TabItem, TodayStrip } from '@/pro-kit';
 
 type Tab = 'map' | 'air' | 'orders' | 'profile';
 /** Bo‘ka: where the map opens until the phone knows where it is. */
@@ -500,9 +500,8 @@ export default function CourierHome() {
         await loadDeliveries();
       } catch (e) {
         setOffers((prev) => prev.filter((o) => o.id !== offer.id));
-        if (e instanceof ApiError && /already been responded to|^Offer not found|has expired/i.test(e.message)) {
-          throw new ApiError(e.status, L('Bu buyurtma endi mavjud emas: uni boshqa kuryer olgan yoki vaqti tugagan', 'Этот заказ уже недоступен: его взял другой курьер или время вышло'));
-        }
+        // the order went to another courier or its time is out: it just leaves the screen, nothing is said
+        if (e instanceof ApiError && /already been responded to|^Offer not found|has expired/i.test(e.message)) return;
         throw e;
       }
     });
@@ -624,8 +623,8 @@ export default function CourierHome() {
             {eta != null ? <EtaBadge text={`≈ ${eta} ${L('daq', 'мин')}`} /> : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginTop: -6 }}>
-            <Text style={{ color: G, fontFamily: H, fontSize: 36, lineHeight: 42 }}>{money(mine.courierPay ?? o.total)}</Text>
-            <Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{unit}</Text>
+            <Text style={{ color: mine.courierPay != null ? G : INK, fontFamily: H, fontSize: mine.courierPay != null ? 36 : 28, lineHeight: 42 }}>{money(mine.courierPay ?? o.total)}</Text>
+            <Text style={{ color: mine.courierPay != null ? G : INK, fontFamily: B7, fontSize: 18 }}>{unit}</Text>
             <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14 }}>
               {[mine.courierPay != null ? L('sizga', 'вам') : isCourierCall(o) ? L('yetkazish narxi', 'цена доставки') : L('buyurtma summasi', 'сумма заказа'), o.distanceKm != null ? `${String(o.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null].filter(Boolean).join(' · ')}
             </Text>
@@ -986,6 +985,9 @@ export default function CourierHome() {
   const todayStrip = (
     <TodayStrip label={L('BUGUN', 'СЕГОДНЯ')} total={today ? money(today.today) : '—'} unit={unit0} lines={[`${L('Yetkazildi', 'Доставок')}: ${today?.deliveriesToday ?? '—'}`, `${L('Liniyada', 'На линии')}: ${today ? hoursText(today.hoursOnlineToday) : '—'}`]} />
   );
+  const todayWhite = (
+    <TodayStrip white label={L('BUGUN', 'СЕГОДНЯ')} total={today ? money(today.today) : '—'} unit={unit0} lines={[`${L('Yetkazildi', 'Доставок')}: ${today?.deliveriesToday ?? '—'}`, `${L('Liniyada', 'На линии')}: ${today ? hoursText(today.hoursOnlineToday) : '—'}`]} />
+  );
   const warn = (text: string) => (
     <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 2, borderColor: RED }}>
       <Text style={{ color: RED, fontFamily: B7, fontSize: 14 }}>{text}</Text>
@@ -1015,7 +1017,7 @@ export default function CourierHome() {
         <View style={{ flex: 1 }}>
           <WebMap style={{ flex: 1 }} state={{ markers: here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier', label: '🛵' }] : [], center: BOKA_CENTER, zoom: 14 }} />
           <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
-            <LineBar online={isOnline} status={isOnline ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')} title={isOnline ? L('Chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={shift.toggling} onPress={shift.toggle} />
+            <LineBar online={isOnline} status={isOnline ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')} title={isOnline ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={shift.toggling} onPress={shift.toggle} />
             {warnings}
             {shift.error || error ? (
               <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 10, gap: 4 }}>
@@ -1050,8 +1052,8 @@ export default function CourierHome() {
             {pageTitle(L('Efir', 'Эфир'), air.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${air.length}`}</Text></View> : undefined)}
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -6 }}>{L('Bo‘sh buyurtmalar. Kim birinchi bossa, o‘sha oladi.', 'Свободные заказы. Кто первый нажал, тот взял.')}</Text>
             {err}
-            {!isOnline && <Box><Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')}</Text></Box>}
-            {isOnline && !air.length && <Box><Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Hozircha bo‘sh buyurtma yo‘q. Ro‘yxat o‘zi yangilanadi.', 'Свободных заказов пока нет. Список обновляется сам.')}</Text></Box>}
+            {!isOnline && <Empty icon="power" title={L('Siz liniyada emassiz', 'Вы не на линии')} text={L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')} button={L('Liniyaga chiqish', 'Выйти на линию')} busy={shift.toggling} onPress={shift.toggle} />}
+            {isOnline && !air.length && <Empty icon="list" title={L('Bo‘sh buyurtma yo‘q', 'Свободных заказов нет')} text={L('Ro‘yxat o‘zi yangilanadi. Yangi buyurtma kelganda telefon jiringlaydi.', 'Список обновляется сам. Когда придёт новый заказ, телефон зазвонит.')} />}
             {air.map((offer) => {
               const o = offer.delivery.order;
               const from = shopOf(o);
@@ -1086,7 +1088,7 @@ export default function CourierHome() {
             {err}
             {section(L('HOZIR', 'СЕЙЧАС'))}
             <Box><Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{isOnline ? L('Hozir buyurtma yo‘q. Kelishi bilan shu yerda va xaritada ko‘rinadi.', 'Сейчас заказа нет. Как только придёт, он появится здесь и на карте.') : L('Siz liniyada emassiz.', 'Вы не на линии.')}</Text></Box>
-            <Box style={{ padding: 6 }}>{todayStrip}</Box>
+            {todayWhite}
             <Box style={{ paddingVertical: 4 }}>
               <Row first title={L('Buyurtmalar tarixi', 'История заказов')} onPress={() => router.push('/pro/courier/history')} />
               <Row title={L('Yetkazishlar', 'Доставки')} onPress={() => router.push('/pro/courier/deliveries')} />

@@ -50,6 +50,8 @@ class Fake:
         self.slow_accept = 0      # seconds between "accepted" and the order becoming the courier's on the server
         self.driver = None        # the taxi driver's state on the taxi server, when a driver is signed in
         # who may sign in with the stand-in password: a driver's account (his state on the taxi server) and/or a courier's
+        self.phone = '+998901234567'
+        self.driver_locked = False
         self.password = 'stand-in-password'
         self.driver_account = None
         self.courier_account = False
@@ -81,12 +83,15 @@ class Fake:
             return st, {'message': msg}
         # the one sign-in of Tarvuz Pro tries the same phone and password at both servers (app/pro/enter.tsx)
         if path == '/auth/driver/login' and method == 'POST':
-            if self.driver_account and (body or {}).get('password') == self.password:
+            if self.driver_locked:  # five wrong passwords close the real server's sign-in for 15 minutes
+                return 403, {'message': 'слишком много неверных попыток, вход закрыт на 15 минут'}
+            # the real servers look the person up by the phone exactly as it is kept: +998 and nine digits
+            if self.driver_account and (body or {}).get('phone') == self.phone and (body or {}).get('password') == self.password:
                 self.driver = self.driver_account
                 return 201, {'token': 'stand-in-driver-session'}
             return 401, {'message': 'неверный телефон или пароль'}
         if path == '/auth/courier/login' and method == 'POST':
-            if self.courier_account and (body or {}).get('password') == self.password:
+            if self.courier_account and (body or {}).get('login') == self.phone and (body or {}).get('password') == self.password:
                 return 201, {'accessToken': 'stand-in-session-0123456789', 'courier': {'id': 'cr1', 'fullName': 'Курьер Демо', 'vehicle': 'MOTORCYCLE', 'status': self.status, 'photoUrl': None, 'rating': 4.9}}
             return 401, {'message': 'Invalid credentials'}
         if u.netloc.endswith('tarvuztaxi.uz'):
@@ -96,6 +101,22 @@ class Fake:
             m = re.match(r'^/orders/(\d+)/arrived$', path)
             if m and method == 'POST' and self.driver and self.driver.get('order'):
                 self.driver['order']['state'] = 'arrived'; self.driver['order']['arrivedAt'] = iso()
+                return 201, {}
+            m = re.match(r'^/orders/(\d+)/(accept|refuse)$', path)
+            if m and method == 'POST' and self.driver:
+                oid = int(m.group(1)); o = self.driver.get('order')
+                if m.group(2) == 'refuse':
+                    self.driver['order'] = None; self.driver['offerLeftS'] = None
+                    return 201, {}
+                if o and o['id'] == oid and o['state'] == 'offered':
+                    o['state'] = 'assigned'; self.driver['offerLeftS'] = None
+                    return 201, {}
+                a = next((x for x in self.driver.get('air', []) if x['id'] == oid), None)
+                if not a:
+                    return 409, {'message': 'заказ уже взят'}
+                self.driver['air'] = []
+                self.driver['order'] = {'id': oid, 'state': 'assigned', 'source': 'app', 'client': {'phone': '+998000000402', 'name': 'Клиент'}, 'contactPhone': None, 'pickup': {'text': a['pickup'], 'lat': None, 'lon': None},
+                                        'destination': None, 'comment': None, 'surcharges': [], 'estimate': a['estimate'], 'total': None, 'payMethod': 'cash', 'createdAt': iso()}
                 return 201, {}
             if re.match(r'^/drivers/\d+/ledger$', path):
                 return 200, [{'at': iso(), 'amount': -2400, 'kind': 'commission', 'orderId': 75, 'note': None}, {'at': iso(), 'amount': 20000, 'kind': 'topup', 'orderId': None, 'note': 'касса'}]

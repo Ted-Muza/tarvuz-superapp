@@ -4,13 +4,13 @@ import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocale } from '@/go/lib/i18n';
 import { PaletteOverride } from '@/go/lib/theme-context';
-import { api as courierApi, ApiError, getToken as courierToken, setToken as setCourierToken } from '@/kuryer/api';
+import { api as courierApi, ApiError, clearToken as clearCourierToken, getToken as courierToken, setToken as setCourierToken } from '@/kuryer/api';
 import CourierApply from '@/kuryer/components/CourierApply';
 import { courierPalette } from '@/kuryer/palette';
 import { useL } from '@/l';
-import { Icon } from '@/pro-kit';
+import { Icon, IconName } from '@/pro-kit';
 import { B5, B6, B7, BG, G, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
-import { driverToken, TaxiError, taxiDriver } from '@/taxiDriver';
+import { driverLogout, driverToken, TaxiError, taxiDriver } from '@/taxiDriver';
 
 /** On the first look after the app is opened a person with one role goes straight to his work; later he comes here to choose. */
 let openedOnce = false;
@@ -33,6 +33,7 @@ export default function Enter() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const [shown, setShown] = useState(false);
 
   const go = (r: 'driver' | 'courier') => router.push(r === 'driver' ? '/pro/taxi' : '/pro/courier');
 
@@ -54,7 +55,9 @@ export default function Enter() {
     }, []),
   );
 
-  const digits = phone.replace(/\D/g, '').replace(/^998/, '');
+  // "998" is the country code only when the whole number was typed with it: numbers like 99 812 34 56 begin with the same digits
+  const typed = phone.replace(/\D/g, '');
+  const digits = typed.length === 12 && typed.startsWith('998') ? typed.slice(3) : typed;
   const ready = digits.length === 9 && password.length > 0;
 
   const signIn = async () => {
@@ -67,16 +70,26 @@ export default function Enter() {
       courierApi.post<{ accessToken: string }>('/auth/courier/login', { login: full, password }).then((r) => setCourierToken(r.accessToken)),
     ]);
     setBusy(false);
-    const found: Roles = { driver: d.status === 'fulfilled' || !!roles?.driver, courier: c.status === 'fulfilled' || !!roles?.courier };
     const fresh = { driver: d.status === 'fulfilled', courier: c.status === 'fulfilled' };
     if (!fresh.driver && !fresh.courier) {
-      // "no such account" from both is a wrong phone or password; anything else is the network or a server that is down
-      const refused = (e: unknown) => (e instanceof TaxiError || e instanceof ApiError) && [400, 401, 403, 404].includes(e.status);
-      const both = d.status === 'rejected' && c.status === 'rejected' && refused(d.reason) && refused(c.reason);
-      return setError(both ? L('Telefon yoki parol noto‘g‘ri', 'Неверный телефон или пароль') : L('Serverga ulanib bo‘lmadi. Internetni tekshiring.', 'Не удалось связаться с сервером. Проверьте интернет.'));
+      const status = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' && (r.reason instanceof TaxiError || r.reason instanceof ApiError) ? r.reason.status : 0);
+      const text = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' && r.reason instanceof Error ? r.reason.message : '');
+      const ds = status(d), cs = status(c);
+      const wrong = (n: number) => [400, 401, 404].includes(n);
+      // the taxi server closes the sign-in for 15 minutes after five wrong passwords (403); both answer 429 to too many tries
+      if (ds === 403 || ds === 429 || cs === 429) return setError(L('Juda ko‘p urinish: kirish vaqtincha yopildi. 15 daqiqadan keyin urinib ko‘ring yoki dispetcherga murojaat qiling.', 'Слишком много попыток: вход временно закрыт. Попробуйте через 15 минут или обратитесь к диспетчеру.'));
+      if (cs === 403 || /block/i.test(text(c))) return setError(L('Kuryer akkaunti bloklangan. Dispetcherga murojaat qiling.', 'Аккаунт курьера заблокирован. Обратитесь к диспетчеру.'));
+      if (wrong(ds) && wrong(cs)) return setError(L('Telefon yoki parol noto‘g‘ri', 'Неверный телефон или пароль'));
+      if (wrong(ds)) return setError(L('Taksi: telefon yoki parol noto‘g‘ri. Yetkazib berish serveri javob bermayapti — kuryer bo‘lsangiz, keyinroq urinib ko‘ring.', 'Такси: неверный телефон или пароль. Сервер доставки не отвечает — если вы курьер, попробуйте позже.'));
+      if (wrong(cs)) return setError(L('Yetkazib berish: telefon yoki parol noto‘g‘ri. Taksi serveri javob bermayapti — haydovchi bo‘lsangiz, keyinroq urinib ko‘ring.', 'Доставка: неверный телефон или пароль. Сервер такси не отвечает — если вы водитель, попробуйте позже.'));
+      return setError(L('Serverga ulanib bo‘lmadi. Internetni tekshiring.', 'Не удалось связаться с сервером. Проверьте интернет.'));
     }
+    // another person signed in: the previous person's other role must not stay in this phone
+    if (!fresh.driver && roles?.driver) await driverLogout().catch(() => undefined);
+    if (!fresh.courier && roles?.courier) clearCourierToken();
     setPassword('');
-    setRoles(found);
+    setPhone('');
+    setRoles(fresh);
     setForm(false);
     if (fresh.driver !== fresh.courier) go(fresh.driver ? 'driver' : 'courier');
   };
@@ -101,9 +114,9 @@ export default function Enter() {
       ))}
     </View>
   );
-  const role = (r: 'driver' | 'courier', title: string, sub: string, letter: string) => (
+  const role = (r: 'driver' | 'courier', title: string, sub: string, icon: IconName) => (
     <Pressable key={r} onPress={() => go(r)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 20, padding: 16, opacity: pressed ? 0.85 : 1 })}>
-      <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: SOFT, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 26 }}>{letter}</Text></View>
+      <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={28} color="#fff" /></View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: INK, fontFamily: B7, fontSize: 18 }}>{title}</Text>
         <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{sub}</Text>
@@ -119,6 +132,7 @@ export default function Enter() {
       <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20, gap: 14 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontFamily: H, fontSize: 20 }}>T</Text></View>
             <Text style={{ color: G, fontFamily: H, fontSize: 20 }}>Tarvuz</Text>
             <View style={{ backgroundColor: RED, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ color: '#fff', fontFamily: B7, fontSize: 13 }}>Pro</Text></View>
           </View>
@@ -129,8 +143,8 @@ export default function Enter() {
           <>
             <Text style={{ color: INK, fontFamily: H, fontSize: 24, marginTop: 18 }}>{L('Ish rejimi', 'Режим работы')}</Text>
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -8 }}>{L('Qaysi ishni boshlaysiz?', 'С чем работаете сейчас?')}</Text>
-            {roles.driver && role('driver', L('Taksi haydovchisi', 'Водитель такси'), 'Tarvuz Taxi', '🚕')}
-            {roles.courier && role('courier', L('Kuryer', 'Курьер'), 'Tarvuz Go', '🛵')}
+            {roles.driver && role('driver', L('Taksi haydovchisi', 'Водитель такси'), 'Tarvuz Taxi', 'car')}
+            {roles.courier && role('courier', L('Kuryer', 'Курьер'), 'Tarvuz Go', 'bag')}
             <Pressable onPress={() => setForm(true)} accessibilityRole="button" style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{L('Boshqa raqam bilan kirish', 'Войти под другим номером')}</Text>
             </Pressable>
@@ -146,11 +160,15 @@ export default function Enter() {
               <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" placeholder="90 123 45 67" placeholderTextColor="#9AA8A0" maxLength={16} accessibilityLabel={L('Telefon raqami', 'Номер телефона')} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
             </View>
             <Text style={{ color: MUTE, fontFamily: B7, fontSize: 13 }}>{L('Parol', 'Пароль')}</Text>
-            <View style={[field, { borderColor: LINE, marginTop: -8 }]}>
-              <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" placeholder={L('Parol', 'Пароль')} placeholderTextColor="#9AA8A0" accessibilityLabel={L('Parol', 'Пароль')} onSubmitEditing={signIn} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
+            <View style={[field, { borderColor: error ? RED : LINE, marginTop: -8 }]}>
+              <Icon name="lock" size={22} color={MUTE} />
+              <TextInput value={password} onChangeText={setPassword} secureTextEntry={!shown} autoCapitalize="none" autoComplete="current-password" placeholder={L('Parol', 'Пароль')} placeholderTextColor="#9AA8A0" accessibilityLabel={L('Parol', 'Пароль')} onSubmitEditing={signIn} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
+              <Pressable onPress={() => setShown((v) => !v)} hitSlop={12} accessibilityRole="button" accessibilityLabel={shown ? L('Parolni yashirish', 'Скрыть пароль') : L('Parolni ko‘rsatish', 'Показать пароль')} style={{ width: 40, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="eye" size={23} color={shown ? G : MUTE} />
+              </Pressable>
             </View>
             {error ? <Text style={{ color: RED, fontFamily: B6, fontSize: 14.5 }}>{error}</Text> : null}
-            <Pressable onPress={signIn} disabled={!ready || busy} accessibilityRole="button" style={({ pressed }) => ({ height: 60, borderRadius: 18, backgroundColor: G, alignItems: 'center', justifyContent: 'center', marginTop: 4, opacity: !ready ? 0.5 : pressed ? 0.85 : 1 })}>
+            <Pressable onPress={signIn} disabled={!ready || busy} accessibilityRole="button" style={({ pressed }) => ({ height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginTop: 4, backgroundColor: ready ? G : '#B9C6BE', opacity: pressed ? 0.85 : 1 })}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontFamily: B7, fontSize: 18 }}>{L('Kirish', 'Войти')}</Text>}
             </Pressable>
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13.5, textAlign: 'center' }}>{L('Parolni unutdingizmi? Dispetcherga murojaat qiling', 'Забыли пароль? Обратитесь к диспетчеру')}</Text>

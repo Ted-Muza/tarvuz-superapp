@@ -18,7 +18,7 @@ import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiErro
 import { Field } from '@/ui';
 // the look (colours, letters, the button, the slider) is shared with the courier's section
 import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
-import { BottomSheet, CountBtn, FeedCard, LineBar, PayBadge, Row, SkipPill, TabBar, TabItem, TodayStrip } from '@/pro-kit';
+import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, LineBar, PayBadge, Row, SkipPill, TabBar, TabItem, TodayStrip } from '@/pro-kit';
 
 const money = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0,]/g, ' '));
 const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -400,11 +400,14 @@ export default function TaxiDriver() {
   );
 
   // ---- a new order: the map, "skip" at the top, the order and the accept button with the countdown at the bottom ----
-  if (o?.state === 'offered') {
+  // when the seconds are out the offer leaves the screen at once, without waiting for the server to take it away
+  if (o?.state === 'offered' && (left == null || left > 0)) {
     const mine = o.estimate == null ? null : o.estimate - Math.round((o.estimate * me.commissionPercent) / 100) - me.commissionFixed;
     // the whole time given for the answer is not sent by the server: the first number seen for this offer is taken as it
     if (offerSpan.current.id !== o.id) offerSpan.current = { id: o.id, total: Math.max(1, left ?? me.offerLeftS ?? 15) };
     else if ((left ?? 0) > offerSpan.current.total) offerSpan.current.total = left ?? offerSpan.current.total;
+    // metres to the passenger by a straight line, made 1.3 times longer for the roads (as the server does), at 30 km/h
+    const toPickM = here && o.pickup.lat != null && o.pickup.lon != null ? Math.round(1.3 * 111320 * Math.hypot(o.pickup.lat - here.lat, (o.pickup.lon - here.lon) * Math.cos((here.lat * Math.PI) / 180))) : null;
     const marks = [
       ...(here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier' as const, label: '🚕' }] : []),
       ...(o.pickup.lat != null && o.pickup.lon != null ? [{ id: 'from', lat: o.pickup.lat, lng: o.pickup.lon, kind: 'shop' as const, label: 'A' }] : []),
@@ -428,8 +431,11 @@ export default function TaxiDriver() {
           <SkipPill title={L('O‘tkazib yuborish', 'Пропустить')} busy={busy === 'refuse'} onPress={() => act('refuse', () => taxiDriver.refuse(o.id))} />
         </View>
         <BottomSheet style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 18 }}>
-          <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('YANGI BUYURTMA', 'НОВЫЙ ЗАКАЗ')}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('YANGI BUYURTMA', 'НОВЫЙ ЗАКАЗ')}</Text>
+            {toPickM != null ? <EtaBadge text={`≈ ${Math.max(1, Math.round(toPickM / 500))} ${L('daq', 'мин')} · ${km(toPickM, KM)}`} /> : null}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', marginTop: -6 }}>
             <Text style={{ color: G, fontFamily: H, fontSize: 36, lineHeight: 42 }}>{o.estimate == null ? '—' : `≈ ${money(o.estimate)}`}</Text>
             <Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{SUM}</Text>
           </View>
@@ -716,7 +722,7 @@ export default function TaxiDriver() {
   const openLedger = () => taxiDriver.ledger(me.id).then(setLedger).catch((e) => { say(e); setLedger([]); });
   const pickTab = (k: Tab) => {
     setTab(k);
-    if (k === 'orders' && !ledger) openLedger();
+    if (k === 'orders') openLedger();
   };
   const tabs: TabItem<Tab>[] = [
     { key: 'map', icon: 'map', title: L('Xarita', 'Карта') },
@@ -725,7 +731,10 @@ export default function TaxiDriver() {
     { key: 'profile', icon: 'user', title: L('Profil', 'Профиль') },
   ];
   const todayStrip = (
-    <TodayStrip label={L('BUGUN', 'СЕГОДНЯ')} total={money(me.today?.total ?? 0)} unit={SUM} lines={[`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`]} />
+    <TodayStrip label={L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')} total={money(me.today?.total ?? 0)} unit={SUM} lines={[`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`]} />
+  );
+  const todayWhite = (
+    <TodayStrip white label={L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')} total={money(me.today?.total ?? 0)} unit={SUM} lines={[`${L('Buyurtmalar', 'Заказов')}: ${me.today?.orders ?? 0}`, `${L('Balans', 'Баланс')}: ${money(me.balance)}`]} />
   );
   const lowBox = low ? (
     <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 2, borderColor: RED }}>
@@ -750,7 +759,7 @@ export default function TaxiDriver() {
         <View style={{ flex: 1 }}>
           <WebMap style={{ flex: 1 }} state={{ markers: here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'courier', label: '🚕' }] : [], center: BOKA_CENTER, zoom: 14 }} />
           <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
-            <LineBar online={me.online} status={`${me.online ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')}${me.callsign ? ` · ${me.callsign}` : ''}`} title={me.online ? L('Chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={busy === 'online'} onPress={goOnline} />
+            <LineBar online={me.online} status={me.online ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')} title={me.online ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={busy === 'online'} onPress={goOnline} />
             {lowBox}
             {error ? <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 10 }}>{err}</View> : null}
           </View>
@@ -775,20 +784,23 @@ export default function TaxiDriver() {
       {tab === 'air' &&
         page(
           <>
-            {pageTitle(L('Efir', 'Эфир'), air.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${air.length}`}</Text></View> : undefined)}
+            {pageTitle(L('Efir', 'Эфир'), air.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${L('Buyurtmalar', 'Заказов')}: ${air.length}`}</Text></View> : undefined)}
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -6 }}>{L('Bo‘sh buyurtmalar. Kim birinchi bossa, o‘sha oladi.', 'Свободные заказы. Кто первый нажал, тот взял.')}</Text>
             {err}
-            {!me.online && <Box><Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')}</Text></Box>}
-            {me.online && !air.length && <Box><Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{L('Hozircha bo‘sh buyurtma yo‘q. Ro‘yxat o‘zi yangilanadi.', 'Свободных заказов пока нет. Список обновляется сам.')}</Text></Box>}
+            {lowBox}
+            {!me.online && <Empty icon="power" title={L('Siz liniyada emassiz', 'Вы не на линии')} text={L('Bo‘sh buyurtmalarni ko‘rish uchun liniyaga chiqing.', 'Чтобы видеть свободные заказы, выйдите на линию.')} button={L('Liniyaga chiqish', 'Выйти на линию')} busy={busy === 'online'} onPress={goOnline} />}
+            {me.online && !air.length && <Empty icon="list" title={L('Bo‘sh buyurtma yo‘q', 'Свободных заказов нет')} text={L('Ro‘yxat o‘zi yangilanadi. Yangi buyurtma kelganda telefon jiringlaydi.', 'Список обновляется сам. Когда придёт новый заказ, телефон зазвонит.')} />}
             {air.map((a) => {
               // minutes of the way: by the straight distance at a town speed of 30 km/h (the server gives metres, not minutes)
-              const min = a.distanceM == null ? null : Math.max(1, Math.round(a.distanceM / 500));
+              const min = a.distanceM == null ? null : Math.max(1, Math.round((a.distanceM * 1.3) / 500));
+              const net = a.estimate == null ? null : a.estimate - Math.round((a.estimate * me.commissionPercent) / 100) - me.commissionFixed;
               return (
                 <FeedCard
                   key={a.id}
-                  price={a.estimate == null ? '—' : `≈ ${money(a.estimate)}`}
+                  price={a.estimate == null ? '—' : money(a.estimate)}
                   unit={SUM}
                   eta={min == null ? null : `≈ ${min} ${L('daq', 'мин')}`}
+                  note={net == null ? null : `${L('sizga', 'вам')} ≈ ${money(net)}`}
                   title={`${a.pickup}${a.destination ? ` → ${a.destination}` : ''}`}
                   sub={a.distanceM == null ? null : `${L('Yo‘lovchi sizdan', 'Пассажир от вас в')} ${km(a.distanceM, KM)}`}
                   button={L('Olish', 'Взять')}
@@ -807,7 +819,7 @@ export default function TaxiDriver() {
             {err}
             {section(L('HOZIR', 'СЕЙЧАС'))}
             <Box><Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{me.online ? L('Hozir buyurtma yo‘q. Kelishi bilan shu yerda va xaritada ko‘rinadi.', 'Сейчас заказа нет. Как только придёт, он появится здесь и на карте.') : L('Siz liniyada emassiz.', 'Вы не на линии.')}</Text></Box>
-            <Box style={{ padding: 6 }}>{todayStrip}</Box>
+            {todayWhite}
             {me.canContinue && (
               <Box style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <View style={{ flex: 1 }}>
@@ -822,7 +834,7 @@ export default function TaxiDriver() {
               {!ledger ? <ActivityIndicator color={G} /> : null}
               {ledger?.slice(0, 25).map((x, i) => (
                 <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: i ? 1 : 0, borderTopColor: LINE, paddingTop: i ? 6 : 0 }}>
-                  <View style={{ flex: 1 }}><Text style={{ color: INK, fontFamily: B6, fontSize: 14 }}>{`${KIND[x.kind] ?? x.kind}${x.orderId ? ` · ${x.orderId}` : ''}`}</Text><Small>{`${new Date(x.at).toLocaleDateString('ru-RU')} ${hm(x.at)}${x.note ? ` · ${x.note}` : ''}`}</Small></View>
+                  <View style={{ flex: 1 }}><Text style={{ color: INK, fontFamily: B6, fontSize: 14 }}>{`${KIND[x.kind] ?? x.kind}${x.orderId ? ` · ${L('buyurtma', 'заказ')} ${x.orderId}` : ''}`}</Text><Small>{`${new Date(x.at).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })} ${hm(x.at)}${x.note ? ` · ${x.note}` : ''}`}</Small></View>
                   <Text style={{ color: x.amount < 0 ? RED : G, fontFamily: B7, fontSize: 15 }}>{`${x.amount > 0 ? '+' : ''}${money(x.amount)}`}</Text>
                 </View>
               ))}
@@ -846,7 +858,7 @@ export default function TaxiDriver() {
               </View>
             </Box>
             <Box style={{ gap: 10 }}>
-              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('DAROMAD · BUGUN', 'ЗАРАБОТОК · СЕГОДНЯ')}</Text>
+              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('BUGUN · SAFARLAR SUMMASI', 'СЕГОДНЯ · СУММА ПОЕЗДОК')}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: -6 }}>
                 <Text style={{ color: G, fontFamily: H, fontSize: 30 }}>{money(me.today?.total ?? 0)}</Text>
                 <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{SUM}</Text>
@@ -855,6 +867,7 @@ export default function TaxiDriver() {
                 <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Buyurtmalar', 'Заказов')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{me.today?.orders ?? 0}</Text></View>
                 <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Balans', 'Баланс')}</Small><Text style={{ color: low ? RED : INK, fontFamily: B7, fontSize: 19 }}>{money(me.balance)}</Text></View>
               </View>
+              <Small>{L('Mijozlar to‘lagan summa, xizmat komissiyasi ayirilmagan.', 'Сколько заплатили клиенты, до комиссии службы.')}</Small>
               <Small>{`${L('Tarif', 'Тариф')} «${tariff.name}» · ${L('xizmat komissiyasi', 'комиссия службы')} ${me.commissionPercent}%${me.commissionFixed ? ` + ${money(me.commissionFixed)}` : ''}`}</Small>
             </Box>
             {lowBox}
@@ -890,7 +903,7 @@ export default function TaxiDriver() {
             >
               <Text style={{ color: RED, fontFamily: B7, fontSize: 16 }}>{L('Akkauntdan chiqish', 'Выйти из аккаунта')}</Text>
             </Pressable>
-            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center', marginTop: 'auto' }}>{`${L('Taksometr', 'Таксометр')} ${PRO_BUILD}`}</Text>
+            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center', marginTop: 'auto' }}>{`Tarvuz Pro ${PRO_BUILD}`}</Text>
           </>,
         )}
       <TabBar tabs={tabs} value={tab} onChange={pickTab} inset={insets.bottom} />

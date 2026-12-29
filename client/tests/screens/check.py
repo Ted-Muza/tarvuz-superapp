@@ -391,8 +391,8 @@ def the_screens_he_only_reads(p):
 
 def one_sign_in_for_the_driver_and_the_courier(p):
     """Tarvuz Pro opens with one sign-in: the phone and the password, tried at the taxi server and at the delivery server."""
-    def sign_in(ph, password):
-        ph.page.get_by_placeholder('90 123 45 67').fill('90 123 45 67')
+    def sign_in(ph, password, phone='90 123 45 67'):
+        ph.page.get_by_placeholder('90 123 45 67').fill(phone)
         ph.page.get_by_placeholder('Пароль').fill(password)
         ph.tap('Войти')
         ph.wait(3000)
@@ -408,7 +408,15 @@ def one_sign_in_for_the_driver_and_the_courier(p):
     ph.sees('the courier section of a signed-out phone leads to the same sign-in', 'Вход в Tarvuz Pro')
     sign_in(ph, 'not-the-password')
     ph.sees('a wrong password is said plainly', 'Неверный телефон или пароль')
-    sign_in(ph, f.password)
+    f.driver_locked = True
+    sign_in(ph, 'not-the-password')
+    ph.sees('a closed sign-in is not called a wrong password', 'Слишком много попыток', '15 минут')
+    f.driver_locked = False
+    before = len(f.log)
+    sign_in(ph, f.password, '99 812 34 56')
+    check('a number that begins with 99 8 is sent whole', 'POST /auth/driver/login' in f.log[before:], str(f.log[before:]))
+    ph.sees('…and, unknown to both, is refused plainly', 'Неверный телефон или пароль')
+    sign_in(ph, f.password, '998 90 123 45 67')
     ph.sees('a courier lands on his map', 'Уйти с линии', 'Ищем заказы рядом', 'Эфир')
     check('the phone is sent in full to both servers', 'POST /auth/driver/login' in f.log and 'POST /auth/courier/login' in f.log, str(f.log[:12]))
     ph.done('sign-in: courier')
@@ -423,7 +431,7 @@ def one_sign_in_for_the_driver_and_the_courier(p):
     ph.shot('вход-2-режим')
     ph.tap('Водитель такси')
     ph.wait(3500)
-    ph.sees('…and the driver lands on his map', 'Не на линии · 00077', 'Выйти на линию', 'Вы не на линии')
+    ph.sees('…and the driver lands on his map', 'Не на линии', 'Выйти на линию', 'Вы не на линии')
     ph.done('sign-in: both')
 
 
@@ -435,22 +443,22 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph = Phone(p, f, picture_map=True)
     ph.ctx.add_init_script("localStorage.setItem('taxiDriver.token.v1','stand-in-driver-session');")
     ph.open('/pro/taxi', wait=4000)
-    ph.sees('the driver on the line: the map with the line switch and the day', 'На линии · 00077', 'Уйти с линии', 'Ищем заказы рядом', 'СЕГОДНЯ', '31 000', 'Карта', 'Эфир', 'Заказы', 'Профиль')
+    ph.sees('the driver on the line: the map with the line switch and the day', 'На линии', 'Уйти с линии', 'Ищем заказы рядом', 'СУММА ПОЕЗДОК', '31 000', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('taxi-1-map')
     f.driver['air'] = [{'id': 81, 'pickup': 'Ленина, 5', 'destination': 'Автовокзал', 'estimate': 24000, 'distanceM': 800}, {'id': 82, 'pickup': 'Центр', 'destination': None, 'estimate': 12000, 'distanceM': 1400}]
     ph.wait(2500)
     ph.tap('Эфир')
     ph.wait(500)
-    ph.sees('free orders: the money, the minutes to the passenger, one button', 'Ленина, 5 → Автовокзал', '≈ 24 000', '≈ 2 мин', 'Пассажир от вас в 0,8 км', 'Взять')
+    ph.sees('free orders: the money, the minutes to the passenger, one button', 'Ленина, 5 → Автовокзал', '24 000', '≈ 2 мин', 'Пассажир от вас в 0,8 км', 'вам ≈ 21 600', 'Взять')
     ph.sees_no('no "minutes ago" and no filters in the free orders', 'назад', 'Дороже', 'НОВЫЙ')
     ph.shot('taxi-2-air')
     ph.tap('Заказы')
     ph.wait(800)
-    ph.sees('my orders: now, today, the balance operations', 'Мои заказы', 'СЕЙЧАС', 'СЕГОДНЯ', 'ОПЕРАЦИИ ПО БАЛАНСУ', 'Комиссия · 75', '-2 400', 'Пополнение', '+20 000')
+    ph.sees('my orders: now, today, the balance operations', 'Мои заказы', 'СЕЙЧАС', 'СЕГОДНЯ', 'ОПЕРАЦИИ ПО БАЛАНСУ', 'Комиссия · заказ 75', '-2 400', 'Пополнение', '+20 000')
     ph.shot('taxi-3-orders')
     ph.tap('Профиль')
     ph.wait(500)
-    ph.sees('the profile: the earnings of the day inside it', 'Водитель Демо', 'ЗАРАБОТОК · СЕГОДНЯ', '31 000', 'Навигатор', 'Язык', 'Выйти из аккаунта')
+    ph.sees('the profile: the earnings of the day inside it', 'Водитель Демо', 'СУММА ПОЕЗДОК', 'до комиссии службы', '31 000', 'Навигатор', 'Язык', 'Выйти из аккаунта')
     ph.shot('taxi-4-profile')
     f.driver['air'] = []
     f.driver['offerLeftS'] = 12
@@ -460,6 +468,43 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph.sees('a new order: skip at the top, accept with the countdown at the bottom', 'Пропустить', 'НОВЫЙ ЗАКАЗ', '≈ 24 000', 'ЗАБРАТЬ ПАССАЖИРА', 'Ленина, 5', 'ВЕЗТИ', 'Автовокзал Бока', 'Наличные', 'Принять заказ')
     ph.sees_no('no "time is up" screen', 'Время вышло', 'Заказ недоступен')
     ph.shot('taxi-5-offer')
+    f.driver['offerLeftS'] = 0  # the seconds are out, the server has not taken the order away yet
+    ph.wait(3000)
+    ph.sees_no('when the seconds are out the offer leaves the screen by itself, nothing is said', 'НОВЫЙ ЗАКАЗ', 'Принять заказ', 'Время вышло', 'недоступен')
+    ph.tap('Карта')
+    ph.wait(400)
+    ph.sees('…and the driver is back on his map', 'Ищем заказы рядом')
+    offer = dict(f.driver['order'])
+    f.driver['order'] = None; f.driver['offerLeftS'] = None
+    ph.wait(2500)
+    f.driver['order'] = dict(offer, id=78); f.driver['offerLeftS'] = 14
+    ph.wait(3000)
+    ph.tap('Пропустить')
+    ph.wait(3000)
+    check('skip refuses the order at the server', 'POST /orders/78/refuse' in f.log, str([line for line in f.log if 'orders' in line]))
+    ph.sees('…and the map is back', 'Ищем заказы рядом')
+    f.driver['order'] = dict(offer, id=79); f.driver['offerLeftS'] = 14
+    ph.wait(3000)
+    ph.tap('Принять заказ', exact=False)
+    ph.wait(3500)
+    check('accept takes the order at the server', 'POST /orders/79/accept' in f.log, str([line for line in f.log if 'orders' in line]))
+    ph.sees('…and the driver is on the way to the client', 'Едете к клиенту · заказ 79')
+    f.driver['order'] = None
+    f.driver['air'] = [{'id': 81, 'pickup': 'Ленина, 5', 'destination': 'Автовокзал', 'estimate': 24000, 'distanceM': 800}]
+    ph.wait(3000)
+    ph.tap('Эфир')
+    ph.wait(500)
+    ph.tap('Взять')
+    ph.wait(3500)
+    check('"take" in the free orders takes the order at the server', 'POST /orders/81/accept' in f.log, str([line for line in f.log if 'orders' in line]))
+    ph.sees('…and the order is his', 'Едете к клиенту · заказ 81')
+    f.driver['online'] = False; f.driver['order'] = None; f.driver['air'] = []
+    ph.wait(3000)
+    ph.tap('Эфир')
+    ph.wait(500)
+    ph.sees('off the line the free orders say why they are empty and give the button', 'Вы не на линии', 'Выйти на линию')
+    ph.shot('taxi-6-air-off')
+    f.driver['online'] = True
     f.driver['offerLeftS'] = None
     f.driver['order'] = {'id': 77, 'state': 'assigned', 'source': 'phone', 'client': {'phone': '+998000000401', 'name': 'Клиент'}, 'contactPhone': None, 'pickup': {'text': 'Навоий, 12', 'lat': DOOR[0], 'lon': DOOR[1]},
                          'destination': None, 'comment': None, 'surcharges': [], 'estimate': 9000, 'total': None, 'payMethod': 'cash', 'createdAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())}
