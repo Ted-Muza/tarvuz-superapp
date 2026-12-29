@@ -14,6 +14,7 @@ MAP_JS = r"""
   const draw = () => {
     for (const el of document.querySelectorAll('div')) {
       if (el.children.length !== 0 || el.textContent !== NOTE) continue;
+      if (!el.getClientRects().length) continue; // on a screen that is hidden now: it has no height to find its block by
       // the block the map fills: the nearest one above the note that has the map's height
       let box = el.parentElement;
       while (box && box.getBoundingClientRect().height < 120) box = box.parentElement;

@@ -28,7 +28,7 @@ export type DriverOrder = {
   finishedAt?: string | null;
   needsReview?: boolean;
 };
-export type AirOrder = { id: number; groupId?: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null; requiredAttrs?: string[]; payMethod?: string | null; pickupAt?: string | null; tripM?: number | null };
+export type AirOrder = { id: number; groupId?: number; pickup: string; destination: string | null; estimate: number | null; distanceM: number | null; requiredAttrs?: string[]; payMethod?: string | null; pickupAt?: string | null; tripM?: number | null; lat?: number | null; lon?: number | null };
 /** A class of orders: `main` is the driver's own, the rest he turns on and off; every class has its own commission. */
 export type TakeGroup = { id: number; name: string; level: number; percent: number; fixed: number; main: boolean; on: boolean };
 export type PastOrder = { id: number; state: string; at: string; pickup: string; destination: string | null; groupId: number; payMethod: string | null; reason: string | null; total: number | null; net: number | null; km: number | null };
@@ -101,7 +101,8 @@ export const taxiDriver = {
     token = r.token;
     await AsyncStorage.setItem(TOKEN, r.token);
   },
-  me: () => call<DriverState>('drivers/me'),
+  /** `next=1`: this app can show the next order during a trip, so the server may offer it. */
+  me: () => call<DriverState>('drivers/me?next=1'),
   /** The way by road from one point to another: length, minutes, the line and the turns. */
   route: (from: { lat: number; lon: number }, to: { lat: number; lon: number }, lang: 'ru' | 'uz') => call<NavRoute>(`route?from=${from.lat},${from.lon}&to=${to.lat},${to.lon}&steps=1&lang=${lang}`),
   online: (id: number, online: boolean) => call(`drivers/${id}/online`, 'POST', { online }),

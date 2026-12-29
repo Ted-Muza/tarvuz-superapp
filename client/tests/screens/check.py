@@ -168,7 +168,7 @@ def free_on_the_line(p):
     ph.wait(2600)
     ph.tap('Эфир')
     ph.wait(500)
-    ph.sees('an order anyone may take is listed in "Efir", with what it pays and how it is paid', 'Свободные заказы', '7 000', 'вам за доставку', 'Oshxona Demo · Марказ → Навоий, 12', 'Оплачено', 'мин', 'Взять')
+    ph.sees('an order anyone may take is listed in "Efir", with what it pays and how it is paid', 'Кто первый нажал', '7 000', 'вам за доставку', 'Oshxona Demo · Марказ → Навоий, 12', 'Оплачено', 'мин', 'Взять')
     ph.sees_no('no "minutes ago", no filters, no "new" mark', 'назад', 'Дороже', 'НОВЫЙ')
     ph.shot('1b-эфир')
     ph.tap('Заказы')
@@ -192,7 +192,7 @@ def one_order_from_offer_to_delivered(p):
     f.offer('o1', 104512, seconds=20, pay=9000)
     ph.wait(2600)
     ph.sees('an order for this courier takes the whole screen, with the countdown', 'Пропустить', 'НОВЫЙ ЗАКАЗ', '9 000', 'вам', 'ЗАБРАТЬ', 'Состав · 5 шт.: Плов чайханский ×2', 'ДОСТАВИТЬ', 'С клиента наличными: 86 000 сум', 'Принять заказ')
-    ph.sees_no('…and nothing else is on it, and no "time is up" screen', 'Уйти с линии', 'Свободные заказы', 'Время вышло', 'Отказаться')
+    ph.sees_no('…and nothing else is on it, and no "time is up" screen', 'Уйти с линии', 'Кто первый нажал', 'Время вышло', 'Отказаться')
     ph.shot('2-новый-заказ')
 
     ph.tap('Принять заказ')
@@ -210,7 +210,7 @@ def one_order_from_offer_to_delivered(p):
     ph.wait(2600)
     ph.tap('Эфир')
     ph.wait(500)
-    ph.sees('the free orders open during an order', 'Свободные заказы', 'Заказ № 104512 · Едете за ним', 'сначала закончите тот, что на руках', '8 000', 'Взять следом')
+    ph.sees('the free orders open during an order', 'Кто первый нажал', 'Заказ № 104512 · Едете за ним', 'сначала закончите тот, что на руках', '8 000', 'Взять следом')
     ph.shot('3c-эфир-во-время-заказа')
     ph.tap('Заказы')
     ph.wait(1200)
@@ -251,9 +251,9 @@ def one_order_from_offer_to_delivered(p):
 
     ph.tap('Чат')
     ph.wait(1500)
-    ph.sees('the chat with the client opens over the whole screen', 'Чат с клиентом', 'Здравствуйте! Домофон не работает')
+    ph.sees('the chat with the client opens over the whole screen', 'Чат с клиентом', 'Азиз', 'Буду через 5 минут', 'Здравствуйте! Домофон не работает')
     ph.shot('5b-чат')
-    ph.tap('‹')
+    ph.page.get_by_role('button', name='Назад').click()
     ph.wait(500)
 
     ph.move((DOOR[0] + 0.0001, DOOR[1]))
@@ -439,7 +439,7 @@ def uzbek_and_off_the_line(p):
     f.orders['u1']['delivery']['arrivedAt'] = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() - 11 * 60)) + '.000Z'
     ph.page.reload()
     ph.wait(5000)
-    ph.sees('ten minutes at the door with no client: told to call again and tell the dispatcher', 'Siz mijoz oldidasiz · buyurtma № 105000', 'Mijoz 10 daqiqadan beri chiqmayapti', 'Dispetcherga qo‘ng‘iroq', 'Mijozdan naqd oling', 'xon. 17 · kirish 2 · qavat 5', 'Yetkazdim · 86 000 oldim')
+    ph.sees('ten minutes at the door with no client: told to call again and tell the dispatcher', 'Siz mijoz oldidasiz · № 105000', 'Mijoz 10 daqiqadan beri chiqmayapti', 'Dispetcherga qo‘ng‘iroq', 'Mijozdan naqd oling', 'xon. 17 · kirish 2 · qavat 5', 'Yetkazdim · 86 000 oldim')
     ph.done('uzbek')
 
 
@@ -448,7 +448,10 @@ def the_screens_he_only_reads(p):
     ph = Phone(p, f)
     f.give('old1', 104401, status='DELIVERED', courierPay=9000)
     ph.open('/pro/courier/earnings')
-    ph.sees('earnings', 'Мой заработок', 'Баланс', '18 500', 'Неделя', '311 000', 'История заказов')
+    ph.sees('earnings', 'Мой заработок', 'Баланс', '18 500', 'Неделя', 'История заказов')
+    ph.tap('Неделя')
+    ph.wait(300)
+    ph.sees('…and the week\'s money by a tap', '311 000')
     ph.shot('9-заработок')
     ph.open('/pro/courier/history')
     ph.sees('history', 'История заказов', '№ 104400', '+9 000 сум', 'Наличные 64 000', 'Не доставлен')
@@ -509,7 +512,7 @@ def one_sign_in_for_the_driver_and_the_courier(p):
     sign_in(ph, 'not-the-password')
     ph.sees('a wrong password for the second role is said, the first is kept', 'Неверный телефон или пароль', 'Назад')
     sign_in(ph, f.password)
-    ph.sees('…the right one opens the taxi', 'Вы не на линии', 'СУММА ПОЕЗДОК')
+    ph.sees('…the right one opens the taxi', 'Вы не на линии', 'СЕГОДНЯ ВАМ')
     ph.tap('Профиль')
     ph.wait(500)
     ph.tap('Режим работы')
@@ -531,6 +534,24 @@ def one_sign_in_for_the_driver_and_the_courier(p):
     ph.wait(3500)
     ph.sees('…and the driver lands on his map', 'Не на линии', 'Выйти на линию', 'Вы не на линии')
     ph.done('sign-in: both')
+
+    # the same person, but the administrator has not opened the deliveries to him
+    f = Fake()
+    f.courier_account = True
+    f.driver_account = driver(online=False, courierAccess=False)
+    ph = Phone(p, f, signed_in=False, picture_map=True)
+    ph.open('/pro')
+    sign_in(ph, f.password)
+    ph.wait(800)
+    ph.sees('no permission: the taxi is open to him, the deliveries are not', 'Водитель такси', 'Доставку водителю открывает администратор')
+    ph.sees_no('…and there is no way to the courier\'s side', 'Tarvuz Go')
+    ph.open('/pro/courier', wait=4000)
+    ph.sees('…even by a direct way', 'Доставка вам не открыта', 'Перейти в такси')
+    ph.shot('вход-4-доставка-закрыта')
+    f.give('left', 104950, status='IN_DELIVERY')
+    ph.open('/pro/courier', wait=6000)
+    ph.sees('…but an order already in his hands is finished', 'Везёте клиенту · заказ № 104950')
+    ph.done('sign-in: no deliveries')
 
 
 GROUPS = [{'id': 3, 'name': 'Комфорт', 'level': 3, 'percent': 10, 'fixed': 0, 'main': True, 'on': True}, {'id': 2, 'name': 'Эконом', 'level': 2, 'percent': 8, 'fixed': 0, 'main': False, 'on': False}, {'id': 1, 'name': 'Старт', 'level': 1, 'percent': 5, 'fixed': 0, 'main': False, 'on': True}]
@@ -580,7 +601,7 @@ def one_line_for_taxi_and_deliveries(p):
     ph.wait(3500)
     ph.tap('Эфир')
     ph.wait(600)
-    ph.sees('one list: the passenger of a lower class with its own commission, and the delivery', 'Заказов: 2', 'Старт', 'Вам 22 800 сум', 'поездка ≈ 6,1 км', 'Доставка', '9 000', 'вам за доставку', 'Взять доставку')
+    ph.sees('one list: the passenger of a lower class with its own commission, and the delivery', 'Заказов: 2', 'Старт', 'Вам 22 800 сум', 'поездка ≈ 6,1 км · 12 мин', 'Доставка', '9 000', 'вам за доставку', 'Взять доставку')
     ph.shot('taxi-10-эфир-общий')
     ph.tap('Взять доставку')
     ph.wait(4500)
@@ -605,7 +626,7 @@ def one_line_for_taxi_and_deliveries(p):
 def the_next_order_by_the_end_of_the_trip(p):
     f = Fake()
     f.driver = driver(order=taxi_order(77, 'in_trip'), nextRadiusM=500)
-    f.driver['air'] = [{'id': 82, 'groupId': 3, 'pickup': 'Центр, Мира, 7', 'destination': 'Базар', 'estimate': 12000, 'distanceM': 450, 'tripM': 2400, 'payMethod': 'cash'}]
+    f.driver['air'] = [{'id': 82, 'groupId': 3, 'pickup': 'Центр, Мира, 7', 'destination': 'Базар', 'estimate': 12000, 'distanceM': 450, 'lat': SHOP[0] + 0.003, 'lon': SHOP[1], 'tripM': 2400, 'payMethod': 'cash'}]
     ph = phone_of_driver(p, f)
     ph.sees('the trip goes on', 'В пути · заказ 77')
     ph.tap('Эфир')
@@ -658,6 +679,10 @@ def cargo_and_masters(p):
     ph.wait(9000)
     ph.sees('approved: the requests, with a price and without', 'Заявки', 'Грузовые · Лабо', '120 000', 'Навоий, 12 → Мира, 7', 'Грузчиков: 2', 'Взять заказ', 'Предложить', 'выбирает клиент')
     ph.shot('груз-2-заявки')
+    f.fail['POST /market/jobs/j1/accept'] = (409, 'This job is no longer open')
+    ph.tap('Взять заказ')
+    ph.wait(1500)
+    ph.sees('somebody was faster: said in his language', 'Эту заявку уже взял другой исполнитель')
     ph.page.get_by_placeholder('Ваша цена, сум').fill('150000')
     ph.tap('Предложить')
     ph.wait(1500)
@@ -673,6 +698,7 @@ def cargo_and_masters(p):
     ph.wait(400)
     ph.tap('Взять заказ')
     ph.wait(2500)
+    ph.sees('the order he has taken: where, what, the client and one button', 'В работе', 'ОТКУДА', 'КУДА', '120 000 сум', 'Азиз', 'Работа выполнена')
     check('the order with a price is his', f.market['work'] and f.market['work'][0]['id'] == 'j1', str(f.market['work'])[:200])
     ph.shot('груз-4-заказ')
     ph.open('/pro?exec=1', wait=3500)
@@ -694,7 +720,7 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph = Phone(p, f, picture_map=True)
     ph.ctx.add_init_script("localStorage.setItem('taxiDriver.token.v1','stand-in-driver-session');")
     ph.open('/pro/taxi', wait=4000)
-    ph.sees('the driver on the line: the map with the line switch and the day', 'На линии', 'Уйти с линии', 'Ищем заказы рядом', 'СУММА ПОЕЗДОК', '31 000', 'Карта', 'Эфир', 'Заказы', 'Профиль')
+    ph.sees('the driver on the line: the map with the line switch and the day', 'На линии', 'Уйти с линии', 'Ищем заказы рядом', 'СЕГОДНЯ ВАМ', '27 900', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('taxi-1-map')
     f.driver['air'] = [{'id': 81, 'pickup': 'Ленина, 5', 'destination': 'Автовокзал', 'estimate': 24000, 'distanceM': 800}, {'id': 82, 'pickup': 'Центр', 'destination': None, 'estimate': 12000, 'distanceM': 1400}]
     ph.wait(2500)
@@ -782,7 +808,7 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph.tap('Открыть')
     f.driver['order'].update(state='in_trip', startedAt=time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), destination={'text': 'Автовокзал Бока', 'lat': SHOP[0], 'lon': SHOP[1]})
     ph.wait(3500)
-    ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'GPS', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
+    ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'Ждём сигнал GPS', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
     ph.shot('taxi-8-поездка')
     ph.done('taxi')
 

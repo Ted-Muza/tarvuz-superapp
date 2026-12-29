@@ -1,7 +1,9 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocale } from '@/go/lib/i18n';
 import { usePolling } from '@/go/lib/use-polling';
+import { RoundBtn } from '@/pro-kit';
 import { AMBER, AMBER_BG, AMBER_INK, AMBER_LINE, B5, B6, B7, BG, Box, Btn, G, H, INK, LINE, MUTE, RED, Small, SOFT } from '@/pro-look';
 import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, setNavApp, setNavAuto } from '@/taxi-meter/extnav';
 import { api, ApiError } from './api';
@@ -15,12 +17,11 @@ export type Say = (uz: string, ru: string) => string;
 export function Top({ title, onBack, right, green }: { title: string; onBack?: () => void; right?: ReactNode; green?: boolean }) {
   const insets = useSafeAreaInsets();
   const ink = green ? '#fff' : INK;
+  const ru = useLocale().locale === 'ru';
   return (
-    <View style={{ paddingTop: insets.top + 4, paddingLeft: 4, paddingRight: 14, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: green ? G : BG }}>
-      <Pressable onPress={onBack ?? goBack} hitSlop={10} accessibilityRole="button" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: ink, fontSize: 30, lineHeight: 34, fontFamily: B7 }}>‹</Text>
-      </Pressable>
-      <Text numberOfLines={1} style={{ flex: 1, color: ink, fontFamily: H, fontSize: 16 }}>{title}</Text>
+    <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: green ? G : BG }}>
+      <RoundBtn icon="back" label={ru ? 'Назад' : 'Orqaga'} onPress={onBack ?? goBack} />
+      <Text numberOfLines={1} style={{ flex: 1, color: ink, fontFamily: H, fontSize: 21 }}>{title}</Text>
       {right}
     </View>
   );

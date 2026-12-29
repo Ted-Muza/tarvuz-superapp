@@ -1,6 +1,8 @@
 import { ComponentType, memo, useEffect, useMemo, useRef } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { IS_PRO } from '@/config';
+import { PRO_MAP } from '@/pro-map';
 
 // react-native-webview's class typings do not line up with the React 19 types yet
 const Web = WebView as unknown as ComponentType<any>;
@@ -124,7 +126,7 @@ function buildHtml(state: MapState, pickable: boolean, interactive: boolean) {
 var post=function(m){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(m));};
 var map=L.map('map',{zoomControl:false,attributionControl:true,dragging:${interactive},touchZoom:${interactive},doubleClickZoom:${interactive},scrollWheelZoom:false,tap:true}).setView(${JSON.stringify(center)},${state.zoom ?? 13});
 var osm=function(){L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap',updateWhenIdle:true,keepBuffer:4}).addTo(map);};
-if(window.protomapsL){try{protomapsL.leafletLayer({url:'${OUR_MAP_URL}',flavor:'light',lang:'uz',maxDataZoom:14}).addTo(map);}catch(e){osm();}}else{osm();}
+if(window.protomapsL){try{var F=${IS_PRO ? JSON.stringify(PRO_MAP) : 'null'};protomapsL.leafletLayer(F?{url:'${OUR_MAP_URL}',paintRules:protomapsL.paintRules(F),labelRules:protomapsL.labelRules(F,'uz'),backgroundColor:F.background,maxDataZoom:14}:{url:'${OUR_MAP_URL}',flavor:'light',lang:'uz',maxDataZoom:14}).addTo(map);if(F)map.attributionControl.setPrefix('');}catch(e){osm();}}else{osm();}
 var PIN='<img class="tz-pin" src="https://app.tarvuzgo.uz/brand/tarvuz-icon.png" alt="">';
 var PRO={bike:['#0F4D2E','M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15h5l3-6h-3m3 0 4 6m-4-9h2.5'],car:['#0F4D2E','M5.5 17v2m13-2v2M4 17h16v-4.5l-2-5.5H6l-2 5.5V17Zm0-4.5h16M7.5 14.75h.01m9 0h.01'],bag:['#0A3520','M6 8.5h12l1 11.5H5L6 8.5Zm3 0V7a3 3 0 0 1 6 0v1.5'],user:['#0A3520','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8.5a7.5 7.5 0 0 1 15 0'],drop:['#D62839','M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z']};
 function icon(m){
@@ -148,7 +150,7 @@ window.applyState=function(s){
   if(line){map.removeLayer(line);line=null;}
   if(then){map.removeLayer(then);then=null;}
   if(s.then&&s.then.length>1)then=L.polyline(s.then,{color:'#5F9A7A',weight:5,dashArray:'1 10',lineCap:'round'}).addTo(map);
-  if(s.route&&s.route.length>1)line=L.polyline(s.route,s.follow?{color:'#0F4D2E',weight:6,opacity:.85}:{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
+  if(s.route&&s.route.length>1)line=s.follow||s.top||s.then?L.layerGroup([L.polyline(s.route,{color:'#fff',weight:11,opacity:.95,lineJoin:'round',lineCap:'round'}),L.polyline(s.route,{color:'#0F4D2E',weight:6,lineJoin:'round',lineCap:'round'})]).addTo(map):L.polyline(s.route,{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
   var pts=(s.markers||[]).map(function(m){return [m.lat,m.lng];});
   var top=s.top||0,bot=s.bottom||0;
   var key=(s.markers||[]).map(function(m){return m.id;}).join(',')+(top||bot?'|'+top+'|'+bot:'');

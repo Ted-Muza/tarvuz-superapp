@@ -21,7 +21,7 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ lat, lon, t }),
   });
-  const r = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me`, { headers: { Authorization: `Bearer ${token}` } });
+  const r = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me?next=1`, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) return;
   const me = (await r.json()) as { next?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null; order?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null };
   // an order for him now, or the next one while he is still driving

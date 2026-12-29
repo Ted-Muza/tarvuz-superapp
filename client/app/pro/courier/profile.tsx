@@ -131,23 +131,23 @@ export default function CourierProfileScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
     <Top title={t('nav.profile')} />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}>
-      <View style={{ backgroundColor: c.crust, marginHorizontal: 16, marginTop: 4, padding: 20, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={{ backgroundColor: c.card, marginHorizontal: 16, marginTop: 4, padding: 20, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         {courier.photoUrl ? (
-          <Image source={{ uri: assetUrl(courier.photoUrl) }} style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: '#CFE3D6' }} contentFit="cover" />
+          <Image source={{ uri: assetUrl(courier.photoUrl) }} style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent }} contentFit="cover" />
         ) : (
-          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: '#CFE3D6', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontFamily: font.h800, fontSize: 22, color: c.accentDark }}>{courier.fullName.charAt(0).toUpperCase()}</Text>
+          <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontFamily: font.h800, fontSize: 22, color: '#fff' }}>{courier.fullName.charAt(0).toUpperCase()}</Text>
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[heading, { fontSize: 19, color: '#fff' }]} numberOfLines={1}>
+          <Text style={[heading, { fontSize: 19, color: c.ink }]} numberOfLines={1}>
             {courier.fullName}
           </Text>
-          <Text style={[{ fontSize: 13, color: '#CFE3D6', marginTop: 3 }, w(700)]}>
+          <Text style={[{ fontSize: 14, color: c.muted, marginTop: 3 }, w(600)]}>
             {vehicleKnown ? t(`courier.vehicle.${courier.vehicle}` as TranslationKey) : courier.vehicle}
           </Text>
           <Pressable onPress={uploadPhoto} disabled={uploadingPhoto} hitSlop={6}>
-            <Text style={[{ marginTop: 8, fontSize: 12, color: '#CFE3D6' }, w(800)]}>
+            <Text style={[{ marginTop: 8, fontSize: 14, color: c.accent }, w(700)]}>
               {uploadingPhoto ? t('profile.uploading') : `${courier.photoUrl ? t('profile.changePhoto') : t('profile.addPhoto')}`}
             </Text>
           </Pressable>
@@ -191,7 +191,7 @@ export default function CourierProfileScreen() {
           <Press style={row} onPress={() => setShowSupport((v) => !v)}>
             <Icon name="help" size={22} color={c.accent} />
             <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.support')}</Txt>
-            <Txt muted style={{ fontSize: 13 }}>{showSupport ? '−' : '+'}</Txt>
+            <Icon name="chev" size={18} color={c.muted} />
           </Press>
         </View>
 
@@ -209,9 +209,9 @@ export default function CourierProfileScreen() {
             {pushState === 'sent' ? t('profile.pushTestSent') : pushState === 'failed' ? t('profile.pushTestError') : t('profile.pushTestHint')}
           </Txt>
         </SoftCard>
-        <SoftCard style={{ backgroundColor: c.card }}>
-          <SecondaryButton title={`${t('profile.logout')}`} onPress={() => void signOutDriver().catch(() => undefined).then(logout)} />
-        </SoftCard>
+        <Pressable onPress={() => void signOutDriver().then(logout, () => Alert.alert(uz ? 'Sizda taksi buyurtmasi bor' : 'У вас заказ такси', uz ? 'Avval uni yakunlang.' : 'Сначала закончите его.'))} accessibilityRole="button" style={({ pressed }) => ({ height: 54, marginTop: 14, borderRadius: 18, borderWidth: 1.5, borderColor: '#E8B7BC', backgroundColor: c.card, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+          <Text style={[{ color: c.coral, fontSize: 16 }, w(700)]}>{t('profile.logout')}</Text>
+        </Pressable>
         <View style={{ marginTop: 14, gap: 12, alignItems: 'center' }}>
           <Pressable onPress={() => Linking.openURL(`${SITE_URL}/privacy`)} hitSlop={8}>
             <Txt muted style={{ fontSize: 13, textDecorationLine: 'underline' }}>{t('footer.privacy')}</Txt>

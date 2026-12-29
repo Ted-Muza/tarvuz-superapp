@@ -13,7 +13,7 @@ import { AMBER_BG, B5, B6, B7, BG, G, GD, H, INK, LINE, MUTE, RED, SOFT } from '
  */
 export const RED_DARK = '#B01F2E', RED_SOFT = '#FBE4E6', RED_LINE = '#E8B7BC', CASH_INK = '#4A3800';
 
-export type IconName = 'map' | 'list' | 'doc' | 'user' | 'power' | 'close' | 'clock' | 'wallet' | 'check' | 'chev' | 'pin' | 'eye' | 'lock' | 'car' | 'bag' | 'nav' | 'phone' | 'chat' | 'help' | 'back' | 'swap' | 'star' | 'globe' | 'cash' | 'card' | 'box' | 'truck' | 'wrench' | 'cam' | 'bell' | 'exit' | 'plus';
+export type IconName = 'map' | 'list' | 'doc' | 'user' | 'power' | 'close' | 'clock' | 'wallet' | 'check' | 'chev' | 'pin' | 'eye' | 'lock' | 'car' | 'bag' | 'nav' | 'phone' | 'chat' | 'help' | 'back' | 'swap' | 'star' | 'globe' | 'cash' | 'card' | 'box' | 'truck' | 'wrench' | 'cam' | 'bell' | 'exit' | 'plus' | 'send';
 const PATHS: Record<IconName, string> = {
   map: 'M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13.5m6-11v13.5',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
@@ -45,6 +45,7 @@ const PATHS: Record<IconName, string> = {
   bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15l1.500-2ZM10 20.500h4',
   exit: 'M14 4.500H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h8M10 12h10m-3.500-3.500L20 12l-3.500 3.500',
   plus: 'M12 5v14M5 12h14',
+  send: 'M12 19V5m-6 6 6-6 6 6',
   swap: 'M4 8h15l-3-3M20 16H5l3 3',
   pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
 };
@@ -54,6 +55,15 @@ export function Icon({ name, size = 22, color = INK, width = 2 }: { name: IconNa
       {name === 'clock' ? <Circle cx={12} cy={12} r={8.5} stroke={color} strokeWidth={width} /> : null}
       <Path d={PATHS[name]} stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
+  );
+}
+
+/** A round white button with one sign: back, call. */
+export function RoundBtn({ icon, label, onPress, color = INK }: { icon: IconName; label: string; onPress: () => void; color?: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={23} color={color} />
+    </Pressable>
   );
 }
 
@@ -83,15 +93,16 @@ export function TabBar<K extends string>({ tabs, value, onChange, inset = 0 }: {
 }
 
 /** The plate above the map: the line state on the left, the switch on the right (green to go on, soft red to leave). */
-export function LineBar({ online, status, title, onPress, busy }: { online: boolean; status: string; title: string; onPress: () => void; busy?: boolean }) {
+export function LineBar({ online, status, title, short, onPress, busy }: { online: boolean; status: string; title: string; /** the words for a narrow phone: the hours on the line must not be cut */ short: string; onPress: () => void; busy?: boolean }) {
+  const narrow = useWindowDimensions().width < 380;
   const fg = online ? RED_DARK : '#fff';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 22, padding: 6, paddingLeft: 14, shadowColor: '#14211A', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
       <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: online ? G : '#9AA8A0' }} />
-      <Text numberOfLines={1} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 15 }}>{status}</Text>
+      <Text numberOfLines={1} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: narrow ? 14 : 15 }}>{status}</Text>
       <Pressable onPress={busy ? undefined : onPress} accessibilityRole="button" style={({ pressed }) => ({ height: 48, borderRadius: 17, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: online ? RED_SOFT : G, borderWidth: online ? 1.5 : 0, borderColor: RED_LINE, opacity: pressed ? 0.8 : 1 })}>
         {busy ? <ActivityIndicator color={fg} /> : <Icon name="power" size={20} color={fg} width={2.3} />}
-        <Text style={{ color: fg, fontFamily: B7, fontSize: 15 }}>{title}</Text>
+        <Text style={{ color: fg, fontFamily: B7, fontSize: 15 }}>{narrow ? short : title}</Text>
       </Pressable>
     </View>
   );
@@ -291,7 +302,7 @@ export function BottomSheet({ children, head, foot, step, maxBody, onHeight, ins
 /** Where the order is: a green bar over every step that is behind or going on now. */
 export function Steps({ names, at }: { names: string[]; at: number }) {
   return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
+    <View style={{ flexDirection: 'row', gap: 6, marginBottom: 4 }}>
       {names.map((n, i) => (
         <View key={n} style={{ flex: 1, gap: 5 }}>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: i <= at ? G : LINE }} />
@@ -384,14 +395,14 @@ export function useStayAwake(on: boolean, tag: string) {
 export function TodayStrip({ label, total, unit, lines, white }: { label: string; total: string; unit: string; lines: string[]; white?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: white ? '#fff' : BG, borderRadius: 16, paddingHorizontal: white ? 16 : 14, paddingVertical: white ? 14 : 10, gap: 10 }}>
-      <View>
-        <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
+      <View style={{ flexShrink: 1 }}>
+        <Text numberOfLines={2} style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
           <Text style={{ color: G, fontFamily: H, fontSize: 20 }}>{total}</Text>
           <Text style={{ color: G, fontFamily: B7, fontSize: 13 }}>{unit}</Text>
         </View>
       </View>
-      <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
+      <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
         {lines.map((l, i) => <Text key={i} numberOfLines={1} style={{ color: '#33443B', fontFamily: B7, fontSize: 13.5 }}>{l}</Text>)}
       </View>
     </View>
@@ -419,7 +430,7 @@ export function Toggle({ icon, title, sub, on, onChange, first, locked, busy }: 
         <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{title}</Text>
         {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13 }}>{sub}</Text> : null}
       </View>
-      {busy ? <ActivityIndicator color={G} /> : locked ? <Icon name="lock" size={20} color={MUTE} /> : <Switch accessibilityLabel={title} value={on} onValueChange={onChange} disabled={!onChange} trackColor={{ true: G, false: '#C9D3CD' }} thumbColor="#fff" />}
+      {busy ? <ActivityIndicator color={G} /> : locked ? <Icon name="lock" size={20} color={MUTE} /> : <Switch accessibilityLabel={title} value={on} onValueChange={onChange} disabled={!onChange} trackColor={{ true: G, false: '#C9D3CD' }} thumbColor="#fff" {...({ activeThumbColor: '#fff' } as object)} />}
     </View>
   );
 }
@@ -449,14 +460,14 @@ export function WeekBars({ days, ru, unit }: { days: { date: string; total: numb
 }
 
 /** The next order, taken while the current one is still going on. */
-export function NextBox({ label, price, title, sub, onPress }: { label: string; price?: string | null; title: string; sub?: string | null; onPress?: () => void }) {
+export function NextBox({ label, price, title, sub, onPress, slim }: { /** two short lines: over the taximeter */ slim?: boolean; label: string; price?: string | null; title: string; sub?: string | null; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 16, padding: 12, gap: 3, opacity: pressed ? 0.8 : 1 })}>
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 16, paddingHorizontal: 12, paddingVertical: slim ? 7 : 12, gap: slim ? 0 : 3, opacity: pressed ? 0.8 : 1 })}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}><Icon name="check" size={16} color={G} width={2.6} /><Text style={{ color: G, fontFamily: B7, fontSize: 12.5, letterSpacing: 0.3 }}>{label}</Text></View>
-        {price ? <Text style={{ color: G, fontFamily: B7, fontSize: 15.5 }}>{price}</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}><Icon name="check" size={16} color={G} width={2.6} /><Text numberOfLines={1} style={{ flexShrink: 1, color: G, fontFamily: B7, fontSize: 12, letterSpacing: 0.2 }}>{label}</Text></View>
+        {price ? <Text numberOfLines={1} style={{ flexShrink: 0, color: G, fontFamily: B7, fontSize: 15.5 }}>{price}</Text> : null}
       </View>
-      <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 15.5 }}>{title}</Text>
+      <Text numberOfLines={slim ? 1 : 2} style={{ color: INK, fontFamily: B7, fontSize: slim ? 14 : 15.5 }}>{title}</Text>
       {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13 }}>{sub}</Text> : null}
     </Pressable>
   );

@@ -41,7 +41,7 @@ export default function Executor() {
   const sum = (v: string | number | null | undefined) => sumUz(v).replace('so‘m', L('so‘m', 'сум'));
   const known = useRef<Set<string> | null>(null);
 
-  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : L('Internetni tekshiring', 'Проверьте интернет'));
+  const fail = (e: unknown) => setError(e instanceof ApiError ? (/enough offers/i.test(e.message) ? L('Takliflar yetarli: bu arizaga boshqa narx berib bo‘lmaydi', 'Предложений уже достаточно: новую цену по этой заявке не принимают') : /no longer open|already taken/i.test(e.message) ? L('Bu arizani boshqa ijrochi oldi', 'Эту заявку уже взял другой исполнитель') : e.message) : L('Internetni tekshiring', 'Проверьте интернет'));
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -80,6 +80,7 @@ export default function Executor() {
       await fn();
       await load();
     } catch (e) {
+      await load(); // somebody was faster: the card he pressed leaves the list at once
       fail(e);
     } finally {
       setBusy(null);
@@ -302,7 +303,7 @@ export default function Executor() {
                 <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14.5 }}>{trip ? `${dayHourText(l.departAt, ru)} · ${L('bo‘sh', 'свободно')} ${l.seatsLeft}/${l.seats} · ${sum(l.price)}` : `${cat(l.category, ru)} · ${sum(l.price)} / ${L('soat', 'час')}`}</Text>
                 {l.bookings.map((b) => (
                   <View key={b.id} style={{ gap: 8, padding: 14, borderRadius: 16, backgroundColor: BG }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <View style={{ gap: 6, alignItems: 'flex-start' }}>
                       <Text style={{ color: INK, fontFamily: B7, fontSize: 15.5 }}>{trip ? `${b.seats} ${L('o‘rin', 'мест')}` : `${dayHourText(b.startAt, ru)} · ${b.hours} ${L('soat', 'ч')}`}</Text>
                       {chip(BOOKING_STATUS[b.status][ru ? 1 : 0], b.status === 'PENDING' ? 'wait' : b.status === 'CONFIRMED' || b.status === 'DONE' ? 'ok' : 'off')}
                     </View>

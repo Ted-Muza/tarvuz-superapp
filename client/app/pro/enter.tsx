@@ -51,7 +51,7 @@ export default function Enter() {
       let gone = false;
       (async () => {
         const found: Roles = { driver: !!(await driverToken().catch(() => null)), courier: !!courierToken() };
-        if (found.driver && found.courier) taxiDriver.me().then((m) => !gone && setAllowed(m.courierAccess ?? null)).catch(() => undefined);
+        if (found.driver && found.courier) taxiDriver.me().then((m) => !gone && setAllowed(m.courierAccess ?? true)).catch(() => undefined);
         if (gone) return;
         setRoles(found);
         setForm(adding || (!found.driver && !found.courier && !client));
@@ -108,6 +108,10 @@ export default function Enter() {
     if (!fresh.courier && roles?.courier) clearCourierToken();
     setPassword('');
     setPhone('');
+    if (fresh.driver && fresh.courier) {
+      setAllowed(null);
+      taxiDriver.me().then((m) => setAllowed(m.courierAccess ?? true)).catch(() => undefined);
+    }
     setRoles(fresh);
     setForm(false);
     if (fresh.driver !== fresh.courier) go(fresh.driver ? 'driver' : 'courier');
@@ -163,7 +167,7 @@ export default function Enter() {
             <Text style={{ color: INK, fontFamily: H, fontSize: 24, marginTop: 18 }}>{L('Ish rejimi', 'Режим работы')}</Text>
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -8 }}>{L('Qaysi ishni boshlaysiz?', 'С чем работаете сейчас?')}</Text>
             {roles.driver && role('driver', L('Taksi haydovchisi', 'Водитель такси'), 'Tarvuz Taxi', 'car')}
-            {roles.courier && allowed !== false && role('courier', L('Kuryer', 'Курьер'), 'Tarvuz Go', 'bag')}
+            {roles.courier && (allowed || !roles.driver) && role('courier', L('Kuryer', 'Курьер'), 'Tarvuz Go', 'bag')}
             {roles.courier && allowed === false && <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{L('Yetkazib berishni haydovchiga administrator ochadi.', 'Доставку водителю открывает администратор.')}</Text>}
             {!!client && role('exec', L('Yuk, usta, texnika', 'Грузовые, мастера, техника'), L('Arizalar va o‘z e’lonlaringiz', 'Заявки и ваша техника'), 'truck')}
             {(!roles.driver || !roles.courier) && (
@@ -184,13 +188,13 @@ export default function Enter() {
             <View style={[field, { borderColor: G, marginTop: -8 }]}>
               <Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>+998</Text>
               <View style={{ width: 1, height: 26, backgroundColor: LINE }} />
-              <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" placeholder="90 123 45 67" placeholderTextColor="#9AA8A0" maxLength={16} accessibilityLabel={L('Telefon raqami', 'Номер телефона')} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
+              <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" placeholder="90 123 45 67" placeholderTextColor="#9AA8A0" maxLength={16} accessibilityLabel={L('Telefon raqami', 'Номер телефона')} style={{ flex: 1, minWidth: 0, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
             </View>
             <Text style={{ color: MUTE, fontFamily: B7, fontSize: 13 }}>{L('Parol', 'Пароль')}</Text>
             <View style={[field, { borderColor: error ? RED : LINE, marginTop: -8 }]}>
               <Icon name="lock" size={22} color={MUTE} />
-              <TextInput value={password} onChangeText={setPassword} secureTextEntry={!shown} autoCapitalize="none" autoComplete="current-password" placeholder={L('Parol', 'Пароль')} placeholderTextColor="#9AA8A0" accessibilityLabel={L('Parol', 'Пароль')} onSubmitEditing={signIn} style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
-              <Pressable onPress={() => setShown((v) => !v)} hitSlop={12} accessibilityRole="button" accessibilityLabel={shown ? L('Parolni yashirish', 'Скрыть пароль') : L('Parolni ko‘rsatish', 'Показать пароль')} style={{ width: 40, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <TextInput value={password} onChangeText={setPassword} secureTextEntry={!shown} autoCapitalize="none" autoComplete="current-password" placeholder={L('Parol', 'Пароль')} placeholderTextColor="#9AA8A0" accessibilityLabel={L('Parol', 'Пароль')} onSubmitEditing={signIn} style={{ flex: 1, minWidth: 0, color: INK, fontFamily: B7, fontSize: 19, height: 56 }} />
+              <Pressable onPress={() => setShown((v) => !v)} hitSlop={12} accessibilityRole="button" accessibilityLabel={shown ? L('Parolni yashirish', 'Скрыть пароль') : L('Parolni ko‘rsatish', 'Показать пароль')} style={{ width: 44, height: 48, marginRight: -6, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="eye" size={23} color={shown ? G : MUTE} />
               </Pressable>
             </View>

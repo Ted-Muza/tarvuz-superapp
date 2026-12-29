@@ -1,13 +1,13 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { TranslationKey, useLocale } from '@/go/lib/i18n';
 import { api, ApiError } from '@/kuryer/api';
 import { Page } from '@/kuryer/pro-parts';
 import { money } from '@/kuryer/steps';
 import { useL } from '@/l';
 import { Row, WeekBars } from '@/pro-kit';
-import { B5, B6, B7, Box, G, H, INK, LINE, MUTE, RED, Small } from '@/pro-look';
+import { B5, B6, B7, BG, Box, G, H, INK, LINE, MUTE, RED, Small } from '@/pro-look';
 
 type Summary = {
   today: number;
@@ -27,6 +27,7 @@ export default function Earnings() {
   const SUM = t('common.sum');
   const [sum, setSum] = useState<Summary | null>(null);
   const [balance, setBalance] = useState<Balance | null>(null);
+  const [period, setPeriod] = useState<'today' | 'thisWeek' | 'thisMonth'>('today');
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -63,20 +64,22 @@ export default function Earnings() {
         {sum && (
           <Box style={{ gap: 12, borderRadius: 20 }}>
             <View>
-              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('BUGUN', 'СЕГОДНЯ')}</Text>
+              <View style={{ flexDirection: 'row', backgroundColor: BG, borderRadius: 14, padding: 4, marginBottom: 10 }}>
+                {([['today', L('Bugun', 'Сегодня')], ['thisWeek', L('Hafta', 'Неделя')], ['thisMonth', L('Oy', 'Месяц')]] as const).map(([k, name]) => (
+                  <Pressable key={k} onPress={() => setPeriod(k)} accessibilityRole="tab" accessibilityState={{ selected: period === k }} style={{ flex: 1, height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: period === k ? G : 'transparent' }}>
+                    <Text style={{ color: period === k ? '#fff' : INK, fontFamily: B7, fontSize: 14.5 }}>{name}</Text>
+                  </Pressable>
+                ))}
+              </View>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <Text style={{ color: G, fontFamily: H, fontSize: 34 }}>{money(sum.today)}</Text>
+                <Text style={{ color: G, fontFamily: H, fontSize: 36 }}>{money(sum[period])}</Text>
                 <Text style={{ color: G, fontFamily: B7, fontSize: 17 }}>{SUM}</Text>
               </View>
             </View>
             <WeekBars days={sum.last7Days} ru={ru} unit={SUM} />
-            <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
-              {([[L('Hafta', 'Неделя'), money(sum.thisWeek)], [L('Oy', 'Месяц'), money(sum.thisMonth)], [L('Yetkazildi', 'Доставок'), String(sum.deliveriesCount)]] as const).map(([a, b]) => (
-                <View key={a} style={{ flex: 1 }}>
-                  <Small>{a}</Small>
-                  <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{b}</Text>
-                </View>
-              ))}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
+              <Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{L('Jami yetkazildi', 'Всего доставок')}</Text>
+              <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{sum.deliveriesCount}</Text>
             </View>
           </Box>
         )}
