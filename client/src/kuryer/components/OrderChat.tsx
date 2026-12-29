@@ -69,16 +69,17 @@ export default function OrderChat({ orderId, mySide = 'CLIENT', fill }: { orderI
               key={m.id}
               style={{
                 alignSelf: mine ? 'flex-end' : 'flex-start',
-                backgroundColor: mine ? c.crust : c.surface,
-                borderWidth: mine ? 0 : 1,
+                backgroundColor: mine ? c.crust : fill ? c.bg : c.surface,
+                borderWidth: mine || fill ? 0 : 1,
                 borderColor: c.border,
-                borderRadius: 12,
-                paddingVertical: 6,
-                paddingHorizontal: 10,
-                maxWidth: '75%',
+                borderRadius: fill ? 18 : 12,
+                paddingVertical: fill ? 10 : 6,
+                paddingHorizontal: fill ? 14 : 10,
+                maxWidth: '80%',
               }}
             >
-              <Text style={[{ fontSize: 13.5, color: mine ? '#fff' : c.ink }, w(500)]}>{m.text}</Text>
+              <Text style={[{ fontSize: fill ? 16 : 13.5, color: mine ? '#fff' : c.ink }, w(500)]}>{m.text}</Text>
+              {fill && <Text style={[{ fontSize: 11.5, color: mine ? '#CFE3D6' : c.muted, alignSelf: 'flex-end', marginTop: 2 }, w(500)]}>{new Date(m.createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</Text>}
             </View>
           );
         })}
@@ -90,9 +91,9 @@ export default function OrderChat({ orderId, mySide = 'CLIENT', fill }: { orderI
           placeholder={t('chat.placeholder')}
           placeholderTextColor={c.muted}
           onSubmitEditing={send}
-          style={[{ flex: 1, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: c.border, color: c.ink, backgroundColor: c.bg }, w(500)]}
+          style={[{ flex: 1, minHeight: fill ? 50 : undefined, fontSize: fill ? 16 : undefined, paddingHorizontal: fill ? 16 : 8, paddingVertical: 8, borderRadius: fill ? 25 : 10, borderWidth: 1, borderColor: c.border, color: c.ink, backgroundColor: c.bg }, w(500)]}
         />
-        <PrimaryButton title={t('chat.send')} onPress={send} disabled={sending || !text.trim()} style={{ width: 'auto', paddingHorizontal: 16 }} />
+        <PrimaryButton title={t('chat.send')} onPress={send} disabled={sending || !text.trim()} style={{ width: 'auto', paddingHorizontal: 18, ...(fill ? { borderRadius: 25, height: 50, justifyContent: 'center' as const } : {}) }} />
       </View>
       {error && <Txt style={{ color: '#c62828', fontSize: 12, paddingHorizontal: 14, paddingBottom: 10 }}>{error}</Txt>}
     </View>

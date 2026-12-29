@@ -20,7 +20,7 @@ export function Top({ title, onBack, right, green }: { title: string; onBack?: (
       <Pressable onPress={onBack ?? goBack} hitSlop={10} accessibilityRole="button" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: ink, fontSize: 30, lineHeight: 34, fontFamily: B7 }}>‹</Text>
       </Pressable>
-      <Text numberOfLines={1} style={{ flex: 1, color: ink, fontFamily: 'Unbounded_800ExtraBold', fontSize: 16 }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flex: 1, color: ink, fontFamily: H, fontSize: 16 }}>{title}</Text>
       {right}
     </View>
   );

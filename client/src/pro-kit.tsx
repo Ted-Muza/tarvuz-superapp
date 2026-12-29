@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -13,7 +13,7 @@ import { AMBER_BG, B5, B6, B7, BG, G, GD, H, INK, LINE, MUTE, RED, SOFT } from '
  */
 export const RED_DARK = '#B01F2E', RED_SOFT = '#FBE4E6', RED_LINE = '#E8B7BC', CASH_INK = '#4A3800';
 
-export type IconName = 'map' | 'list' | 'doc' | 'user' | 'power' | 'close' | 'clock' | 'wallet' | 'check' | 'chev' | 'pin' | 'eye' | 'lock' | 'car' | 'bag' | 'nav' | 'phone' | 'chat' | 'help' | 'back' | 'swap';
+export type IconName = 'map' | 'list' | 'doc' | 'user' | 'power' | 'close' | 'clock' | 'wallet' | 'check' | 'chev' | 'pin' | 'eye' | 'lock' | 'car' | 'bag' | 'nav' | 'phone' | 'chat' | 'help' | 'back' | 'swap' | 'star' | 'globe' | 'cash' | 'card' | 'box' | 'truck' | 'wrench' | 'cam' | 'bell' | 'exit' | 'plus';
 const PATHS: Record<IconName, string> = {
   map: 'M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13.5m6-11v13.5',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
@@ -34,6 +34,17 @@ const PATHS: Record<IconName, string> = {
   chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4.5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
   help: 'M4.5 13.5V12a7.5 7.5 0 0 1 15 0v1.5M6 12.5h1.5V18H6a1.5 1.5 0 0 1-1.5-1.5V14A1.5 1.5 0 0 1 6 12.5Zm12 0h-1.5V18H18a1.5 1.5 0 0 0 1.5-1.5V14a1.5 1.5 0 0 0-1.5-1.5Z',
   back: 'M19 12H5m6-6-6 6 6 6',
+  star: 'm12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8L12 3.8Z',
+  globe: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM3.8 12h16.4M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5S9.600 5.900 12 3.500Z',
+  cash: 'M4.500 6.500h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5ZM6.500 12h.01m11 0h.01',
+  card: 'M4.500 5.500h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1ZM3.500 10h17M7 15h3',
+  box: 'M4 8.500 12 4l8 4.500v7L12 20l-8-4.500v-7Zm0 0 8 4.500m0 0 8-4.500M12 13v7',
+  truck: 'M3 6.500h10.500v10H3v-10Zm10.500 3.500H17l3.500 3.500v3h-7V10ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
+  wrench: 'M14.500 6.500a4 4 0 0 1 5-1L17 8l1 2 2 .5 1-1.500a4 4 0 0 1-5.500 4.500L9 20a2.100 2.100 0 0 1-3-3l6.500-6.500a4 4 0 0 1 2-4Z',
+  cam: 'M4.500 8h3L9 5.500h6L16.500 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM12 16.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400Z',
+  bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15l1.500-2ZM10 20.500h4',
+  exit: 'M14 4.500H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h8M10 12h10m-3.500-3.500L20 12l-3.500 3.500',
+  plus: 'M12 5v14M5 12h14',
   swap: 'M4 8h15l-3-3M20 16H5l3 3',
   pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
 };
@@ -125,7 +136,7 @@ export function PayBadge({ cash, text }: { cash: boolean; text: string }) {
   const fg = cash ? CASH_INK : G;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: cash ? AMBER_BG : SOFT, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, alignSelf: 'flex-start' }}>
-      <Icon name={cash ? 'wallet' : 'check'} size={16} color={fg} width={2.2} />
+      <Icon name={cash ? 'cash' : 'check'} size={17} color={fg} width={2.2} />
       <Text style={{ color: fg, fontFamily: B7, fontSize: 13 }}>{text}</Text>
     </View>
   );
@@ -142,9 +153,15 @@ export function EtaBadge({ text }: { text: string }) {
 }
 
 /** A free order in "Efir": the money, the minutes to it, the way, how it is paid, and one wide button. */
-export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPress, busy }: { price: string; unit: string; eta?: string | null; title: string; sub?: string | null; pay?: ReactNode; note?: string | null; button: string; onPress: () => void; busy?: boolean }) {
+export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPress, busy, tag, net }: { tag?: { text: string; icon: IconName; hot?: boolean } | null; /** what is left to him, under the price */ net?: string | null; price: string; unit: string; eta?: string | null; title: string; sub?: string | null; pay?: ReactNode; note?: string | null; button: string; onPress: () => void; busy?: boolean }) {
   return (
     <View style={{ backgroundColor: '#fff', borderRadius: 20, padding: 16, gap: 8 }}>
+      {tag ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: tag.hot ? GD : BG, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 4 }}>
+          <Icon name={tag.icon} size={15} color={tag.hot ? '#fff' : G} width={2.2} />
+          <Text style={{ color: tag.hot ? '#fff' : G, fontFamily: B7, fontSize: 12.5 }}>{tag.text}</Text>
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 }}>
           <Text numberOfLines={1} style={{ color: G, fontFamily: H, fontSize: 24 }}>{price}</Text>
@@ -152,8 +169,9 @@ export function FeedCard({ price, unit, eta, title, sub, pay, note, button, onPr
         </View>
         {eta ? <EtaBadge text={eta} /> : null}
       </View>
+      {net ? <Text style={{ color: INK, fontFamily: B7, fontSize: 15.5, marginTop: -4 }}>{net}</Text> : null}
       <View>
-        <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{title}</Text>
+        <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{title}</Text>
         {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13.5 }}>{sub}</Text> : null}
       </View>
       {pay || note ? (
@@ -381,12 +399,65 @@ export function TodayStrip({ label, total, unit, lines, white }: { label: string
 }
 
 /** One row of the profile's list. */
-export function Row({ title, value, onPress, danger, first }: { title: string; value?: string | null; onPress?: () => void; danger?: boolean; first?: boolean }) {
+export function Row({ title, value, onPress, danger, first, icon }: { icon?: IconName; title: string; value?: string | null; onPress?: () => void; danger?: boolean; first?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: first ? 0 : 1, borderTopColor: LINE, opacity: pressed ? 0.7 : 1 })}>
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: LINE, opacity: pressed ? 0.7 : 1 })}>
+      {icon ? <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: SOFT, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} color={danger ? RED : G} /></View> : null}
       <Text style={{ flex: 1, color: danger ? RED : INK, fontFamily: B6, fontSize: 16 }}>{title}</Text>
       {value ? <Text numberOfLines={1} style={{ color: MUTE, fontFamily: B5, fontSize: 14.5, maxWidth: '55%' }}>{value}</Text> : null}
       {onPress ? <Icon name="chev" size={18} color={MUTE} /> : null}
+    </Pressable>
+  );
+}
+
+/** A line with a switch: what it is, a word about it, on or off. `locked`: always on, and said so. */
+export function Toggle({ icon, title, sub, on, onChange, first, locked, busy }: { icon: IconName; title: string; sub?: string | null; on: boolean; onChange?: (v: boolean) => void; first?: boolean; locked?: boolean; busy?: boolean }) {
+  return (
+    <View style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: first ? 0 : 1, borderTopColor: LINE, paddingVertical: 8 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: on ? G : SOFT, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} color={on ? '#fff' : G} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{title}</Text>
+        {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13 }}>{sub}</Text> : null}
+      </View>
+      {busy ? <ActivityIndicator color={G} /> : locked ? <Icon name="lock" size={20} color={MUTE} /> : <Switch accessibilityLabel={title} value={on} onValueChange={onChange} disabled={!onChange} trackColor={{ true: G, false: '#C9D3CD' }} thumbColor="#fff" />}
+    </View>
+  );
+}
+
+/** The money of the last seven days as bars, today's one dark. A day is tapped to read its sum. */
+export function WeekBars({ days, ru, unit }: { days: { date: string; total: number }[]; ru: boolean; unit: string }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const max = Math.max(...days.map((d) => d.total), 1);
+  const names = ru ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] : ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
+  const at = picked ?? days.length - 1;
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 92 }}>
+        {days.map((d, i) => {
+          const on = i === at;
+          return (
+            <Pressable key={d.date} onPress={() => setPicked(i)} accessibilityRole="button" accessibilityLabel={`${d.date}: ${d.total}`} style={{ flex: 1, height: 92, justifyContent: 'flex-end', gap: 5 }}>
+              <View style={{ height: Math.max(6, Math.round((d.total / max) * 66)), borderRadius: 8, backgroundColor: on ? G : '#DCEAE1' }} />
+              <Text style={{ color: on ? INK : MUTE, fontFamily: on ? B7 : B5, fontSize: 12.5, textAlign: 'center' }}>{names[new Date(`${d.date}T12:00:00`).getDay()]}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {days[at] ? <Text style={{ color: MUTE, fontFamily: B6, fontSize: 13.5 }}>{`${days[at].date.slice(8)}.${days[at].date.slice(5, 7)} · ${String(Math.round(days[at].total)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} ${unit}`}</Text> : null}
+    </View>
+  );
+}
+
+/** The next order, taken while the current one is still going on. */
+export function NextBox({ label, price, title, sub, onPress }: { label: string; price?: string | null; title: string; sub?: string | null; onPress?: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => ({ backgroundColor: SOFT, borderWidth: 1.5, borderColor: G, borderRadius: 16, padding: 12, gap: 3, opacity: pressed ? 0.8 : 1 })}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}><Icon name="check" size={16} color={G} width={2.6} /><Text style={{ color: G, fontFamily: B7, fontSize: 12.5, letterSpacing: 0.3 }}>{label}</Text></View>
+        {price ? <Text style={{ color: G, fontFamily: B7, fontSize: 15.5 }}>{price}</Text> : null}
+      </View>
+      <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 15.5 }}>{title}</Text>
+      {sub ? <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13 }}>{sub}</Text> : null}
     </Pressable>
   );
 }

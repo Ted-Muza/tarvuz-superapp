@@ -1,120 +1,115 @@
-import { useCallback, useState } from 'react';
-import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { CourierBalanceCard } from '@/kuryer/components/CourierBits';
-import { Page } from '@/kuryer/pro-parts';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { TranslationKey, useLocale } from '@/go/lib/i18n';
 import { api, ApiError } from '@/kuryer/api';
-import { useLocale } from '@/go/lib/i18n';
-import { useTheme } from '@/go/lib/theme-context';
-import { Card, H, Press, Row, Txt } from '@/go/ui/kit';
+import { Page } from '@/kuryer/pro-parts';
+import { money } from '@/kuryer/steps';
+import { useL } from '@/l';
+import { Row, WeekBars } from '@/pro-kit';
+import { B5, B6, B7, Box, G, H, INK, LINE, MUTE, RED, Small } from '@/pro-look';
 
-interface EarningEntry {
-  id: string;
-  baseRate: string;
-  bonus: string;
-  penalty: string;
-  total: string;
-  createdAt: string;
-  delivery: { order: { branch: { name: string } } } | null;
-}
-interface EarningsSummary {
+type Summary = {
   today: number;
   thisWeek: number;
   thisMonth: number;
   deliveriesCount: number;
   last7Days: { date: string; total: number }[];
-  recent: EarningEntry[];
-}
+  recent: { id: string; bonus: string; penalty: string; total: string; createdAt: string; delivery: { order: { branch: { name: string } } } | null }[];
+};
+type Balance = { balance: number; blockBelow: number; blocked: boolean; entries: { id: string; amount: string; kind: string; createdAt: string }[] };
 
-/** app/courier/earnings/page.tsx — balance, today / week / month, the week's bars and the latest payouts. */
-export default function EarningsScreen() {
-  const { t, locale } = useLocale();
-  const { c } = useTheme();
-  const [summary, setSummary] = useState<EarningsSummary | null>(null);
+/** The courier's money: what he has made today, by days, this month; his balance with the service, and what changed it. */
+export default function Earnings() {
+  const L = useL();
+  const { locale, t } = useLocale();
+  const ru = locale === 'ru';
+  const SUM = t('common.sum');
+  const [sum, setSum] = useState<Summary | null>(null);
+  const [balance, setBalance] = useState<Balance | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [key, setKey] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
-      setKey((k) => k + 1);
       api
-        .get<EarningsSummary>('/couriers/me/earnings')
-        .then(setSummary)
-        .catch((e) => setError(e instanceof ApiError ? e.message : t('earnings.loadError')));
-    }, [t]),
+        .get<Summary>('/couriers/me/earnings')
+        .then((x) => {
+          setSum(x);
+          setError(null);
+        })
+        .catch((e) => setError(e instanceof ApiError ? e.message : L('Internetni tekshiring', 'Проверьте интернет')));
+      api.get<Balance>('/couriers/me/balance').then(setBalance).catch(() => undefined);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [locale]),
   );
 
-  const max = summary ? Math.max(...summary.last7Days.map((d) => d.total), 1) : 1;
+  const when = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const head = (text: string) => <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4, marginTop: 4 }}>{text}</Text>;
+  const line = (key: string, i: number, title: string, sub: string, amount: number) => (
+    <View key={key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 11, borderTopWidth: i ? 1 : 0, borderTopColor: LINE }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{title}</Text>
+        <Small>{sub}</Small>
+      </View>
+      <Text style={{ color: amount < 0 ? RED : G, fontFamily: B7, fontSize: 16 }}>{`${amount > 0 ? '+' : ''}${money(amount)}`}</Text>
+    </View>
+  );
 
   return (
-    <Page title={t('earnings.title')}>
-        {error && !summary ? (
-          <Txt>{error}</Txt>
-        ) : !summary ? (
-          <Txt muted style={{ fontSize: 13 }}>{t('auth.loading')}</Txt>
-        ) : (
-          <>
-            <CourierBalanceCard withHistory refreshKey={key} />
-<Press onPress={() => router.push('/pro/courier/history')} style={{ padding: 14, borderRadius: 14, marginBottom: 12, backgroundColor: c.card, borderWidth: 1, borderColor: c.line, alignItems: 'center' }}>
-  <Txt weight={800}>📜 {locale === 'uz' ? 'Buyurtmalar tarixi' : 'История заказов'}</Txt>
-</Press>
-<Press onPress={() => router.push('/pro/courier/work')} style={{ padding: 14, borderRadius: 14, marginBottom: 12, backgroundColor: c.crust, alignItems: 'center' }}>
-<Txt weight={800} style={{ color: '#fff' }}>{locale === 'uz' ? 'Mening ishim: hisobot, reyting, testlar, rasmlar' : 'Моя работа: отчёт, рейтинг, тесты, фото'}</Txt>
-</Press>
-            <Card style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              {[
-                [t('earnings.today'), summary.today],
-                [t('earnings.thisWeek'), summary.thisWeek],
-                [t('earnings.thisMonth'), summary.thisMonth],
-              ].map(([label, value]) => (
-                <View key={String(label)} style={{ alignItems: 'center' }}>
-                  <Txt muted style={{ fontSize: 12 }}>{label}</Txt>
-                  <Txt weight={700} style={{ fontSize: 18 }}>{value}</Txt>
+    <Page title={L('Daromadim', 'Мой заработок')}>
+      <View style={{ gap: 12 }}>
+        {error && !sum ? <Text style={{ color: RED, fontFamily: B6, fontSize: 15 }}>{error}</Text> : null}
+        {!sum && !error ? <ActivityIndicator color={G} style={{ marginTop: 40 }} /> : null}
+        {sum && (
+          <Box style={{ gap: 12, borderRadius: 20 }}>
+            <View>
+              <Text style={{ color: MUTE, fontFamily: B7, fontSize: 12, letterSpacing: 0.4 }}>{L('BUGUN', 'СЕГОДНЯ')}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                <Text style={{ color: G, fontFamily: H, fontSize: 34 }}>{money(sum.today)}</Text>
+                <Text style={{ color: G, fontFamily: B7, fontSize: 17 }}>{SUM}</Text>
+              </View>
+            </View>
+            <WeekBars days={sum.last7Days} ru={ru} unit={SUM} />
+            <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
+              {([[L('Hafta', 'Неделя'), money(sum.thisWeek)], [L('Oy', 'Месяц'), money(sum.thisMonth)], [L('Yetkazildi', 'Доставок'), String(sum.deliveriesCount)]] as const).map(([a, b]) => (
+                <View key={a} style={{ flex: 1 }}>
+                  <Small>{a}</Small>
+                  <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{b}</Text>
                 </View>
               ))}
-            </Card>
-            <Txt muted style={{ textAlign: 'center', marginTop: -4, marginBottom: 12, fontSize: 13 }}>
-              {summary.deliveriesCount} {t('earnings.deliveries')}
-            </Txt>
-
-            <Card>
-              <H style={{ fontSize: 16, marginBottom: 12 }}>{t('earnings.weekChart')}</H>
-              {summary.last7Days.every((d) => d.total === 0) ? (
-                <Txt muted style={{ textAlign: 'center', fontSize: 13 }}>{t('earnings.weekChartEmpty')}</Txt>
-              ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 120 }}>
-                  {summary.last7Days.map((d) => (
-                    <View key={d.date} style={{ flex: 1, alignItems: 'center' }}>
-                      <View style={{ width: '100%', maxWidth: 30, height: Math.max((d.total / max) * 90, d.total > 0 ? 3 : 0), backgroundColor: c.crust, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
-                      <Txt muted style={{ fontSize: 12, marginTop: 4 }}>{d.date.slice(5)}</Txt>
-                    </View>
-                  ))}
-                </View>
-              )}
-            </Card>
-
-            <H style={{ fontSize: 16, marginTop: 6, marginBottom: 12 }}>{t('earnings.recent')}</H>
-            {summary.recent.length === 0 && <Txt muted style={{ fontSize: 13 }}>{t('earnings.empty')}</Txt>}
-            {summary.recent.map((entry) => (
-              <Card key={entry.id}>
-                <Row>
-                  <Txt style={{ flexShrink: 1 }}>{entry.delivery?.order.branch.name ?? '—'}</Txt>
-                  <Txt weight={700}>
-                    {entry.total} {t('common.sum')}
-                  </Txt>
-                </Row>
-                <Txt muted style={{ fontSize: 12, marginTop: 4 }}>{new Date(entry.createdAt).toLocaleString(locale === 'uz' ? 'uz-UZ' : 'ru-RU')}</Txt>
-                {(Number(entry.bonus) > 0 || Number(entry.penalty) > 0) && (
-                  <Txt muted style={{ fontSize: 12, marginTop: 4 }}>
-                    {t('earnings.base')}: {entry.baseRate}
-                    {Number(entry.bonus) > 0 && ` · ${t('earnings.bonus')}: +${entry.bonus}`}
-                    {Number(entry.penalty) > 0 && ` · ${t('earnings.penalty')}: -${entry.penalty}`}
-                  </Txt>
-                )}
-              </Card>
-            ))}
-          </>
+            </View>
+          </Box>
         )}
+        {balance && (
+          <Box style={{ gap: 4, borderRadius: 20, borderWidth: balance.blocked ? 2 : 0, borderColor: RED }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+              <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{L('Balans', 'Баланс')}</Text>
+              <Text style={{ color: balance.balance < 0 ? RED : INK, fontFamily: B7, fontSize: 20 }}>{`${money(balance.balance)} ${SUM}`}</Text>
+            </View>
+            <Text style={{ color: balance.blocked ? RED : MUTE, fontFamily: balance.blocked ? B7 : B5, fontSize: 13.5 }}>{balance.blocked ? t('balance.blocked').replace('{limit}', money(balance.blockBelow)) : t('balance.hint')}</Text>
+          </Box>
+        )}
+        <Box style={{ paddingVertical: 4, borderRadius: 20 }}>
+          <Row first icon="clock" title={L('Buyurtmalar tarixi', 'История заказов')} onPress={() => router.push('/pro/courier/history')} />
+          <Row icon="star" title={L('Hisobot, reyting, testlar', 'Отчёт, рейтинг, тесты')} onPress={() => router.push('/pro/courier/work')} />
+        </Box>
+        {!!sum?.recent.length && head(L('OXIRGI HISOBLASHLAR', 'ПОСЛЕДНИЕ НАЧИСЛЕНИЯ'))}
+        {!!sum?.recent.length && (
+          <Box style={{ paddingVertical: 4, borderRadius: 20 }}>
+            {sum.recent.map((e, i) =>
+              line(
+                e.id,
+                i,
+                e.delivery?.order.branch.name ?? L('Hisoblash', 'Начисление'),
+                [when(e.createdAt), Number(e.bonus) > 0 ? `${t('earnings.bonus')} +${money(e.bonus)}` : null, Number(e.penalty) > 0 ? `${t('earnings.penalty')} −${money(e.penalty)}` : null].filter(Boolean).join(' · '),
+                Number(e.total),
+              ),
+            )}
+          </Box>
+        )}
+        {!!balance?.entries.length && head(L('BALANS AMALLARI', 'ОПЕРАЦИИ ПО БАЛАНСУ'))}
+        {!!balance?.entries.length && <Box style={{ paddingVertical: 4, borderRadius: 20 }}>{balance.entries.map((e, i) => line(e.id, i, t(`balance.kind.${e.kind}` as TranslationKey), when(e.createdAt), Number(e.amount)))}</Box>}
+      </View>
     </Page>
   );
 }

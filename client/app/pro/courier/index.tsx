@@ -47,8 +47,9 @@ import { useL } from '@/l';
 import { AMBER_BG, AMBER_INK, B5, B6, B7, BG, Box, Btn, G, GD, H, INK, LINE, MUTE, RED, Slide, Small, SOFT } from '@/pro-look';
 import { NavPoint, openExternalNav } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
-import { driverToken, NavRoute } from '@/taxiDriver';
-import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, Icon, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useStayAwake, useWorkBack } from '@/pro-kit';
+import { pauseTaxi, resumeTaxi } from '@/both';
+import { NavRoute, TaxiError } from '@/taxiDriver';
+import { BottomSheet, CountBtn, Empty, EtaBadge, FeedCard, Icon, LineBar, OrderPlate, PayBadge, Place, Row, SkipPill, Steps, TabBar, TabItem, Tile, TodayStrip, useStayAwake, useWorkBack, WeekBars } from '@/pro-kit';
 
 type Tab = 'map' | 'air' | 'orders' | 'profile';
 /** Bo‘ka: where the map opens until the phone knows where it is. */
@@ -93,7 +94,7 @@ export default function CourierHome() {
   const nav = useNavChoice();
   const config = usePublicConfig();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ order?: string }>();
+  const params = useLocalSearchParams<{ order?: string; from?: string }>();
 
   const [offers, setOffers] = useState<Offer[]>([]);
   const [deliveries, setDeliveries] = useState<OpenDelivery[] | null>(null);
@@ -116,7 +117,7 @@ export default function CourierHome() {
   const [past, setPast] = useState<Past[] | null>(null);
   /** how much of the map the sheet covers */
   const [sheetH, setSheetH] = useState(300);
-  const [alsoDriver, setAlsoDriver] = useState(false);
+  const [week, setWeek] = useState<{ date: string; total: number }[] | null>(null);
   const [today, setToday] = useState<Today | null>(null);
   const [balance, setBalance] = useState<Balance | null>(null);
   const [settings, setSettings] = useState<Settings>({});
@@ -157,7 +158,7 @@ export default function CourierHome() {
   // ── what the server says ────────────────────────────────────────────────────────────────────────────────────────
 
   const loadDay = useCallback(() => {
-    api.get<Today>('/couriers/me/earnings').then(setToday).catch(() => undefined);
+    api.get<Today & { last7Days?: { date: string; total: number }[] }>('/couriers/me/earnings').then((x) => { setToday(x); setWeek(x.last7Days ?? null); }).catch(() => undefined);
     api.get<Balance>('/couriers/me/balance').then(setBalance).catch(() => undefined);
   }, []);
 
@@ -490,6 +491,15 @@ export default function CourierHome() {
   const respond = (offer: Offer, accept: boolean) =>
     act(`${accept ? 'take' : 'refuse'}:${offer.id}`, async () => {
       const orderId = offer.delivery.order.id;
+      if (accept) {
+        // a person who drives a taxi too: no passenger is offered to him while he carries this order
+        try {
+          await pauseTaxi();
+        } catch (e) {
+          if (e instanceof TaxiError && e.message === 'TAXI_ORDER') return setError(L('Sizda taksi buyurtmasi bor: avval uni yakunlang.', 'У вас заказ такси: сначала закончите его.'));
+          throw e;
+        }
+      }
       try {
         // the shift's service must not ring "an order was given to you" for an order he is taking himself
         if (accept) await willTake(orderId, shopOf(offer.delivery.order).name).catch(() => undefined);
@@ -530,13 +540,27 @@ export default function CourierHome() {
     if (phone) Linking.openURL(`tel:${phone}`).catch(() => undefined);
   };
 
-  useEffect(() => {
-    driverToken().then((x) => setAlsoDriver(!!x)).catch(() => undefined);
-  }, []);
   // what he has finished today, for "my orders": asked when he looks there
   useEffect(() => {
     if (tab === 'orders') api.get<Past[]>('/couriers/me/history?limit=30').then(setPast).catch(() => undefined);
   }, [tab, today?.deliveriesToday]);
+  // Nothing is left to deliver: the taxi offers passengers again. Opened from the taxi's screen, this one gives way to it.
+  const idle = !!deliveries && !deliveries.length && !selected && !done && !ended && !mine && !busy;
+  const fromTaxi = params.from === 'taxi';
+  useEffect(() => {
+    if (!idle) return;
+    const timer = setTimeout(() => {
+      resumeTaxi().catch(() => undefined);
+      if (!fromTaxi || tab !== 'map') return;
+      if (router.canGoBack()) router.back();
+      else router.replace('/pro/taxi');
+    }, 3500); // the list and the offers have been asked at least once by then
+    return () => clearTimeout(timer);
+  }, [idle, fromTaxi, tab]);
+  // an order the office put on him counts too: the taxi is told he is busy
+  useEffect(() => {
+    if (selected) pauseTaxi().catch(() => undefined);
+  }, [selected]);
   useWorkBack(tab === 'map', () => setTab('map'), () => {
     if (chat) setChat(false);
     else if (navOpen) setNavOpen(false);
@@ -1069,7 +1093,7 @@ export default function CourierHome() {
         <View style={{ flex: 1 }}>
           <WebMap style={{ flex: 1, borderRadius: 0 }} state={{ markers: here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'pro', label: 'bike' }] : [], center: BOKA_CENTER, zoom: 14, top: insets.top + 76, bottom: sheetH }} />
           <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
-            <LineBar online={isOnline} status={isOnline ? L('Liniyada', 'На линии') : L('Liniyada emas', 'Не на линии')} title={isOnline ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={shift.toggling} onPress={shift.toggle} />
+            <LineBar online={isOnline} status={isOnline ? `${L('Liniyada', 'На линии')}${today ? ` · ${hoursText(today.hoursOnlineToday)}` : ''}` : L('Liniyada emas', 'Не на линии')} title={isOnline ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} busy={shift.toggling} onPress={shift.toggle} />
             {warnings}
             {shift.error || error ? (
               <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 10, gap: 4 }}>
@@ -1179,8 +1203,8 @@ export default function CourierHome() {
               </Box>
             )}
             <Box style={{ paddingVertical: 4 }}>
-              <Row first title={L('Buyurtmalar tarixi', 'История заказов')} onPress={() => router.push('/pro/courier/history')} />
-              <Row title={L('Yetkazishlar', 'Доставки')} onPress={() => router.push('/pro/courier/deliveries')} />
+              <Row first icon="clock" title={L('Buyurtmalar tarixi', 'История заказов')} onPress={() => router.push('/pro/courier/history')} />
+              <Row icon="box" title={L('Yetkazishlar', 'Доставки')} onPress={() => router.push('/pro/courier/deliveries')} />
             </Box>
           </>,
         )}
@@ -1212,6 +1236,7 @@ export default function CourierHome() {
                   <Text style={{ color: G, fontFamily: H, fontSize: 30 }}>{today ? money(today.today) : '—'}</Text>
                   <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{unit0}</Text>
                 </View>
+                {week && <WeekBars days={week} ru={ru} unit={unit0} />}
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Yetkazildi', 'Доставок')}</Small><Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>{today?.deliveriesToday ?? '—'}</Text></View>
                   <View style={{ flex: 1, backgroundColor: BG, borderRadius: 14, padding: 12 }}><Small>{L('Balans', 'Баланс')}</Small><Text style={{ color: balance?.blocked ? RED : INK, fontFamily: B7, fontSize: 19 }}>{balance ? money(balance.balance) : '—'}</Text></View>
@@ -1220,11 +1245,11 @@ export default function CourierHome() {
             </Pressable>
             {warnings}
             <Box style={{ paddingVertical: 4 }}>
-              <Row first title={L('Profil va transport', 'Профиль и транспорт')} onPress={() => router.push('/pro/courier/profile')} />
-              <Row title={L('Mening ishim: hisobot, reyting', 'Моя работа: отчёт, рейтинг')} onPress={() => router.push('/pro/courier/work')} />
-              <Row title={L('Ish rejimi', 'Режим работы')} value={alsoDriver ? L('Taksiga o‘tish', 'Перейти в такси') : L('Haydovchi sifatida kirish', 'Войти и как водитель')} onPress={() => (alsoDriver ? router.replace('/pro/taxi') : router.replace({ pathname: '/pro/enter', params: { add: '1' } }))} />
-              <Row title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
-              {!!config?.supportPhone && <Row title={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} onPress={() => call(config.supportPhone)} />}
+              <Row first icon="user" title={L('Profil va transport', 'Профиль и транспорт')} onPress={() => router.push('/pro/courier/profile')} />
+              <Row icon="star" title={L('Mening ishim: hisobot, reyting', 'Моя работа: отчёт, рейтинг')} onPress={() => router.push('/pro/courier/work')} />
+              <Row icon="swap" title={L('Ish rejimi', 'Режим работы')} value={L('Kuryer', 'Курьер')} onPress={() => router.replace({ pathname: '/pro/enter', params: { choose: '1' } })} />
+              <Row icon="globe" title={L('Til', 'Язык')} value={ru ? 'Русский' : 'O‘zbekcha'} onPress={() => setLocale(ru ? 'uz' : 'ru')} />
+              {!!config?.supportPhone && <Row icon="help" title={L('Dispetcherga qo‘ng‘iroq', 'Позвонить диспетчеру')} onPress={() => call(config.supportPhone)} />}
             </Box>
             <NavChoice nav={nav} ru={ru} L={L} autoText={L('Buyurtma qabul qilinganda va olinganda o‘zi ochilsin', 'Открывать самому, когда заказ принят и когда он забран')} />
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 11, textAlign: 'center', marginTop: 'auto' }}>{`Tarvuz Pro ${PRO_BUILD}`}</Text>

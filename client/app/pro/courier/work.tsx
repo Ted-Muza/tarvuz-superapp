@@ -43,7 +43,7 @@ interface VehicleStatus { weekKey: string; vehicle: string; required: string[]; 
 function ymd(d: Date) {
   return new Date(d.getTime() + 5 * 3600000).toISOString().slice(0, 10);
 }
-const money = (n: number) => Math.round(n).toLocaleString('ru-RU');
+const money = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /** app/work.tsx — "My work": report (orders, money, minutes), rating, tests, the weekly photos of the transport. */
 export default function WorkScreen() {
@@ -135,7 +135,7 @@ function ReportSection({ L }: { L: LFn }) {
           {data.deliveries.map((d) => (
             <Card key={d.orderId}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Txt weight={800}>{'#' + (d.orderNumber ?? '—')}</Txt>
+                <Txt weight={800}>{'№ ' + (d.orderNumber ?? '—')}</Txt>
                 <Txt weight={800}>{money(d.earned)}</Txt>
               </View>
               <Txt style={{ fontSize: 13, marginTop: 4 }}>
@@ -145,8 +145,8 @@ function ReportSection({ L }: { L: LFn }) {
               <Txt muted style={{ fontSize: 12, marginTop: 4 }}>
                 {(d.payment === 'CASH' ? L('Наличные', 'Naqd') : L('Онлайн', 'Onlayn')) +
                   (d.minutesTotal != null ? ' · ' + d.minutesTotal + ' ' + L('мин', 'daq') : '') +
-                  (d.distanceKm != null ? ' · ' + d.distanceKm + ' km' : '') +
-                  ' · ' + new Date(d.deliveredAt).toLocaleString()}
+                  (d.distanceKm != null ? ' · ' + String(d.distanceKm).replace('.', ',') + ' ' + L('км', 'km') : '') +
+                  ' · ' + new Date(d.deliveredAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
               </Txt>
             </Card>
           ))}
@@ -237,7 +237,7 @@ function TestsSection({ L }: { L: LFn }) {
   if (active && result) {
     return (
       <Card style={{ alignItems: 'center' }}>
-        <H style={{ fontSize: 22 }}>{result.passed ? L('Тест сдан ✅', "Test topshirildi ✅") : L('Тест не сдан', "Test o'tilmadi")}</H>
+        <H style={{ fontSize: 22 }}>{result.passed ? L('Тест сдан', "Test topshirildi") : L('Тест не сдан', "Test o'tilmadi")}</H>
         <Txt style={{ marginTop: 8 }}>{result.score + '% (' + result.correct + '/' + result.total + ') · ' + L('проходной', "o'tish") + ' ' + result.passPercent + '%'}</Txt>
         <PrimaryButton title={L('К списку тестов', "Testlar ro'yxatiga")} onPress={() => { setActive(null); setResult(null); }} style={{ marginTop: 14 }} />
       </Card>
@@ -357,7 +357,7 @@ function PhotosSection({ L }: { L: LFn }) {
       <Card>
         <Txt weight={800}>{L('Фото транспорта на этой неделе', 'Shu haftaning transport rasmlari') + ' (' + st.weekKey + ')'}</Txt>
         <Txt muted style={{ fontSize: 13, marginTop: 4 }}>
-          {status === 'APPROVED' ? L('Принято ✅', 'Qabul qilindi ✅') : status === 'PENDING' ? L('Отправлено, ждёт проверки', 'Yuborildi, tekshirilmoqda') : status === 'REJECTED' ? L('Отклонено: ', 'Rad etildi: ') + (st.check?.note ?? '') : L('Ещё не отправлено', 'Hali yuborilmagan')}
+          {status === 'APPROVED' ? L('Принято', 'Qabul qilindi') : status === 'PENDING' ? L('Отправлено, ждёт проверки', 'Yuborildi, tekshirilmoqda') : status === 'REJECTED' ? L('Отклонено: ', 'Rad etildi: ') + (st.check?.note ?? '') : L('Ещё не отправлено', 'Hali yuborilmagan')}
         </Txt>
       </Card>
       {status !== 'APPROVED' && status !== 'PENDING' && (

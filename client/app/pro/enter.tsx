@@ -1,7 +1,8 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '@/go/lib/auth-context';
 import { useLocale } from '@/go/lib/i18n';
 import { PaletteOverride } from '@/go/lib/theme-context';
 import { api as courierApi, ApiError, clearToken as clearCourierToken, getToken as courierToken, setToken as setCourierToken } from '@/kuryer/api';
@@ -13,6 +14,7 @@ import { B5, B6, B7, BG, G, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
 import { driverLogout, driverToken, TaxiError, taxiDriver } from '@/taxiDriver';
 
 type Roles = { driver: boolean; courier: boolean };
+type Work = 'driver' | 'courier' | 'exec';
 
 /**
  * The one way into Tarvuz Pro for a taxi driver and a courier: the phone number and the password the administrator gave.
@@ -24,7 +26,14 @@ export default function Enter() {
   const { locale, setLocale } = useLocale();
   const insets = useSafeAreaInsets();
   /** opened from the profile to sign in as the second one of the two (a driver who is also a courier): the first stays signed in */
-  const adding = useLocalSearchParams<{ add?: string }>().add === '1';
+  const query = useLocalSearchParams<{ add?: string; choose?: string }>();
+  const [adding, setAdding] = useState(query.add === '1');
+  /** opened to choose another work: nobody is sent anywhere by himself */
+  const choosing = query.choose === '1';
+  /** cargo, masters, machinery: the account of Tarvuz itself, by an SMS code */
+  const { client, loading: clientLoading } = useAuth();
+  /** a taxi driver may take deliveries only when the administrator allows it (null: not known) */
+  const [allowed, setAllowed] = useState<boolean | null>(null);
   const [roles, setRoles] = useState<Roles | null>(null);
   const [form, setForm] = useState(false);
   const [phone, setPhone] = useState('');
@@ -34,23 +43,26 @@ export default function Enter() {
   const [applying, setApplying] = useState(false);
   const [shown, setShown] = useState(false);
 
-  const go = (r: 'driver' | 'courier') => router.replace(r === 'driver' ? '/pro/taxi' : '/pro/courier');
+  const go = (r: Work) => router.replace(r === 'driver' ? '/pro/taxi' : r === 'courier' ? '/pro/courier' : { pathname: '/pro', params: { exec: '1' } });
 
   useFocusEffect(
     useCallback(() => {
+      if (clientLoading) return;
       let gone = false;
       (async () => {
         const found: Roles = { driver: !!(await driverToken().catch(() => null)), courier: !!courierToken() };
+        if (found.driver && found.courier) taxiDriver.me().then((m) => !gone && setAllowed(m.courierAccess ?? null)).catch(() => undefined);
         if (gone) return;
         setRoles(found);
-        setForm(adding || (!found.driver && !found.courier));
+        setForm(adding || (!found.driver && !found.courier && !client));
         // with one role there is nothing to choose: straight to the work
-        if (!adding && found.driver !== found.courier) go(found.driver ? 'driver' : 'courier');
+        const works: Work[] = [...(found.driver ? ['driver' as const] : []), ...(found.courier ? ['courier' as const] : []), ...(client ? ['exec' as const] : [])];
+        if (!adding && !choosing && works.length === 1) go(works[0]);
       })();
       return () => {
         gone = true;
       };
-    }, [adding]), // eslint-disable-line react-hooks/exhaustive-deps
+    }, [adding, choosing, client, clientLoading]), // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // "998" is the country code only when the whole number was typed with it: numbers like 99 812 34 56 begin with the same digits
@@ -87,7 +99,8 @@ export default function Enter() {
       const both: Roles = { driver: roles.driver || fresh.driver, courier: roles.courier || fresh.courier };
       if (both.driver && both.courier) {
         setPassword('');
-        return go(roles.driver ? 'courier' : 'driver');
+        // a driver goes back to his own screen: deliveries come to him there, when he turns them on
+        return go('driver');
       }
       return setError(roles.driver ? L('Bu raqam bilan kuryer topilmadi', 'Курьер с таким номером и паролем не найден') : L('Bu raqam bilan haydovchi topilmadi', 'Водитель с таким номером и паролем не найден'));
     }
@@ -110,7 +123,7 @@ export default function Enter() {
     );
   if (!roles) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center' }}>{head}<ActivityIndicator color={G} /></View>;
 
-  const any = roles.driver || roles.courier;
+  const any = roles.driver || roles.courier || !!client;
   const lang = (
     <View style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 12, padding: 3 }}>
       {(['ru', 'uz'] as const).map((l) => (
@@ -120,7 +133,7 @@ export default function Enter() {
       ))}
     </View>
   );
-  const role = (r: 'driver' | 'courier', title: string, sub: string, icon: IconName) => (
+  const role = (r: Work, title: string, sub: string, icon: IconName) => (
     <Pressable key={r} onPress={() => go(r)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#fff', borderRadius: 20, padding: 16, opacity: pressed ? 0.85 : 1 })}>
       <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={28} color="#fff" /></View>
       <View style={{ flex: 1 }}>
@@ -150,8 +163,16 @@ export default function Enter() {
             <Text style={{ color: INK, fontFamily: H, fontSize: 24, marginTop: 18 }}>{L('Ish rejimi', 'Режим работы')}</Text>
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -8 }}>{L('Qaysi ishni boshlaysiz?', 'С чем работаете сейчас?')}</Text>
             {roles.driver && role('driver', L('Taksi haydovchisi', 'Водитель такси'), 'Tarvuz Taxi', 'car')}
-            {roles.courier && role('courier', L('Kuryer', 'Курьер'), 'Tarvuz Go', 'bag')}
-            <Pressable onPress={() => setForm(true)} accessibilityRole="button" style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>
+            {roles.courier && allowed !== false && role('courier', L('Kuryer', 'Курьер'), 'Tarvuz Go', 'bag')}
+            {roles.courier && allowed === false && <Text style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{L('Yetkazib berishni haydovchiga administrator ochadi.', 'Доставку водителю открывает администратор.')}</Text>}
+            {!!client && role('exec', L('Yuk, usta, texnika', 'Грузовые, мастера, техника'), L('Arizalar va o‘z e’lonlaringiz', 'Заявки и ваша техника'), 'truck')}
+            {(!roles.driver || !roles.courier) && (
+              <Pressable onPress={() => { setAdding(roles.driver || roles.courier); setForm(true); }} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#B4C3BA', padding: 16, opacity: pressed ? 0.8 : 1 })}>
+                <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: SOFT, alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" size={26} color={G} /></View>
+                <Text style={{ flex: 1, color: G, fontFamily: B7, fontSize: 16 }}>{roles.driver ? L('Kuryer sifatida ham kirish', 'Войти и как курьер') : roles.courier ? L('Haydovchi sifatida ham kirish', 'Войти и как водитель') : L('Haydovchi yoki kuryer sifatida kirish', 'Войти как водитель или курьер')}</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={() => { setAdding(false); setForm(true); }} accessibilityRole="button" style={{ height: 52, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{L('Boshqa raqam bilan kirish', 'Войти под другим номером')}</Text>
             </Pressable>
           </>
@@ -179,7 +200,7 @@ export default function Enter() {
             </Pressable>
             <Text style={{ color: MUTE, fontFamily: B5, fontSize: 13.5, textAlign: 'center' }}>{L('Parolni unutdingizmi? Dispetcherga murojaat qiling', 'Забыли пароль? Обратитесь к диспетчеру')}</Text>
             {any && (
-              <Pressable onPress={() => (adding && roles.driver !== roles.courier ? go(roles.driver ? 'driver' : 'courier') : setForm(false))} accessibilityRole="button" style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <Pressable onPress={() => (query.add === '1' && roles.driver !== roles.courier ? go(roles.driver ? 'driver' : 'courier') : (setAdding(false), setForm(false)))} accessibilityRole="button" style={{ height: 48, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: G, fontFamily: B7, fontSize: 15 }}>{L('Orqaga', 'Назад')}</Text>
               </Pressable>
             )}
@@ -192,6 +213,18 @@ export default function Enter() {
           {(!any || form) && <Pressable onPress={() => setApplying(true)} accessibilityRole="button" style={({ pressed }) => ({ height: 56, borderRadius: 18, borderWidth: 2, borderColor: G, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
             <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{L('Kuryer bo‘lish uchun ariza', 'Заявка: стать курьером')}</Text>
           </Pressable>}
+          {(!any || form) && (
+            <Pressable onPress={() => Linking.openURL('tel:1057').catch(() => undefined)} accessibilityRole="button" style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: G, fontFamily: B7, fontSize: 14.5 }}>{L('Taksi haydovchisi bo‘lish: 1057', 'Стать водителем такси: 1057')}</Text>
+            </Pressable>
+          )}
+          {!client && (
+            <Pressable onPress={() => router.push({ pathname: '/pro', params: { exec: '1' } })} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, backgroundColor: '#fff', paddingHorizontal: 16, opacity: pressed ? 0.85 : 1 })}>
+              <Icon name="truck" size={24} color={G} />
+              <Text style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 15 }}>{L('Yuk tashish, usta, texnika', 'Грузоперевозки, мастера, техника')}</Text>
+              <Icon name="chev" size={18} color={MUTE} />
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -24,6 +24,8 @@ export interface MapState {
   markers: MapMarker[];
   /** a line through these points (the courier's way) */
   route?: [number, number][];
+  /** a second, dotted line: from the end of this order to the next one */
+  then?: [number, number][];
   /** where the map opens when there are no markers */
   center?: [number, number];
   zoom?: number;
@@ -126,12 +128,13 @@ if(window.protomapsL){try{protomapsL.leafletLayer({url:'${OUR_MAP_URL}',flavor:'
 var PIN='<img class="tz-pin" src="https://app.tarvuzgo.uz/brand/tarvuz-icon.png" alt="">';
 var PRO={bike:['#0F4D2E','M6 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15h5l3-6h-3m3 0 4 6m-4-9h2.5'],car:['#0F4D2E','M5.5 17v2m13-2v2M4 17h16v-4.5l-2-5.5H6l-2 5.5V17Zm0-4.5h16M7.5 14.75h.01m9 0h.01'],bag:['#0A3520','M6 8.5h12l1 11.5H5L6 8.5Zm3 0V7a3 3 0 0 1 6 0v1.5'],user:['#0A3520','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 8.5a7.5 7.5 0 0 1 15 0'],drop:['#D62839','M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z']};
 function icon(m){
+  if(m.kind==='pro'&&m.label==='next')return L.divIcon({className:'',html:'<div class="tz-pro" style="background:#fff;border-color:#5F9A7A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F4D2E" stroke-width="2" stroke-linecap="round"><path d="'+PRO.user[1]+'"/></svg></div>',iconSize:[42,42],iconAnchor:[21,21]});
   if(m.kind==='pro'){var q=PRO[m.label]||PRO.drop,me=m.label==='bike'||m.label==='car';return L.divIcon({className:'',html:'<div class="tz-pro" style="background:'+q[0]+(me?';box-shadow:0 0 0 9px rgba(15,77,46,.2),0 3px 10px rgba(0,0,0,.3)':'')+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+q[1]+'"/></svg></div>',iconSize:[42,42],iconAnchor:[21,21]});}
   if(!m.kind||m.kind==='pin')return L.divIcon({className:'',html:PIN,iconSize:[44,44],iconAnchor:[22,42]});
   if(m.kind==='courier'){var inner=m.label&&/^https?:/.test(m.label)?'<img src="'+m.label+'">':(m.label||'🛵');return L.divIcon({className:'',html:'<div class="tz-courier">'+inner+'</div>',iconSize:[38,38],iconAnchor:[19,19]});}
   return L.divIcon({className:'',html:'<div class="tz-'+m.kind+'">'+(m.label||(m.kind==='shop'?'🍽':''))+'</div>',iconSize:[30,30],iconAnchor:[15,15]});
 }
-var markers={},line=null,fitKey='',lastFocus=null;
+var markers={},line=null,then=null,fitKey='',lastFocus=null;
 window.applyState=function(s){
   var seen={};
   (s.markers||[]).forEach(function(m){
@@ -143,6 +146,8 @@ window.applyState=function(s){
   });
   Object.keys(markers).forEach(function(id){if(!seen[id]){map.removeLayer(markers[id]);delete markers[id];}});
   if(line){map.removeLayer(line);line=null;}
+  if(then){map.removeLayer(then);then=null;}
+  if(s.then&&s.then.length>1)then=L.polyline(s.then,{color:'#5F9A7A',weight:5,dashArray:'1 10',lineCap:'round'}).addTo(map);
   if(s.route&&s.route.length>1)line=L.polyline(s.route,s.follow?{color:'#0F4D2E',weight:6,opacity:.85}:{color:'#0a4f3c',weight:4,opacity:.7,dashArray:'6 8'}).addTo(map);
   var pts=(s.markers||[]).map(function(m){return [m.lat,m.lng];});
   var top=s.top||0,bot=s.bottom||0;

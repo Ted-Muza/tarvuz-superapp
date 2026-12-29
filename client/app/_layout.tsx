@@ -1,5 +1,6 @@
 import { Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import { Unbounded_400Regular, Unbounded_600SemiBold, Unbounded_800ExtraBold, useFonts } from '@expo-google-fonts/unbounded';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -80,6 +81,12 @@ function Shell() {
 export default function RootLayout() {
   const [storageReady, setStorageReady] = useState(false);
   const [fontsReady] = useFonts({
+    // the executors' screens are set in Inter in both apps (src/pro-look.tsx)
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_800ExtraBold,
     Unbounded_400Regular,
     Unbounded_600SemiBold,
     Unbounded_800ExtraBold,
