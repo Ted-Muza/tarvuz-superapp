@@ -69,6 +69,7 @@ function Shell() {
         <Stack.Screen name="pro/listing-new" options={{ title: '' }} />
         <Stack.Screen name="pro/meter" options={{ title: '' }} />
         <Stack.Screen name="pro/taxi" options={{ title: '' }} />
+        <Stack.Screen name="pro/enter" options={{ headerShown: false }} />
         <Stack.Screen name="pro/courier" options={{ headerShown: false }} />
       </Stack>
     </>

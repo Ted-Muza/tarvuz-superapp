@@ -1,6 +1,6 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Location from 'expo-location';
-import { Stack, useFocusEffect } from 'expo-router';
+import { Redirect, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Alert, Animated, Linking, Pressable, ScrollView, Switch, Text, Vibration, View } from 'react-native';
@@ -11,7 +11,7 @@ import { activeTimeSurcharges, BOKA, calculate, calculateContinuation, measure, 
 import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, NavPoint, openExternalNav, setNavApp, setNavAuto } from '@/taxi-meter/extnav';
 import Navigator from '@/taxi-meter/Navigator';
 import { askNotify, notifyOrder } from '@/taxi-meter/notify';
-import { PRO_BUILD } from '@/config';
+import { IS_PRO, PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
 import { DriverOrder, DriverState, driverLogout, driverToken, NavRoute, TaxiError, taxiDriver } from '@/taxiDriver';
@@ -373,6 +373,9 @@ export default function TaxiDriver() {
   const err = error ? <Text style={{ color: RED, fontFamily: B6, fontSize: 14 }}>{error}</Text> : null;
 
   if (signed === null) return <View style={{ flex: 1, backgroundColor: BG, justifyContent: 'center' }}>{title}<ActivityIndicator color={G} /></View>;
+
+  // in Tarvuz Pro a driver and a courier sign in on one screen (app/pro/enter.tsx)
+  if (!signed && IS_PRO) return <Redirect href="/pro/enter" />;
 
   if (!signed)
     return (

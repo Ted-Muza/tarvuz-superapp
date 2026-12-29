@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
+import { IS_PRO } from '@/config';
 import { StatusBar } from 'expo-status-bar';
 import { useLocale } from '@/go/lib/i18n';
 import { PaletteOverride, useTheme } from '@/go/lib/theme-context';
@@ -35,7 +36,8 @@ function Shell() {
         <SecondaryButton title={t('auth.retry')} onPress={retry} style={{ alignSelf: 'flex-start' }} />
       </View>
     );
-  else if (!courier) body = <CourierLogin />;
+  // in Tarvuz Pro a driver and a courier sign in on one screen (app/pro/enter.tsx)
+  else if (!courier) body = IS_PRO ? <Redirect href="/pro/enter" /> : <CourierLogin />;
   else body = <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'slide_from_right' }} />;
 
   return (

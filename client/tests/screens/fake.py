@@ -49,6 +49,10 @@ class Fake:
         self.pay_after = 0        # seconds after "delivered" until the pay is known
         self.slow_accept = 0      # seconds between "accepted" and the order becoming the courier's on the server
         self.driver = None        # the taxi driver's state on the taxi server, when a driver is signed in
+        # who may sign in with the stand-in password: a driver's account (his state on the taxi server) and/or a courier's
+        self.password = 'stand-in-password'
+        self.driver_account = None
+        self.courier_account = False
         self.no_routes = False    # the route server does not answer
         self.released = []        # (order, reason) of every "I cannot deliver it"
         self.delivered_at = {}
@@ -75,6 +79,16 @@ class Fake:
             if st == 0:
                 return None
             return st, {'message': msg}
+        # the one sign-in of Tarvuz Pro tries the same phone and password at both servers (app/pro/enter.tsx)
+        if path == '/auth/driver/login' and method == 'POST':
+            if self.driver_account and (body or {}).get('password') == self.password:
+                self.driver = self.driver_account
+                return 201, {'token': 'stand-in-driver-session'}
+            return 401, {'message': 'неверный телефон или пароль'}
+        if path == '/auth/courier/login' and method == 'POST':
+            if self.courier_account and (body or {}).get('password') == self.password:
+                return 201, {'accessToken': 'stand-in-session-0123456789', 'courier': {'id': 'cr1', 'fullName': 'Курьер Демо', 'vehicle': 'MOTORCYCLE', 'status': self.status, 'photoUrl': None, 'rating': 4.9}}
+            return 401, {'message': 'Invalid credentials'}
         if u.netloc.endswith('tarvuztaxi.uz'):
             # the taxi driver's own server: only what his screen asks first (the look of the two sections is shared)
             if path == '/drivers/me':

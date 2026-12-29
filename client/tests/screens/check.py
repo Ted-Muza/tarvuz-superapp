@@ -387,10 +387,44 @@ def the_screens_he_only_reads(p):
     ph.sees('profile', 'Профиль', 'МОЙ ТРАНСПОРТ', 'Проверить уведомления', 'Выйти', 'Tarvuz Pro')
     ph.done('reading screens')
 
-    signed_out = Phone(p, Fake(), signed_in=False)
-    signed_out.open()
-    signed_out.sees('signed out: the courier\'s own sign-in', 'Вход для курьеров', 'Стать курьером')
-    signed_out.done('sign-in')
+
+
+def one_sign_in_for_the_driver_and_the_courier(p):
+    """Tarvuz Pro opens with one sign-in: the phone and the password, tried at the taxi server and at the delivery server."""
+    def sign_in(ph, password):
+        ph.page.get_by_placeholder('90 123 45 67').fill('90 123 45 67')
+        ph.page.get_by_placeholder('Пароль').fill(password)
+        ph.tap('Войти')
+        ph.wait(3000)
+
+    f = Fake()
+    f.courier_account = True
+    ph = Phone(p, f, signed_in=False, picture_map=True)
+    ph.open('/pro')
+    ph.sees('signed out: one sign-in by phone and password', 'Вход в Tarvuz Pro', 'Номер телефона', 'Пароль', 'Войти', 'Заявка: стать курьером')
+    ph.sees_no('no SMS code, no PIN, no Telegram', 'СМС', 'ПИН', 'Telegram', 'Логин')
+    ph.shot('вход-1')
+    ph.open('/pro/courier')
+    ph.sees('the courier section of a signed-out phone leads to the same sign-in', 'Вход в Tarvuz Pro')
+    sign_in(ph, 'not-the-password')
+    ph.sees('a wrong password is said plainly', 'Неверный телефон или пароль')
+    sign_in(ph, f.password)
+    ph.sees('a courier lands on his map', 'Уйти с линии', 'Ищем заказы рядом', 'Эфир')
+    check('the phone is sent in full to both servers', 'POST /auth/driver/login' in f.log and 'POST /auth/courier/login' in f.log, str(f.log[:12]))
+    ph.done('sign-in: courier')
+
+    f = Fake()
+    f.courier_account = True
+    f.driver_account = {'id': 7, 'name': 'Водитель Демо', 'callsign': '00077', 'car': 'Cobalt 01 A 000 AA', 'online': False, 'balance': 12000, 'group': 'Стандарт', 'commissionPercent': 10, 'commissionFixed': 0, 'minBalance': -5000, 'order': None, 'offerLeftS': None, 'refuseLeftS': 0, 'air': [], 'today': {'orders': 2, 'total': 31000}}
+    ph = Phone(p, f, signed_in=False, picture_map=True)
+    ph.open('/pro')
+    sign_in(ph, f.password)
+    ph.sees('known to both services: he chooses what he works as', 'Режим работы', 'Водитель такси', 'Курьер', 'Войти под другим номером')
+    ph.shot('вход-2-режим')
+    ph.tap('Водитель такси')
+    ph.wait(3500)
+    ph.sees('…and the driver lands on his map', 'Не на линии · 00077', 'Выйти на линию', 'Вы не на линии')
+    ph.done('sign-in: both')
 
 
 def the_taxi_drivers_screen_with_the_shared_look(p):
@@ -443,7 +477,7 @@ if __name__ == '__main__':
         sys.exit(f'{ROOT} has no web export of Tarvuz Pro: see the top of this file')
     web.serve(ROOT)
     with sync_playwright() as playwright:
-        for scenario in (one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads,
+        for scenario in (one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads, one_sign_in_for_the_driver_and_the_courier,
                          the_taxi_drivers_screen_with_the_shared_look):
             if os.environ.get('ONLY') and os.environ['ONLY'] not in scenario.__name__:
                 continue

@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { Redirect, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Text, View } from 'react-native';
 import { ApiError } from '@/go/lib/api';
@@ -33,6 +33,7 @@ export default function Pro() {
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const { exec } = useLocalSearchParams<{ exec?: string }>();
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : L('Internetni tekshiring', 'Проверьте интернет'));
 
@@ -90,6 +91,9 @@ export default function Pro() {
     [ru, accent, setLocale],
   );
   const header = <Stack.Screen options={options} />;
+
+  // Tarvuz Pro opens with the drivers' and couriers' sign-in (phone and password); the masters' side is reached from it
+  if (IS_PRO && !client && exec !== '1') return <Redirect href="/pro/enter" />;
 
   if (!client)
     return (
