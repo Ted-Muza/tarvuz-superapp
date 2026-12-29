@@ -11,3 +11,6 @@ google-services.json
 # Python of the screen checks (client/tests/screens)
 __pycache__/
 *.pyc
+
+# the native code of our own modules is ours, unlike the generated android folder
+!modules/*/android/
