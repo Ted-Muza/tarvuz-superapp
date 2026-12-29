@@ -138,17 +138,30 @@ def one_order_from_offer_to_delivered(p):
     f = Fake()
     ph = Phone(p, f, picture_map=True)
     ph.open()
-    ph.sees('on the line, nothing to do: the screen waits for an order', 'Сойти с линии', 'Ожидание заказа', 'Сегодня доставок')
+    ph.sees('on the line, nothing to do: the screen waits for an order', 'На линии', 'Уйти с линии', 'Ищем заказы рядом', 'СЕГОДНЯ', 'Доставок: 3', 'Карта', 'Эфир', 'Заказы', 'Профиль')
     ph.shot('1-на-линии')
 
     f.offer('pool', 104500, pool=True, seconds=120, pay=7000, total='41000.00', paymentMethod='ONLINE', payment={'method': 'ONLINE', 'status': 'PAID'})
     ph.wait(2600)
-    ph.sees('an order anyone may take is listed, with what it pays', 'Свободные заказы', 'Oshxona Demo · Марказ → Навоий, 12', 'Оплачено', 'Вы заработаете 7 000 сум', 'Взять заказ')
+    ph.tap('Эфир')
+    ph.wait(500)
+    ph.sees('an order anyone may take is listed in "Efir", with what it pays and how it is paid', 'Свободные заказы', '7 000', 'вам за доставку', 'Oshxona Demo · Марказ → Навоий, 12', 'Оплачено', 'мин', 'Взять')
+    ph.sees_no('no "minutes ago", no filters, no "new" mark', 'назад', 'Дороже', 'НОВЫЙ')
+    ph.shot('1b-эфир')
+    ph.tap('Заказы')
+    ph.wait(400)
+    ph.sees('my orders: now and today', 'Мои заказы', 'СЕЙЧАС', 'СЕГОДНЯ', 'История заказов')
+    ph.shot('1c-заказы')
+    ph.tap('Профиль')
+    ph.wait(400)
+    ph.sees('the profile: the earnings of the day inside it', 'ЗАРАБОТОК · СЕГОДНЯ', '27 000', 'Подробнее', 'Профиль и транспорт', 'Навигатор')
+    ph.shot('1d-профиль')
+    ph.tap('Карта')
 
     f.offer('o1', 104512, seconds=20, pay=9000)
     ph.wait(2600)
-    ph.sees('an order for this courier takes the whole screen, with the countdown', 'Новый заказ · ответьте за', 'секунд', 'Забрать', 'Доставить', '86 000 сум', 'Вы заработаете 9 000 сум', 'Отказаться')
-    ph.sees_no('…and nothing else is on it', 'Сойти с линии', 'Свободные заказы')
+    ph.sees('an order for this courier takes the whole screen, with the countdown', 'Пропустить', 'НОВЫЙ ЗАКАЗ', '9 000', 'вам', 'ЗАБРАТЬ', 'Состав · 5 шт.: Плов чайханский ×2', 'ДОСТАВИТЬ', 'С клиента наличными: 86 000 сум', 'Принять заказ')
+    ph.sees_no('…and nothing else is on it, and no "time is up" screen', 'Уйти с линии', 'Свободные заказы', 'Время вышло', 'Отказаться')
     ph.shot('2-новый-заказ')
 
     ph.tap('Принять заказ')
@@ -201,7 +214,7 @@ def one_order_from_offer_to_delivered(p):
 
     ph.tap('Готово')
     ph.wait(2500)
-    ph.sees('back on the line, with the day counted', 'Ожидание заказа', 'Сегодня доставок | 4', '36 000')
+    ph.sees('back on the line, with the day counted', 'Ищем заказы рядом', 'Доставок: 4', '36 000')
     ph.done('one order')
 
 
@@ -224,7 +237,7 @@ def orders_the_office_gives_and_takes(p):
     ph.sees_no('…without "the order is with you"', 'Заказ у вас')
     ph.tap('Понятно')
     ph.wait(1500)
-    ph.sees('then free again', 'Ожидание заказа')
+    ph.sees('then free again', 'Ищем заказы рядом')
 
     f.give('a2', 104601, status='IN_DELIVERY')
     ph.wait(6500)
@@ -249,7 +262,7 @@ def orders_the_office_gives_and_takes(p):
     ph.sees('given back before the pick-up: said plainly, no need to drive to the restaurant', 'Заказ № 104602 возвращён диспетчеру', 'Ехать в заведение не нужно')
     ph.tap('Понятно')
     ph.wait(1500)
-    ph.sees('free again, and the order does not come back', 'Ожидание заказа')
+    ph.sees('free again, and the order does not come back', 'Ищем заказы рядом')
 
     # with the bag in hand the dispatcher is told, and the order stays on the screen
     f.give('a4', 104603, status='IN_DELIVERY')
@@ -346,7 +359,7 @@ def uzbek_and_off_the_line(p):
     f.status = 'OFFLINE'
     ph = Phone(p, f, lang='uz')
     ph.open()
-    ph.sees('off the line, in Uzbek', 'Kuryer', 'Liniyada emas', 'Liniyaga chiqish', 'Buyurtma olish uchun liniyaga chiqing')
+    ph.sees('off the line, in Uzbek', 'Liniyada emas', 'Liniyaga chiqish', 'Siz liniyada emassiz', 'Xarita', 'Efir', 'Buyurtmalar', 'Profil')
     f.status = 'ONLINE'
     f.give('u1', 105000, status='ARRIVED')
     f.orders['u1']['delivery']['arrivedAt'] = time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(time.time() - 11 * 60)) + '.000Z'
