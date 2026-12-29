@@ -23,14 +23,14 @@ export function Btn({ title, onPress, bg = G, fg = '#fff', border, busy, big }: 
  * A step of the order is confirmed by dragging the knob to the right end, not by a tap: a phone in a holder gets touched by
  * accident, and a trip must not start or end from that.
  */
-export function Slide({ title, onDone, color = G, busy }: { title: string; onDone: () => void; color?: string; busy?: boolean }) {
+export function Slide({ title, onDone, color = G, busy, locked }: { title: string; onDone: () => void; color?: string; busy?: boolean; /** why the step cannot be made now: said on the slider itself, which is grey and does not move */ locked?: string | null }) {
   const K = 56;
   const x = useRef(new Animated.Value(0)).current;
   const max = useRef(1);
   const done = useRef(onDone);
   done.current = onDone;
   const off = useRef(!!busy);
-  off.current = !!busy;
+  off.current = !!busy || !!locked;
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => !off.current,
@@ -48,6 +48,12 @@ export function Slide({ title, onDone, color = G, busy }: { title: string; onDon
       },
     }),
   ).current;
+  if (locked)
+    return (
+      <View accessibilityRole="button" accessibilityState={{ disabled: true }} style={{ minHeight: 64, borderRadius: 32, backgroundColor: '#D5DDD8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 }}>
+        <Text style={{ color: '#33443B', fontFamily: B7, fontSize: 16, textAlign: 'center' }}>{locked}</Text>
+      </View>
+    );
   return (
     <View onLayout={(e) => (max.current = Math.max(1, e.nativeEvent.layout.width - K - 8))} style={{ height: 64, borderRadius: 32, backgroundColor: color, justifyContent: 'center', padding: 4, overflow: 'hidden', opacity: busy ? 0.7 : 1 }}>
       <Text style={{ position: 'absolute', left: K + 8, right: 12, textAlign: 'center', color: '#fff', fontFamily: B7, fontSize: 17 }}>{title}</Text>

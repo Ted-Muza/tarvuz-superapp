@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, PanResponder, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect } from 'expo-router';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useL } from '@/l';
 import { AMBER_BG, B5, B6, B7, BG, G, GD, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
 
@@ -211,6 +211,8 @@ export function BottomSheet({ children, head, foot, step, maxBody, onHeight, ins
   const max = maxBody ?? Math.round(win.height * 0.28);
   const [content, setContent] = useState(0);
   const [open, setOpen] = useState(true);
+  /** scrolled to the last line: nothing is hidden under the button */
+  const [end, setEnd] = useState(false);
   const full = Math.min(content, max);
   const scrolls = content > max + 1;
   const h = useRef(new Animated.Value(0)).current;
@@ -288,13 +290,26 @@ export function BottomSheet({ children, head, foot, step, maxBody, onHeight, ins
       </View>
       {children ? (
         <Animated.View {...bodyPan.panHandlers} style={{ height: h, overflow: 'hidden' }}>
-          <ScrollView style={{ height: full || undefined, flexGrow: 0 }} scrollEnabled={scrolls} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setContent(Math.ceil(y))}>
+          <ScrollView style={{ height: full || undefined, flexGrow: 0 }} scrollEnabled={scrolls} scrollEventThrottle={50} onScroll={(e) => setEnd(e.nativeEvent.contentOffset.y + e.nativeEvent.layoutMeasurement.height >= e.nativeEvent.contentSize.height - 8)} nestedScrollEnabled showsVerticalScrollIndicator={scrolls} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, y) => setContent(Math.ceil(y))}>
             <View style={{ gap: 12, paddingTop: 12, paddingBottom: 6 }}>{children}</View>
           </ScrollView>
+          {/* what goes on under the button fades out instead of being cut through a line */}
+          {scrolls && !end ? (
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 44 }}>
+              <Svg width="100%" height="44">
+                <Defs>
+                  <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#fff" stopOpacity="0" />
+                    <Stop offset="0.75" stopColor="#fff" stopOpacity="1" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100%" height="44" fill="url(#fade)" />
+              </Svg>
+            </View>
+          ) : null}
         </Animated.View>
       ) : null}
-      {/* a line where the list goes on under the button: it is seen that there is more to scroll */}
-      {foot ? <View style={{ gap: 8, paddingTop: 12, marginHorizontal: -20, paddingHorizontal: 20, borderTopWidth: scrolls && open ? 1 : 0, borderTopColor: LINE }}>{foot}</View> : null}
+      {foot ? <View style={{ gap: 8, paddingTop: scrolls && open ? 4 : 12 }}>{foot}</View> : null}
     </View>
   );
 }
@@ -314,14 +329,15 @@ export function Steps({ names, at }: { names: string[]; at: number }) {
 }
 
 /** One place of the order: its sign, what to do there, the address, and how far it is. */
-export function Place({ icon, color, label, title, sub, right, rightSub, hot }: { icon: IconName; color: string; label: string; title: string; sub?: string | null; right?: string | null; rightSub?: string | null; hot?: boolean }) {
+export function Place({ icon, color, label, title, sub, note, right, rightSub, hot }: { /** what the client wrote about the place */ note?: string | null; icon: IconName; color: string; label: string; title: string; sub?: string | null; right?: string | null; rightSub?: string | null; hot?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={24} color="#fff" /></View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: MUTE, fontFamily: B7, fontSize: 11.5, letterSpacing: 0.4 }}>{label}</Text>
         <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{title}</Text>
-        {sub ? <Text numberOfLines={2} style={{ color: MUTE, fontFamily: B5, fontSize: 13.5 }}>{sub}</Text> : null}
+        {sub ? <Text numberOfLines={3} style={{ color: MUTE, fontFamily: B5, fontSize: 14 }}>{sub}</Text> : null}
+        {note ? <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 14.5 }}>{note}</Text> : null}
       </View>
       {right ? (
         <View style={{ alignItems: 'flex-end' }}>

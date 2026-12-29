@@ -1,6 +1,6 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/go/lib/auth-context';
 import { useLocale } from '@/go/lib/i18n';
@@ -25,6 +25,7 @@ export default function Enter() {
   const L = useL();
   const { locale, setLocale } = useLocale();
   const insets = useSafeAreaInsets();
+  const low = useWindowDimensions().height < 700;
   /** opened from the profile to sign in as the second one of the two (a driver who is also a courier): the first stays signed in */
   const query = useLocalSearchParams<{ add?: string; choose?: string }>();
   const [adding, setAdding] = useState(query.add === '1');
@@ -152,7 +153,7 @@ export default function Enter() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: BG }} behavior="padding">
       {head}
-      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20, gap: 14 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + (low ? 12 : 20), paddingBottom: insets.bottom + (low ? 12 : 20), gap: low ? 9 : 14 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontFamily: H, fontSize: 20 }}>T</Text></View>
@@ -182,8 +183,8 @@ export default function Enter() {
           </>
         ) : (
           <>
-            <Text style={{ color: INK, fontFamily: H, fontSize: 24, marginTop: 18 }}>{L('Tarvuz Pro’ga kirish', 'Вход в Tarvuz Pro')}</Text>
-            <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -8 }}>{L('Haydovchi va kuryerlar uchun. Telefon va parolni administrator beradi.', 'Для водителей и курьеров. Телефон и пароль вам выдал администратор.')}</Text>
+            <Text style={{ color: INK, fontFamily: H, fontSize: 24, marginTop: low ? 4 : 18 }}>{L('Tarvuz Pro’ga kirish', 'Вход в Tarvuz Pro')}</Text>
+            {!low && <Text style={{ color: MUTE, fontFamily: B5, fontSize: 15, marginTop: -8 }}>{L('Haydovchi va kuryerlar uchun. Telefon va parolni administrator beradi.', 'Для водителей и курьеров. Телефон и пароль вам выдал администратор.')}</Text>}
             <Text style={{ color: MUTE, fontFamily: B7, fontSize: 13, marginTop: 8 }}>{L('Telefon raqami', 'Номер телефона')}</Text>
             <View style={[field, { borderColor: G, marginTop: -8 }]}>
               <Text style={{ color: INK, fontFamily: B7, fontSize: 19 }}>+998</Text>
@@ -213,7 +214,7 @@ export default function Enter() {
 
         <View style={{ marginTop: 'auto', gap: 10 }}>
           {/* a person already signed in is not asked to apply */}
-          {(!any || form) && <Text style={{ color: INK, fontFamily: B6, fontSize: 14.5, textAlign: 'center' }}>{L('Hali biz bilan ishlamaysizmi?', 'Ещё не работаете с нами?')}</Text>}
+          {(!any || form) && !low && <Text style={{ color: INK, fontFamily: B6, fontSize: 14.5, textAlign: 'center' }}>{L('Hali biz bilan ishlamaysizmi?', 'Ещё не работаете с нами?')}</Text>}
           {(!any || form) && <Pressable onPress={() => setApplying(true)} accessibilityRole="button" style={({ pressed }) => ({ height: 56, borderRadius: 18, borderWidth: 2, borderColor: G, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
             <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{L('Kuryer bo‘lish uchun ariza', 'Заявка: стать курьером')}</Text>
           </Pressable>}

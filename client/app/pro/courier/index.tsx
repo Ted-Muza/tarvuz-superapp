@@ -833,7 +833,7 @@ export default function CourierHome() {
       </>,
       <>
         {lines.length > 0 && ticked.length < lines.length && <Text style={{ color: MUTE, fontFamily: B6, fontSize: 13.5, textAlign: 'center' }}>{`${L('Belgilandi', 'Отмечено')} ${ticked.length} ${L('/', 'из')} ${lines.length}`}</Text>}
-        <Slide title={L('Buyurtmani oldim', 'Забрал заказ')} busy={busy === 'pickup'} onDone={() => step('pickup')} />
+        <Slide title={L('Buyurtmani oldim', 'Забрал заказ')} busy={busy === 'pickup'} locked={tooFar?.metres != null && !tooFar.canPick ? L(`Yaqinroq boring: ${distanceText(tooFar.metres, false)}`, `Подъезжайте ближе: ${distanceText(tooFar.metres, true)}`) : null} onDone={() => step('pickup')} />
       </>,
     );
   }
@@ -976,6 +976,7 @@ export default function CourierHome() {
                     label={atDoor ? L('TOPSHIRISH', 'ОТДАТЬ') : L('YETKAZISH', 'ДОСТАВИТЬ')}
                     title={drop.main || '—'}
                     sub={drop.details || null}
+                    note={drop.note || null}
                     right={atDoor ? clock(waited) : minutes}
                     rightSub={atDoor ? L('kutish', 'ожидание') : far}
                     hot={late}
@@ -1013,7 +1014,7 @@ export default function CourierHome() {
               <>
                 {payEl}
                 {tiles}
-                {words([drop.note, order.comment !== drop.note ? order.comment : null])}
+                {words([order.comment !== drop.note ? order.comment : null])}
                 {!!client.name && <Text style={{ color: INK, fontFamily: B6, fontSize: 15 }}>{`${client.forSomeoneElse ? L('Qabul qiluvchi', 'Получатель') : L('Mijoz', 'Клиент')}: ${client.name}`}</Text>}
                 {client.forSomeoneElse && <Small>{L('Buyurtma boshqa odam uchun: qabul qiluvchiga qo‘ng‘iroq qiling.', 'Заказ для другого человека: звоните получателю.')}</Small>}
                 {composition}
@@ -1049,7 +1050,8 @@ export default function CourierHome() {
   const vehicleName = { WALK: L('Piyoda', 'Пешком'), BICYCLE: L('Velosiped', 'Велосипед'), MOTORCYCLE: L('Skuter / moto', 'Скутер / мото'), CAR: L('Avtomobil', 'Автомобиль') }[courier.vehicle] ?? courier.vehicle;
   // the free orders stay open to him during an order too: what he takes then waits for its turn
   const air = isOnline ? open : [];
-  const inHand = (deliveries ?? []).filter((d) => !justEnded(d.order.id));
+  // the one on the map first, the rest in the order they are to be done
+  const inHand = (deliveries ?? []).filter((d) => !justEnded(d.order.id)).sort((a, b) => Number(b.order.id === selected) - Number(a.order.id === selected));
   const tabs: TabItem<Tab>[] = [
     { key: 'map', icon: 'map', title: L('Xarita', 'Карта') },
     { key: 'air', icon: 'list', title: L('Efir', 'Эфир'), badge: air.length },
@@ -1057,10 +1059,10 @@ export default function CourierHome() {
     { key: 'profile', icon: 'user', title: L('Profil', 'Профиль') },
   ];
   const todayStrip = (
-    <TodayStrip label={L('BUGUN', 'СЕГОДНЯ')} total={today ? money(today.today) : '—'} unit={unit0} lines={[`${L('Yetkazildi', 'Доставок')}: ${today?.deliveriesToday ?? '—'}`, `${L('Liniyada', 'На линии')}: ${today ? hoursText(today.hoursOnlineToday) : '—'}`]} />
+    <TodayStrip label={L('BUGUN', 'СЕГОДНЯ')} total={today ? money(today.today) : '—'} unit={unit0} lines={[`${L('Yetkazildi', 'Доставок')}: ${today?.deliveriesToday ?? '—'}`, `${L('Balans', 'Баланс')}: ${balance ? money(balance.balance) : '—'}`]} />
   );
   const todayWhite = (
-    <TodayStrip white label={L('BUGUN', 'СЕГОДНЯ')} total={today ? money(today.today) : '—'} unit={unit0} lines={[`${L('Yetkazildi', 'Доставок')}: ${today?.deliveriesToday ?? '—'}`, `${L('Liniyada', 'На линии')}: ${today ? hoursText(today.hoursOnlineToday) : '—'}`]} />
+    <TodayStrip white label={L('BUGUN', 'СЕГОДНЯ')} total={today ? money(today.today) : '—'} unit={unit0} lines={[`${L('Yetkazildi', 'Доставок')}: ${today?.deliveriesToday ?? '—'}`, `${L('Balans', 'Баланс')}: ${balance ? money(balance.balance) : '—'}`]} />
   );
   const warn = (text: string) => (
     <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 2, borderColor: RED }}>
@@ -1178,7 +1180,10 @@ export default function CourierHome() {
                     <Text style={{ color: MUTE, fontFamily: B6, fontSize: 14 }}>{`${L('Buyurtma', 'Заказ')} ${numberOf(d.order)}`}</Text>
                     <View style={{ backgroundColor: now1 ? G : SOFT, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}><Text style={{ color: now1 ? '#fff' : G, fontFamily: B7, fontSize: 13 }}>{stageName(d.order.status)}</Text></View>
                   </View>
-                  <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{[d.order.partner?.name || d.order.branch?.name, full ? dropOf(full, ru).main : null].filter(Boolean).join(' → ') || '—'}</Text>
+                  <View>
+                    <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{d.order.partner?.name || d.order.branch?.name || '—'}</Text>
+                    {full && <Text style={{ color: INK, fontFamily: B6, fontSize: 16 }}>{`→ ${dropOf(full, ru).main}`}</Text>}
+                  </View>
                   {full?.courierPay != null && <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`${money(full.courierPay)} ${unitOf(full.currency, t)}`}</Text>}
                   {now1 ? <View style={{ height: 48, borderRadius: 14, backgroundColor: G, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontFamily: B7, fontSize: 16 }}>{L('Ochish', 'Открыть')}</Text></View> : null}
                 </Pressable>
@@ -1193,7 +1198,8 @@ export default function CourierHome() {
                   <Pressable key={x.orderId} onPress={() => router.push({ pathname: '/pro/courier/delivery/[id]', params: { id: x.orderId } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: LINE }}>
                     <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: SOFT, alignItems: 'center', justifyContent: 'center' }}><Icon name="bag" size={21} color={G} /></View>
                     <View style={{ flex: 1 }}>
-                      <Text numberOfLines={2} style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{[x.from.name, x.to].filter(Boolean).join(' → ')}</Text>
+                      <Text numberOfLines={1} style={{ color: INK, fontFamily: B7, fontSize: 15 }}>{x.from.name}</Text>
+                      {!!x.to && <Text numberOfLines={2} style={{ color: INK, fontFamily: B6, fontSize: 14.5 }}>{`→ ${x.to}`}</Text>}
                       <Small>{[new Date(x.finishedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), x.distanceKm != null ? `${String(x.distanceKm).replace('.', ',')} ${L('km', 'км')}` : null, x.status === 'DELIVERED' ? null : L('yetkazilmadi', 'не доставлен')].filter(Boolean).join(' · ')}</Small>
                     </View>
                     {x.courierPay != null && <Text style={{ color: G, fontFamily: B7, fontSize: 16 }}>{`+${money(x.courierPay)}`}</Text>}
@@ -1203,7 +1209,7 @@ export default function CourierHome() {
             )}
             <Box style={{ paddingVertical: 4 }}>
               <Row first icon="clock" title={L('Buyurtmalar tarixi', 'История заказов')} onPress={() => router.push('/pro/courier/history')} />
-              <Row icon="box" title={L('Yetkazishlar', 'Доставки')} onPress={() => router.push('/pro/courier/deliveries')} />
+              {inHand.length > 1 && <Row icon="box" title={L('Yetkazish tartibi', 'Порядок доставок')} onPress={() => router.push('/pro/courier/deliveries')} />}
             </Box>
           </>,
         )}

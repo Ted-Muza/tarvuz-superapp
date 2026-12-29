@@ -223,15 +223,13 @@ def one_order_from_offer_to_delivered(p):
 
     ph.slide()
     ph.wait(1200)
-    ph.sees('at the counter: the number to say and the list to check', 'Проверьте заказ', 'Номер заказа — назовите в заведении', '№ 104512', 'Чек ресторана № 47', 'Плов чайханский', '+ большая порция', 'без лука', '2×', 'Чего-то нет? Позвонить в заведение', 'Отмечено 0 из 3', 'Забрал заказ')
+    ph.sees('at the counter: the number to say and the list to check', 'Проверьте заказ', 'Номер заказа — назовите в заведении', '№ 104512', 'Чек ресторана № 47', 'Плов чайханский', '+ большая порция', 'без лука', '2×', 'Чего-то нет? Позвонить в заведение', 'Отмечено 0 из 3')
     ph.sees('far from the restaurant the screen says "picked up" will not be taken', 'принимается только у заведения')
     ph.tap('Плов чайханский')
     ph.sees('a line is ticked by a tap', 'Отмечено 1 из 3')
     ph.shot('4-проверьте-заказ')
-    ph.slide()
-    ph.wait(2500)
-    ph.sees('"picked up" a kilometre away: the server refuses, the screen shows why and stays', 'Проверьте заказ', 'нажимается только у заведения')
-    check('…and nothing after it was sent', steps(f, 'o1') == ['pickup'], str(steps(f, 'o1')))
+    ph.sees('"picked up" a kilometre away: the slider is locked and says why', 'Подъезжайте ближе: 1,1 км')
+    check('…and nothing is sent', steps(f, 'o1') == [], str(steps(f, 'o1')))
 
     ph.move((SHOP[0] + 0.0003, SHOP[1] + 0.0002))
     ph.wait(4500)
@@ -244,7 +242,7 @@ def one_order_from_offer_to_delivered(p):
 
     ph.slide()
     ph.wait(3000)
-    check('"picked up" sends both steps of the server: picked up, on the way', steps(f, 'o1') == ['pickup', 'pickup', 'start'] and f.orders['o1']['status'] == 'IN_DELIVERY', str(steps(f, 'o1')))
+    check('"picked up" sends both steps of the server: picked up, on the way', steps(f, 'o1') == ['pickup', 'start'] and f.orders['o1']['status'] == 'IN_DELIVERY', str(steps(f, 'o1')))
     ph.sees('to the client: the address with the flat, the client, his note, what to take', 'Везёте клиенту · заказ № 104512', 'Навоий, 12', 'кв. 17 · подъезд 2 · этаж 5', 'Клиент: Азиз', 'домофон 17К', 'Возьмите с клиента наличными', '86 000 сум', 'Клиент даст 100 000 · сдача 14 000', 'Я на месте')
     ph.sees_no('…the refusal of the step before is not this step\'s news', 'нажимается только у заведения')
     ph.shot('5-к-клиенту')
@@ -268,7 +266,7 @@ def one_order_from_offer_to_delivered(p):
     ph.sees('delivered: while the pay is being counted the screen says so', 'Заказ № 104512 доставлен', 'заработок считается', 'С клиента получено наличными: 86 000 сум')
     ph.wait(5000)
     ph.sees('…and then shows it', '9 000', 'ВЫ ЗАРАБОТАЛИ', 'Готово')
-    check('the five steps went to the server in order', steps(f, 'o1') == ['pickup', 'pickup', 'start', 'arrived', 'delivered'], str(steps(f, 'o1')))
+    check('the five steps went to the server in order', steps(f, 'o1') == ['pickup', 'start', 'arrived', 'delivered'], str(steps(f, 'o1')))
     ph.shot('7-доставлено')
 
     ph.tap('Готово')
@@ -375,7 +373,7 @@ def several_orders_and_how_they_are_paid(p):
     ph.wait(800)
     ph.sees('my orders: all three of them', '№ 104700', '№ 104701', '№ 104702')
     ph.shot('8-три-заказа')
-    ph.tap('Доставки')
+    ph.tap('Порядок доставок')
     ph.wait(2500)
     ph.sees('the list of deliveries', 'Мои доставки', 'ТЕКУЩАЯ ДОСТАВКА', 'Сделать первым')
     ph.tap('№ 104701 · 12 000 сум')
@@ -464,7 +462,7 @@ def the_screens_he_only_reads(p):
     ph.sees('his work: the report', 'Моя работа', 'Отчёт', 'Рейтинг', 'Заработано')
     ph.open('/pro/courier/profile')
     ph.shot('9c-профиль')
-    ph.sees('profile', 'Профиль', 'МОЙ ТРАНСПОРТ', 'Проверить уведомления', 'Выйти', 'Tarvuz Pro')
+    ph.sees('profile', 'Транспорт и данные', 'МОЙ ТРАНСПОРТ', 'Проверить уведомления', 'Выйти', 'Tarvuz Pro')
     ph.done('reading screens')
 
 
@@ -643,7 +641,7 @@ def the_next_order_by_the_end_of_the_trip(p):
     check('it is taken at the server', 'POST /orders/83/accept' in f.log and f.driver['next']['state'] == 'assigned', str(f.driver['next']))
     ph.tap('Карта')
     ph.wait(500)
-    ph.sees('…and waits over the taximeter', 'СЛЕДУЮЩИЙ ЗАКАЗ ВЗЯТ', 'Центр, Мира, 7 → Базар', 'Завершить поездку')
+    ph.sees('…and waits over the taximeter', 'СЛЕДУЮЩИЙ ВЗЯТ', 'Центр, Мира, 7 → Базар', 'Завершить поездку')
     ph.shot('taxi-13-взят-следом')
     ph.slide()
     ph.wait(3500)
@@ -810,6 +808,9 @@ def the_taxi_drivers_screen_with_the_shared_look(p):
     ph.wait(3500)
     ph.sees('the trip: the taximeter on the sheet', 'В пути · заказ 77', 'Тариф', 'Ждём сигнал GPS', 'Остановка', 'Завершить поездку', 'ВЕЗТИ', 'Автовокзал Бока')
     ph.shot('taxi-8-поездка')
+    ph.tap('расчёт')
+    ph.wait(500)
+    ph.sees('a tap on the sum opens what it is made of', 'Посадка', 'Окончательную сумму считает сервер')
     ph.done('taxi')
 
 

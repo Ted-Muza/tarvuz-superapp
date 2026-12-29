@@ -85,6 +85,8 @@ export default function TaxiDriver() {
   const [past, setPast] = useState<PastOrder[] | null>(null);
   const [week, setWeek] = useState<WeekDay[] | null>(null);
   const [money2, setMoney2] = useState(false);
+  /** the taximeter's own reckoning is open: a tap on the sum */
+  const [bill, setBill] = useState(false);
   /** the screen is in front: the courier's screen may lie over it while a delivery is on */
   const [front, setFront] = useState(true);
   /** switches just pressed, shown before the server has answered */
@@ -717,7 +719,7 @@ export default function TaxiDriver() {
       const good = live?.accuracy != null && live.accuracy <= 30;
       const finish = <Slide key="finish" title={`${L('Safarni tugatish', 'Завершить поездку')} · ${money(rc?.total)}`} color={RED} busy={busy === 'finish'} onDone={() => finishTrip(o)} />;
       const meterBox = (
-        <View style={{ backgroundColor: stopOn ? AMBER : SOFT, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', borderWidth: stopOn ? 2 : 0, borderColor: AMBER_LINE }}>
+        <Pressable onPress={() => setBill((v) => !v)} accessibilityRole="button" accessibilityLabel={L('Hisob-kitob', 'Из чего сумма')} style={{ backgroundColor: stopOn ? AMBER : SOFT, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', borderWidth: stopOn ? 2 : 0, borderColor: AMBER_LINE }}>
           {stopOn ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Animated.View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: RED, opacity: pulse }} />
@@ -738,11 +740,12 @@ export default function TaxiDriver() {
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: good ? G : RED }} />
               <Text style={{ color: stopOn ? AMBER_INK : MUTE, fontFamily: B6, fontSize: 13 }}>{`GPS ${Math.round(live.accuracy)} ${ru ? 'м' : 'm'}`}</Text>
             </View>}
+            <Text style={{ color: stopOn ? AMBER_INK : G, fontFamily: B7, fontSize: 13.5 }}>{bill ? L('yopish', 'скрыть') : L('hisob', 'расчёт')}</Text>
           </View>
-        </View>
+        </Pressable>
       );
       // over the taximeter where there is room for it; on a small phone it is in the part that folds away
-      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYINGI BUYURTMA OLINDI', 'СЛЕДУЮЩИЙ ЗАКАЗ ВЗЯТ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} /> : null;
+      const nextBox = next?.state === 'assigned' ? <NextBox slim label={L('KEYINGISI OLINDI', 'СЛЕДУЮЩИЙ ВЗЯТ')} price={next.estimate != null ? `≈ ${money(next.estimate)} ${SUM}` : null} title={[next.pickup.text, next.destination?.text].filter(Boolean).join(' → ')} /> : null;
       const stopBtn = (
         <Pressable onPress={pressStop} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 56, borderRadius: 18, backgroundColor: stopOn ? AMBER_INK : AMBER_BG, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, opacity: pressed ? 0.85 : 1 })}>
           <Text style={{ color: stopOn ? AMBER : AMBER_INK, fontFamily: B7, fontSize: 17 }}>{stopOn ? L('Yo‘lda davom etish', 'Продолжить поездку') : L('To‘xtash', 'Остановка')}</Text>
@@ -780,7 +783,7 @@ export default function TaxiDriver() {
           {win.height < 700 && nextBox}
           {live != null && live.accuracy == null && <Small color={RED}>{L('GPS signali kutilmoqda: masofa hali hisoblanmayapti', 'Ждём сигнал GPS: расстояние пока не считается')}</Small>}
           {o.destination && <Place icon="pin" color={RED} label={L('OLIB BORISH', 'ВЕЗТИ')} title={o.destination.text} right={minutes} rightSub={far} />}
-          {rc && (
+          {rc && bill && (
             <View style={{ backgroundColor: BG, borderRadius: 16, padding: 14, gap: 8 }}>
               {row(L('O‘tirish', 'Посадка'), rc.boarding)}
               {row(L('Masofa', 'Расстояние'), rc.distance)}

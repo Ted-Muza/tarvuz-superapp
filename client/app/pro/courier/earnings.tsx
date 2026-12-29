@@ -78,7 +78,7 @@ export default function Earnings() {
             </View>
             <WeekBars days={sum.last7Days} ru={ru} unit={SUM} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: LINE, paddingTop: 12 }}>
-              <Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{L('Jami yetkazildi', 'Всего доставок')}</Text>
+              <Text style={{ color: MUTE, fontFamily: B6, fontSize: 15 }}>{L('Hammasi bo‘lib yetkazildi', 'Доставок за всё время')}</Text>
               <Text style={{ color: INK, fontFamily: B7, fontSize: 17 }}>{sum.deliveriesCount}</Text>
             </View>
           </Box>

@@ -129,14 +129,14 @@ export default function CourierProfileScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-    <Top title={t('nav.profile')} />
+    <Top title={uz ? 'Transport va ma’lumotlar' : 'Транспорт и данные'} />
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}>
       <View style={{ backgroundColor: c.card, marginHorizontal: 16, marginTop: 4, padding: 20, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         {courier.photoUrl ? (
           <Image source={{ uri: assetUrl(courier.photoUrl) }} style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent }} contentFit="cover" />
         ) : (
           <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontFamily: font.h800, fontSize: 22, color: '#fff' }}>{courier.fullName.charAt(0).toUpperCase()}</Text>
+            <Text style={{ fontFamily: font.h800, fontSize: 22, color: '#fff' }}>{courier.fullName.split(/\s+/).map((p) => p[0] ?? '').join('').slice(0, 2).toUpperCase()}</Text>
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -171,8 +171,8 @@ export default function CourierProfileScreen() {
           </View>
           <Txt muted style={{ fontSize: 12 }}>
             {locale === 'uz'
-              ? "Piyodaga o'tishdan oldin tasdiq so'raladi. Skuter, velosiped yoki avtomobilga o'tish — yangi transport rasmi bilan ariza orqali, administrator tasdiqlaydi."
-              : 'На «пешком» — после подтверждения. Скутер, велосипед или авто — через заявку с фото нового транспорта, её одобряет администратор.'}
+              ? 'Piyodaga istalgan payt o‘tasiz. Skuter, velosiped yoki avtomobil uchun rasmini yuborasiz, administrator tasdiqlaydi.'
+              : 'Перейти на «пешком» можно сразу. Для скутера, велосипеда или авто пришлите фото: администратор проверит и включит.'}
           </Txt>
           {vehicleError && <Txt style={{ color: c.hotInk, fontSize: 12 }}>{vehicleError}</Txt>}
           {/* scooter, bicycle and car: a request with photos in its own screen, approved by staff */}
@@ -182,15 +182,16 @@ export default function CourierProfileScreen() {
 
         <View style={{ gap: 8, marginTop: 18 }}>
           <View style={row}>
-            <Icon name="globe" size={22} color={c.accent} />
-            <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.language')}</Txt>
-            <Pressable onPress={() => changeLanguage(locale === 'ru' ? 'uz' : 'ru')} hitSlop={8}>
-              <Txt weight={800} style={{ fontSize: 13, color: c.accent }}>{locale === 'ru' ? 'Русский' : "O'zbekcha"}</Txt>
+            <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name="globe" size={20} color={c.accent} /></View>
+            <Txt weight={600} style={{ flex: 1, fontSize: 16 }}>{t('profile.language')}</Txt>
+            <Pressable onPress={() => changeLanguage(locale === 'ru' ? 'uz' : 'ru')} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Txt muted style={{ fontSize: 15 }}>{locale === 'ru' ? 'Русский' : 'O‘zbekcha'}</Txt>
+              <Icon name="chev" size={18} color={c.muted} />
             </Pressable>
           </View>
           <Press style={row} onPress={() => setShowSupport((v) => !v)}>
-            <Icon name="help" size={22} color={c.accent} />
-            <Txt weight={700} style={{ flex: 1, fontSize: 14 }}>{t('profile.support')}</Txt>
+            <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name="help" size={20} color={c.accent} /></View>
+            <Txt weight={600} style={{ flex: 1, fontSize: 16 }}>{t('profile.support')}</Txt>
             <Icon name="chev" size={18} color={c.muted} />
           </Press>
         </View>
