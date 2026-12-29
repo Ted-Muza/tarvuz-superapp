@@ -32,6 +32,7 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
   const o = me.order?.state === 'offered' ? me.order : me.next;
   if (o && o.state === 'offered') {
     const sum = o.estimate ? `≈ ${Math.round(o.estimate).toLocaleString('ru-RU')} ${ru ? 'сум' : 'so‘m'}` : '';
+    if (ringing && ringing !== o.id) stopOffer(`taxi:${ringing}`); // that one is gone: the new one must not wait for it
     ringing = o.id;
     await notifyOrder({
       id: o.id, title: ru ? 'Новый заказ' : 'Yangi buyurtma', sum, place: `${o.pickup?.text ?? ''}${o.destination?.text ? ` → ${o.destination.text}` : ''}`,
@@ -45,7 +46,7 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
   if (AppState.currentState === 'active') return;
   for (const id of await watchHeld(me)) {
     const p = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me/orders`, { headers: { Authorization: `Bearer ${token}` } });
-    const words = goneWords(id, p.ok ? ((await p.json()) as { id: number; state: string }[]) : [], !!ru);
+    const words = goneWords(id, p.ok ? ((await p.json()) as { id: number; state: string }[]) : null, !!ru);
     if (words) await notifyLost(...words);
   }
 }

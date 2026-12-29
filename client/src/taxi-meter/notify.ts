@@ -94,7 +94,9 @@ export function releaseHeld(orderId: number): () => void {
 }
 
 /** What to say about an order that is gone; null: it was finished (the operator can close a trip too). `past`: his last orders. */
-export function goneWords(id: number, past: { id: number; state: string }[], ru: boolean): [string, string] | null {
+export function goneWords(id: number, past: { id: number; state: string }[] | null, ru: boolean): [string, string] | null {
+  // no answer about it: only what is certain
+  if (!past) return [ru ? 'Заказа больше нет' : 'Buyurtma endi yo‘q', ru ? 'Уточните у диспетчера' : 'Dispetcherdan so‘rang'];
   const state = past.find((x) => x.id === id)?.state;
   if (state === 'done' || state === 'no_show') return null;
   return state === 'cancelled'

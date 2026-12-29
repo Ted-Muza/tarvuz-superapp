@@ -216,7 +216,10 @@ object OfferAlert {
       takeOff(c)
       val next = waiting
       waiting = null
-      if (next != null) show(c, next)
+      if (next != null) {
+        next.put("card", !inFront())
+        show(c, next)
+      }
     }
   }
 

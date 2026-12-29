@@ -11,7 +11,7 @@ import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, NavPoint, op
 import Navigator from '@/taxi-meter/Navigator';
 import { askNotify, goneWords, notifyLost, notifyOrder, releaseHeld, watchHeld } from '@/taxi-meter/notify';
 import { stopOffer } from '@/offer-alert';
-import { askPhone } from '@/phone-permissions';
+import { askPhone, usePhoneLacks } from '@/phone-permissions';
 import { IS_PRO, PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
 import { isMeterRunning, MeterMeta, readFixes, readMeta, resumeMeter, startMeter, stopMeter, stopSeconds, toggleStop } from '@/taxi-meter/task';
@@ -147,10 +147,12 @@ export default function TaxiDriver() {
   };
 
   const rang = useRef<number | null>(null);
+  const lacks = usePhoneLacks();
   /** the numbers of the questions to the server: an answer that comes late is not shown over a newer one */
   const asking = useRef(0);
   const newest = useRef(0);
   const ringOrder = (o: DriverOrder, leftS: number | null | undefined) => {
+    if (rang.current && rang.current !== o.id) stopOffer(`taxi:${rang.current}`); // that one is gone: the new one must not wait for it
     rang.current = o.id;
     void driverToken().then((token) =>
       notifyOrder({
@@ -203,7 +205,7 @@ export default function TaxiDriver() {
         rang.current = null;
       }
       for (const id of await watchHeld(m)) {
-        const gone = goneWords(id, await taxiDriver.past().catch(() => []), ruRef.current);
+        const gone = goneWords(id, await taxiDriver.past().catch(() => null), ruRef.current);
         if (!gone) continue;
         void notifyLost(...gone);
         saidAt.current = Date.now();
@@ -412,7 +414,9 @@ export default function TaxiDriver() {
     if (busy) return;
     setBusy(key);
     setError(null);
-    stopOffer(); // whatever he presses, the phone falls silent
+    // whatever he presses, the phone falls silent; the order he answers must not ring later from the queue either
+    for (const x of [meRef.current?.order, meRef.current?.next]) if (x?.state === 'offered') stopOffer(`taxi:${x.id}`);
+    stopOffer();
     // his own doing: the order that disappears after it has not been cancelled
     const back = ['finish', 'refuse', 'noshow'].includes(key) && meRef.current?.order ? releaseHeld(meRef.current.order.id) : null;
     try {
@@ -1036,6 +1040,11 @@ export default function TaxiDriver() {
           <WebMap style={{ flex: 1, borderRadius: 0 }} state={{ markers: here ? [{ id: 'me', lat: here.lat, lng: here.lon, kind: 'pro', label: 'car' }] : [], center: BOKA_CENTER, zoom: 14, top: insets.top + 76, bottom: sheetH }} />
           <View style={{ position: 'absolute', left: 14, right: 14, top: insets.top + 12, gap: 8 }}>
             <LineBar online={me.online} status={lineText} title={me.online ? L('Liniyadan chiqish', 'Уйти с линии') : L('Liniyaga chiqish', 'Выйти на линию')} short={me.online ? L('Chiqish', 'Уйти') : L('Boshlash', 'Выйти')} busy={busy === 'online'} onPress={goOnline} />
+            {lacks && (
+              <Pressable onPress={() => void askPhone(L, true)} accessibilityRole="button" style={{ backgroundColor: AMBER_BG, borderRadius: 14, padding: 12 }}>
+                <Text style={{ color: AMBER_INK, fontFamily: B7, fontSize: 14 }}>{lacks === 'bell' ? L('Telefon jiringlamaydi: bildirishnomalar o‘chiq. Yoqish uchun bosing', 'Телефон не зазвонит: уведомления выключены. Нажмите, чтобы включить') : L('Joylashuv o‘chiq: buyurtma kelmaydi. Yoqish uchun bosing', 'Место выключено: заказы не придут. Нажмите, чтобы включить')}</Text>
+              </Pressable>
+            )}
             {lowBox}
             {paused && (
               <Pressable onPress={() => (courierToken() ? toDelivery() : act('resume', () => taxiDriver.setBreak(me.id, false)))} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: GD, borderRadius: 18, padding: 14, opacity: pressed ? 0.85 : 1 })}>
