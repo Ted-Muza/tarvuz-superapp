@@ -148,7 +148,7 @@ object OfferAlert {
     val until = offer.optLong("expiresAt", 0L)
     if (id.isEmpty() || (until in 1L..now)) return false
     val busy = current(c)
-    if (busy != null && busy != id && prefs(c).getBoolean("insist", false)) {
+    if (busy != null && busy != id && !busy.startsWith("given:") && prefs(c).getBoolean("insist", false)) {
       // an order for him alone is ringing: a free one must not silence it, another one for him waits its turn
       if (offer.optBoolean("insist", true)) waiting = offer
       return false
@@ -160,6 +160,7 @@ object OfferAlert {
     prefs(c).edit().putString("current", id).putLong("until", now + left).putBoolean("insist", offer.optBoolean("insist", true)).apply()
 
     offer.put("expiresAt", now + left)
+    prefs(c).edit().putString("offer", offer.toString()).apply()
     val immutable = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     val screen = Intent(c, OfferActivity::class.java).putExtra(EXTRA, offer.toString())
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
@@ -239,15 +240,17 @@ object OfferAlert {
   }
 
   /** He has left the app while the order rings: the card goes over what he has opened. */
-  fun showCard(context: Context, offer: JSONObject) {
+  fun showCard(context: Context) {
     val c = context.applicationContext
     app = c
+    val offer = try { JSONObject(prefs(c).getString("offer", "{}") ?: "{}") } catch (e: Exception) { return }
     if (current(c) == offer.optString("id") && canDraw(c) && !locked(c)) main.post { putOver(c, offer, offer.optLong("expiresAt")) }
   }
 
-  /** The app is in front again: it shows the order itself. */
+  /** The app is in front: it shows the order itself. One that is his already has been seen now: it falls silent. */
   fun hideCard(context: Context) {
     val c = context.applicationContext
+    current(c)?.let { if (it.startsWith("given:")) stop(c, it) }
     main.post { takeOff(c) }
   }
 
@@ -256,7 +259,7 @@ object OfferAlert {
     val c = context.applicationContext
     if (id != null && waiting?.optString("id") == id) waiting = null
     if (id != null && prefs(c).getString("current", null) != id) return
-    prefs(c).edit().remove("current").remove("until").remove("insist").apply()
+    prefs(c).edit().remove("current").remove("until").remove("insist").remove("offer").apply()
     main.removeCallbacks(timeUp)
     try {
       manager(c)?.cancel(NOTIFICATION_ID)

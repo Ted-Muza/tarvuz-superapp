@@ -11,7 +11,8 @@ import { getNavApp, getNavAuto, installedNavApps, NAV_APPS, NavApp, NavPoint, op
 import Navigator from '@/taxi-meter/Navigator';
 import { askNotify, goneWords, notifyLost, notifyOrder, releaseHeld, tookOrder, watchHeld } from '@/taxi-meter/notify';
 import { showGiven } from '@/kuryer/notify';
-import { stopOffer } from '@/offer-alert';
+import { offerLanguage, stopOffer } from '@/offer-alert';
+import { forgetTaxiPush } from '@/taxi-meter/push';
 import { askPhone, lackWords, usePhoneLacks } from '@/phone-permissions';
 import { IS_PRO, PRO_BUILD } from '@/config';
 import { startOnline, stopOnline } from '@/taxi-meter/online';
@@ -101,6 +102,7 @@ export default function TaxiDriver() {
   meRef.current = me;
   const ruRef = useRef(ru);
   ruRef.current = ru;
+  useEffect(() => offerLanguage(ru), [ru]);
 
   // The tariff comes from the server with every answer: the phone counts with the same numbers as the server, and a change
   // of the tariff in the office reaches the driver at once. The built-in copy is used only until the first answer.
@@ -219,6 +221,7 @@ export default function TaxiDriver() {
     } catch (e) {
       if (e instanceof TaxiError && e.status === 401) {
         await stopOnline();
+        await forgetTaxiPush(true);
         await driverLogout();
         setSigned(false);
         setMe(null);
@@ -423,13 +426,14 @@ export default function TaxiDriver() {
     // his own doing: the order that disappears after it has not been cancelled
     const back = ['finish', 'refuse', 'noshow'].includes(key) && meRef.current?.order ? releaseHeld(meRef.current.order.id) : null;
     const taken = key === 'accept' ? [meRef.current?.order, meRef.current?.next].find((x) => x?.state === 'offered')?.id : key.startsWith('take') ? Number(key.slice(4)) : 0;
-    if (taken) tookOrder(taken);
+    const untake = taken ? tookOrder(taken) : null;
     try {
       await fn();
       newest.current = asking.current + 1;
       await load();
     } catch (e) {
       back?.();
+      untake?.();
       say(e);
     } finally {
       setBusy(null);
@@ -1309,7 +1313,7 @@ export default function TaxiDriver() {
             </Box>
             <Pressable
               // the server would take him off the line in the middle of a trip
-              onPress={() => o || paused ? Alert.alert(L('Buyurtma bor', 'У вас заказ'), L('Avval buyurtmani tugating, keyin chiqish mumkin.', 'Сначала закончите заказ, потом можно выйти.')) : Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await signOutCourier(); await driverLogout(); setMe(null); setSigned(false); } }])}
+              onPress={() => o || paused ? Alert.alert(L('Buyurtma bor', 'У вас заказ'), L('Avval buyurtmani tugating, keyin chiqish mumkin.', 'Сначала закончите заказ, потом можно выйти.')) : Alert.alert(L('Chiqish', 'Выйти'), '', [{ text: L('Yo‘q', 'Нет'), style: 'cancel' }, { text: L('Ha', 'Да'), onPress: async () => { if (me.online) await taxiDriver.online(me.id, false).catch(() => undefined); await stopOnline(); await signOutCourier(); await forgetTaxiPush(); await driverLogout(); setMe(null); setSigned(false); } }])}
               style={({ pressed }) => ({ height: 52, borderRadius: 16, borderWidth: 1.5, borderColor: '#D5DDD8', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
             >
               <Text style={{ color: RED, fontFamily: B7, fontSize: 16 }}>{L('Akkauntdan chiqish', 'Выйти из аккаунта')}</Text>

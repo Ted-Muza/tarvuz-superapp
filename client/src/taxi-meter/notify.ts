@@ -77,11 +77,31 @@ type Holding = { order?: { id: number; state: string } | null; next?: { id: numb
 
 /** He has pressed "take": the order that becomes his is not one the dispatcher has given. */
 const took = new Set<number>();
-export const tookOrder = (orderId: number) => void took.add(orderId);
+export function tookOrder(orderId: number): () => void {
+  took.add(orderId);
+  return () => took.delete(orderId);
+}
+
+/** Signed out: the next driver on this phone starts with nothing. */
+export async function clearHeld(): Promise<void> {
+  held = undefined;
+  own.clear();
+  took.clear();
+  await AsyncStorage.removeItem(HELD).catch(() => undefined);
+}
 
 /** Called with every answer of the server. gone: the orders he held a moment ago and does not hold now; given: one the dispatcher has put on him. */
 export async function watchHeld(me: Holding): Promise<{ gone: number[]; given: number | null }> {
-  if (!held) held = (JSON.parse((await AsyncStorage.getItem(HELD).catch(() => null)) || '[]') as number[]) ?? [];
+  if (!held) {
+    const raw = await AsyncStorage.getItem(HELD).catch(() => null);
+    // the first look on this phone, or after another driver: what he holds is only remembered
+    if (!raw) {
+      held = [me.order, me.next].flatMap((o) => (o && o.state !== 'offered' ? [o.id] : []));
+      await AsyncStorage.setItem(HELD, JSON.stringify(held)).catch(() => undefined);
+      return { gone: [], given: null };
+    }
+    held = JSON.parse(raw) as number[];
+  }
   const before = held;
   // an answer asked a moment before he took the order still calls it "offered": it is his all the same
   const now = [me.order, me.next].flatMap((o) => (o && (o.state !== 'offered' || before.includes(o.id)) ? [o.id] : []));

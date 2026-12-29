@@ -87,6 +87,7 @@ function phone({ token = 'session', offers = [], status = 'ONLINE', push = null,
     offerCard: card,
     inRussian: () => true,
     showOffer: (o) => void (state.cards.some((x) => x.id === o.id) || state.cards.push(o)),
+    offerLanguage: () => undefined,
     stopOffer: (id = null) => void state.stops.push(id),
   };
   const notify = load('kuryer/notify.ts', { '@react-native-async-storage/async-storage': store.module, 'expo-notifications': notifications, 'react-native': rn, '@/offer-alert': offerAlert }, { Date: FakeDate });

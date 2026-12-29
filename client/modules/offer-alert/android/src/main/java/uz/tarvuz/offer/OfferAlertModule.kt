@@ -83,8 +83,12 @@ class OfferAlertModule : Module() {
     // for a push that comes while the app is closed: where "skip" is said, and in which language
     Function("session") { api: String, token: String, ru: Boolean, offset: Double -> session(api, token, ru, offset) }
 
-    Function("showCard") { offer: String ->
-      context?.let { OfferAlert.showCard(it, JSONObject(offer)) }
+    Function("showCard") {
+      context?.let { OfferAlert.showCard(it) }
+    }
+
+    Function("language") { ru: Boolean ->
+      context?.let { OfferAlert.prefs(it).edit().putBoolean("ru", ru).apply() }
     }
 
     Function("hideCard") {
@@ -111,8 +115,8 @@ class OfferAlertModule : Module() {
       open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context?.packageName))
     }
 
-    Function("taxiSession") { api: String, token: String, ru: Boolean ->
-      context?.let { OfferAlert.prefs(it).edit().putString("taxiApi", api).putString("taxiToken", token).putBoolean("ru", ru).apply() }
+    Function("taxiSession") { api: String, token: String ->
+      context?.let { OfferAlert.prefs(it).edit().putString("taxiApi", api).putString("taxiToken", token).apply() }
     }
 
     Function("play") { sound: String ->

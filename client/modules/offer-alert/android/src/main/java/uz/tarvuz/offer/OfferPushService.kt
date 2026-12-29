@@ -17,7 +17,8 @@ class OfferPushService : ExpoFirebaseMessagingService() {
     when (data["type"]) {
       "offer" -> if (!OfferAlert.inFront()) offer(data) // the open screen shows and rings by itself
       "taxi_offer" -> if (!OfferAlert.inFront()) taxi(data)
-      "taxi_given" -> if (!OfferAlert.inFront()) given(data)
+      "taxi_given" -> if (!OfferAlert.inFront()) given(data, "taxiToken", "taxi-", "tarvuzpro://pro/taxi")
+      "go_given" -> if (!OfferAlert.inFront()) given(data, "token", "", "tarvuzpro://pro/courier?order=${data["orderId"]}")
       "taxi_stop" -> data["orderId"]?.let { OfferAlert.stop(applicationContext, "taxi:$it") }
       "offer_stop" -> OfferAlert.stop(applicationContext, data["offerId"]?.let { "go:$it" })
       else -> super.onMessageReceived(remoteMessage)
@@ -35,6 +36,7 @@ class OfferPushService : ExpoFirebaseMessagingService() {
   private fun offer(data: Map<String, String>) {
     val id = data["offerId"] ?: return
     val prefs = OfferAlert.prefs(this)
+    if (prefs.getString("token", "").isNullOrEmpty()) return // signed out: the server has not heard of it yet
     val ru = prefs.getBoolean("ru", false)
     val api = prefs.getString("api", "") ?: ""
     val pool = data["pool"] == "1"
@@ -64,6 +66,7 @@ class OfferPushService : ExpoFirebaseMessagingService() {
   private fun taxi(data: Map<String, String>) {
     val id = data["orderId"] ?: return
     val prefs = OfferAlert.prefs(this)
+    if (prefs.getString("taxiToken", "").isNullOrEmpty()) return // signed out: the server has not heard of it yet
     val ru = prefs.getBoolean("ru", false)
     val api = prefs.getString("taxiApi", "") ?: ""
     val o = JSONObject()
@@ -85,12 +88,14 @@ class OfferPushService : ExpoFirebaseMessagingService() {
     OfferAlert.show(this, o)
   }
 
-  /** The operator has given him a passenger: it is his already, the card only opens the app. */
-  private fun given(data: Map<String, String>) {
+  /** The operator or the dispatcher has given him an order: it is his already, the card only opens the app. */
+  private fun given(data: Map<String, String>, session: String, kind: String, url: String) {
     val id = data["orderId"] ?: return
-    val ru = OfferAlert.prefs(this).getBoolean("ru", false)
+    val prefs = OfferAlert.prefs(this)
+    if (prefs.getString(session, "").isNullOrEmpty()) return
+    val ru = prefs.getBoolean("ru", false)
     val o = JSONObject()
-    o.put("id", "given:taxi-$id")
+    o.put("id", "given:$kind$id")
     o.put("sound", "given")
     o.put("title", if (ru) "Диспетчер дал вам заказ" else "Dispetcher sizga buyurtma berdi")
     o.put("place", data["place"] ?: "")
@@ -98,8 +103,8 @@ class OfferPushService : ExpoFirebaseMessagingService() {
     o.put("insist", true)
     o.put("accept", if (ru) "Открыть" else "Ochish")
     o.put("seconds", if (ru) "с" else "s")
-    o.put("acceptUrl", "tarvuzpro://pro/taxi")
-    o.put("openUrl", "tarvuzpro://pro/taxi")
+    o.put("acceptUrl", url)
+    o.put("openUrl", url)
     OfferAlert.show(this, o)
   }
 }

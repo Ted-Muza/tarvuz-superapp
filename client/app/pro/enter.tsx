@@ -11,6 +11,7 @@ import { courierPalette } from '@/kuryer/palette';
 import { useL } from '@/l';
 import { Icon, IconName } from '@/pro-kit';
 import { B5, B6, B7, BG, G, H, INK, LINE, MUTE, RED, SOFT } from '@/pro-look';
+import { forgetTaxiPush } from '@/taxi-meter/push';
 import { driverLogout, driverToken, TaxiError, taxiDriver } from '@/taxiDriver';
 
 type Roles = { driver: boolean; courier: boolean };
@@ -105,6 +106,8 @@ export default function Enter() {
       }
       return setError(roles.driver ? L('Bu raqam bilan kuryer topilmadi', 'Курьер с таким номером и паролем не найден') : L('Bu raqam bilan haydovchi topilmadi', 'Водитель с таким номером и паролем не найден'));
     }
+    // whoever drove from this phone before: his orders are not shown here any more, and what he held is forgotten
+    await forgetTaxiPush(true);
     if (!fresh.driver && roles?.driver) await driverLogout().catch(() => undefined);
     if (!fresh.courier && roles?.courier) clearCourierToken();
     setPassword('');

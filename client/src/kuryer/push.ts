@@ -19,8 +19,9 @@ const BUILT_WITH_PUSH = (Constants.expoConfig?.extra as { push?: boolean } | und
 
 async function giveAddress(token: string): Promise<void> {
   try {
+    // android-pro: and an order the dispatcher has given, and it takes one offer off by its number
     // offerScreen: this app draws an offer itself, the server sends it as data (Android, modules/offer-alert)
-    await api.post('/push/device', { token, offerScreen: offerCard, platform: Platform.OS });
+    await api.post('/push/device', { token, offerScreen: offerCard, platform: offerCard ? 'android-pro' : Platform.OS });
     await setPushAddress(token);
   } catch {
     /* no network right now: asked again with the next start of a shift */

@@ -10,10 +10,11 @@ import { storage } from '@/go/web/storage';
 type Native = {
   show(offer: string): boolean;
   stop(id: string | null): void;
-  showCard(offer: string): void;
+  showCard(): void;
+  language(ru: boolean): void;
   hideCard(): void;
   session(api: string, token: string, ru: boolean, offset: number): void;
-  taxiSession(api: string, token: string, ru: boolean): void;
+  taxiSession(api: string, token: string): void;
   /** popup, lock: Xiaomi's own switches; null — the phone does not tell */
   status(): { sdk?: number; overlay?: boolean; fullScreen?: boolean; battery?: boolean; xiaomi?: boolean; popup?: boolean | null; lock?: boolean | null };
   openDetails(): boolean;
@@ -55,20 +56,19 @@ export type OfferShown = {
   token?: string | null;
 };
 
-/** What was shown last: when he leaves the app while it rings, its card goes over what he has opened. */
-let last: { id: string; until: number; json: string } | null = null;
-if (phone)
-  AppState.addEventListener('change', (state) => {
+// He leaves the app while an order rings: its card goes over what he has opened. In front again: the app shows it itself.
+if (phone) {
+  const follow = (state: string) => {
     try {
-      if (state === 'active') {
-        phone?.hideCard();
-        if (last?.id.startsWith('given:')) stopOffer(last.id); // he has come to look at it
-      }
-      else if (state === 'background' && last && last.until > Date.now()) phone?.showCard(last.json);
+      if (state === 'active') phone?.hideCard();
+      else if (state === 'background') phone?.showCard();
     } catch {
       /* the signal goes on without the card */
     }
-  });
+  };
+  if (AppState.currentState === 'active') follow('active'); // the app was closed and a push had rung
+  AppState.addEventListener('change', follow);
+}
 
 const words = (given?: boolean) => {
   const ru = inRussian();
@@ -79,7 +79,7 @@ const words = (given?: boolean) => {
 export function showOffer(o: OfferShown): void {
   const json = JSON.stringify({ ...o, token: o.token ?? '', ...words(o.given) });
   try {
-    if (phone?.show(json)) last = { id: o.id, until: o.expiresAt, json };
+    phone?.show(json);
   } catch {
     /* the screen still shows the order */
   }
@@ -87,7 +87,6 @@ export function showOffer(o: OfferShown): void {
 
 /** Answered, run out or gone to another: silence at once. Without an id: whatever is ringing. */
 export function stopOffer(id: string | null = null): void {
-  if (!id || last?.id === id) last = null;
   try {
     phone?.stop(id);
   } catch {
@@ -112,3 +111,6 @@ export function testOffer(seconds: number): void {
     seconds * 1000,
   );
 }
+
+/** The language of the cards that a push draws while the app is closed. */
+export const offerLanguage = (ru: boolean) => phone?.language(ru);

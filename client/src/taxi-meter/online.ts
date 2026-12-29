@@ -3,7 +3,7 @@ import { TAXI_CORE_URL } from '@/config';
 import { hubStart, hubStop, oneAtATime, onFixes } from '@/location-hub';
 import { AppState } from 'react-native';
 import { stopOffer } from '@/offer-alert';
-import { registerTaxiPush } from './push';
+import { keepTaxiPush, registerTaxiPush } from './push';
 import { showGiven } from '@/kuryer/notify';
 import { goneWords, notifyLost, notifyOrder, watchHeld } from './notify';
 
@@ -29,6 +29,7 @@ async function exchange(lat: number, lon: number, t: number): Promise<void> {
   });
   const r = await fetch(`${TAXI_CORE_URL}/api/v1/drivers/me?next=1`, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) return;
+  keepTaxiPush();
   const me = (await r.json()) as { offerLeftS?: number | null; nextLeftS?: number | null; next?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null; order?: { id: number; state: string; pickup?: { text?: string }; destination?: { text?: string } | null; estimate?: number | null } | null };
   // an order for him now, or the next one while he is still driving
   const o = me.order?.state === 'offered' ? me.order : me.next;
@@ -68,7 +69,7 @@ onFixes('online', async (locations) => {
 
 export async function startOnline(driverId: number, title: string, body: string, ru = false): Promise<void> {
   await AsyncStorage.setItem(WHO, JSON.stringify({ id: driverId, ru }));
-  void registerTaxiPush(ru);
+  void registerTaxiPush();
   await hubStart('online', { title, body, everyMs: 3000, best: false });
 }
 

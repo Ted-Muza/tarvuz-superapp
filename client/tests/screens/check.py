@@ -894,6 +894,32 @@ def the_taxi_card_and_a_lost_order(p):
     ph.done('taxi card')
 
 
+def the_order_signal_screen(p):
+    """What the phone must allow for the card over other apps, the check and the sounds; Android's own part is played by a stand-in."""
+    ph = Phone(p, Fake())
+    ph.ctx.add_init_script("""window.tarvuzOfferStandIn={calls:[],now:{sdk:35,overlay:false,fullScreen:true,battery:true,xiaomi:true,popup:false,lock:null},status(){return this.now},
+      show:()=>true,stop(){},session(){},taxiSession(){},language(){},showCard(){},hideCard(){},askBattery:()=>true,openOverlay(){this.calls.push('overlay');return true},openFullScreen:()=>true,
+      openXiaomi(){this.calls.push('xiaomi');return true},openDetails(){this.calls.push('details');return true},openBell:()=>true,play(s){this.calls.push('play '+s)},test(j,ms){this.calls.push('test '+ms)}}""")
+    ph.open('/pro/phone', wait=3500)
+    ph.sees('each switch with what it is now', 'Сигнал о заказе', 'Поверх других программ', 'Всплывающие окна в фоне', 'На заблокированном экране', 'Прислать пробный заказ')
+    ph.sees_no('the way round the ban of Android 15 is not shown before it is needed', 'Разрешить ограниченные настройки')
+    ph.page.get_by_role('button', name='Включить: Поверх других программ').click()
+    ph.wait(500)
+    ph.sees('the switch did not go on: said how to allow it', 'Разрешить ограниченные настройки', 'Открыть страницу приложения')
+    ph.shot('11-сигнал-о-заказе')
+    ph.tap('Открыть страницу приложения')
+    ph.tap('Прислать пробный заказ')
+    ph.wait(300)
+    ph.sees('the check says what to do now', 'Сверните приложение')
+    ph.tap('Заказ отменён')
+    calls = ph.page.evaluate('tarvuzOfferStandIn.calls')
+    check('each button does its own thing', calls == ['overlay', 'details', 'test 6000', 'play cancelled'], str(calls))
+    ph.page.evaluate("Object.assign(tarvuzOfferStandIn.now,{overlay:true,popup:true,lock:true})")
+    ph.wait(3500)
+    ph.sees_no('all is on: nothing left to press', 'Включить', 'Разрешить ограниченные настройки')
+    ph.done('order signal')
+
+
 def a_call_from_the_map_and_the_card(p):
     """The owner's own order of 30 December: long names in two languages, no address yet; and "take" pressed on the card over another app."""
     f = Fake()
@@ -945,7 +971,7 @@ if __name__ == '__main__':
     web.serve(ROOT, PORT)
     with sync_playwright() as playwright:
         for scenario in (free_on_the_line, one_order_from_offer_to_delivered, orders_the_office_gives_and_takes, several_orders_and_how_they_are_paid, the_moment_after_accepting_and_the_navigator, no_route_server, uzbek_and_off_the_line, the_screens_he_only_reads, one_sign_in_for_the_driver_and_the_courier,
-                         the_taxi_drivers_screen_with_the_shared_look, one_line_for_taxi_and_deliveries, the_next_order_by_the_end_of_the_trip, cargo_and_masters, a_call_from_the_map_and_the_card, the_taxi_card_and_a_lost_order):
+                         the_taxi_drivers_screen_with_the_shared_look, one_line_for_taxi_and_deliveries, the_next_order_by_the_end_of_the_trip, cargo_and_masters, a_call_from_the_map_and_the_card, the_taxi_card_and_a_lost_order, the_order_signal_screen):
             if os.environ.get('ONLY') and os.environ['ONLY'] not in scenario.__name__:
                 continue
             before = len(failed)
