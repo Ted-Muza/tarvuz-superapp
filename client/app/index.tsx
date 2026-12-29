@@ -11,7 +11,7 @@ import { ChevronRightIcon, HomeIcon, PinIcon, SearchIcon } from '@/go/ui/icons';
 import { Press } from '@/go/ui/kit';
 import { font, w } from '@/go/ui/theme';
 import { SavedAddress, useHomeData } from '@/home-data';
-import { CarIcon, CraneIcon, IconProps, MegaphoneIcon, NewsIcon, onColor, PlacesIcon, RoadIcon, ScooterIcon, TruckIcon, WrenchIcon } from '@/icons';
+import { BatteryIcon, CarIcon, CraneIcon, IconProps, MegaphoneIcon, NewsIcon, onColor, PlacesIcon, RoadIcon, SantaIcon, ScooterIcon, TruckIcon, WheelIcon, WrenchIcon } from '@/icons';
 import MainNav from '@/MainNav';
 import { useServiceStates } from '@/service-states';
 import { ServiceKind, services } from '@/services';
@@ -19,6 +19,8 @@ import { stateText } from '@/taxiApi';
 
 const GREEN = '#0a4f3c';
 const RED = '#e8194b';
+/** Father Frost's own red: deeper than the delivery tile it stands above, so the two do not read as one block. */
+const SANTA = '#b3122f';
 
 const serviceIcon: Record<ServiceKind, (p: IconProps) => ReactNode> = {
   usta: WrenchIcon,
@@ -27,6 +29,9 @@ const serviceIcon: Record<ServiceKind, (p: IconProps) => ReactNode> = {
   shaharlararo: RoadIcon,
   elonlar: MegaphoneIcon,
   yangiliklar: NewsIcon,
+  qorbobo: SantaIcon,
+  hushyor: WheelIcon,
+  quvvat: BatteryIcon,
 };
 
 function greeting(ru: boolean): string {
@@ -42,8 +47,9 @@ function greeting(ru: boolean): string {
  * (docs/design.md). From the top:
  * 1. orders running now — their status without opening a service;
  * 2. the taxi block: "where to?", a ride home / to work in one tap, a ride without an address;
- * 3. delivery and places — the second line;
- * 4. the services that work (classifieds, news), then the ones not launched yet — a quiet grid at the bottom.
+ * 3. in the New Year season, one festive button: call Father Frost home;
+ * 4. delivery and places — the second line;
+ * 5. the services that work (classifieds, news), then the ones not launched yet — a quiet grid at the bottom.
  */
 export default function Root() {
   return IS_PRO ? <Redirect href="/pro" /> : <Home />;
@@ -64,8 +70,10 @@ function Home() {
   const taxiOn = stateOf('taxi') === 'LIVE';
   const deliveryOn = stateOf('delivery') === 'LIVE';
   const placesOn = stateOf('places') === 'LIVE';
-  const liveServices = services.filter((sv) => sv.live && stateOf(sv.kind) === 'LIVE');
-  const soonServices = services.filter((sv) => stateOf(sv.kind) !== 'HIDDEN' && !(sv.live && stateOf(sv.kind) === 'LIVE'));
+  // Father Frost is a season, not a tile: while staff keep it on, it is one festive button under the taxi.
+  const santaOn = stateOf('qorbobo') === 'LIVE';
+  const liveServices = services.filter((sv) => sv.kind !== 'qorbobo' && sv.live && stateOf(sv.kind) === 'LIVE');
+  const soonServices = services.filter((sv) => sv.kind !== 'qorbobo' && stateOf(sv.kind) !== 'HIDDEN' && !(sv.live && stateOf(sv.kind) === 'LIVE'));
 
   const needLogin = (next: string) => router.push({ pathname: '/login', params: { next } });
   const openTaxi = (to?: SavedAddress | null) => {
@@ -152,6 +160,29 @@ function Home() {
           </Press>
           )}
 
+          {santaOn && (
+            <Press
+              sink={0.985}
+              onPress={() => router.push({ pathname: '/market/job-new', params: { kind: 'USTA', category: 'santa' } })}
+              accessibilityRole="button"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 76, borderRadius: 24, paddingVertical: 12, paddingHorizontal: 14, marginTop: 12, backgroundColor: SANTA, overflow: 'hidden' }}
+            >
+              <Snow />
+              <View style={{ width: 50, height: 50, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
+                <SantaIcon size={34} {...onColor(SANTA)} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: '#fff', fontFamily: font.h800, fontSize: 16.5 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {L('Qorboboni chaqirish', 'Вызвать Деда Мороза')}
+                </Text>
+                <Text style={[{ color: '#fff', fontSize: 12.5, opacity: 0.92, marginTop: 2 }, w(700)]} numberOfLines={1}>
+                  {L('Uyingizga keladi, bolalarni tabriklaydi', 'Придёт домой и поздравит детей')}
+                </Text>
+              </View>
+              <ChevronRightIcon color="#fff" />
+            </Press>
+          )}
+
           {/* The second line: delivery (used less often than the taxi) and places. */}
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
             {deliveryOn && (
@@ -228,6 +259,18 @@ function Home() {
         </Press>
       </ScrollView>
       <MainNav active="home" />
+    </View>
+  );
+}
+
+/** Snowflakes on the Father Frost button: still white dots, larger towards the right edge. */
+function Snow() {
+  const dots: [number, number, number][] = [[58, 10, 3], [70, 58, 4], [78, 22, 5], [86, 60, 3], [91, 14, 4], [96, 44, 6], [47, 64, 2.5]];
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      {dots.map(([x, y, r], k) => (
+        <View key={k} style={{ position: 'absolute', left: `${x}%`, top: y, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: 'rgba(255,255,255,0.28)' }} />
+      ))}
     </View>
   );
 }

@@ -12,6 +12,9 @@ export const CATS: Record<string, [string, string]> = {
   repair: ['Ремонт', 'Ta’mirlash'],
   cleaning: ['Уборка', 'Tozalash'],
   other: ['Другое', 'Boshqa'],
+  santa: ['Дед Мороз', 'Qorbobo'],
+  sober_driver: ['Трезвый водитель', 'Hushyor haydovchi'],
+  jump_start: ['Прикурить авто', 'Mashinani o‘t oldirish'],
   damas: ['Дамас', 'Damas'],
   labo: ['Лабо', 'Labo'],
   isuzu: ['Исузу', 'Isuzu'],
@@ -24,4 +27,7 @@ export const CATS: Record<string, [string, string]> = {
   trip: ['Поездка', 'Safar'],
 };
 export const FREIGHT = ['damas', 'labo', 'isuzu', 'tow', 'loaders'];
+export const MASTERS = ['plumber', 'electrician', 'appliances', 'repair', 'cleaning', 'other'];
+/** Ordered like a master, but each is its own service in the app (the home screen has a tile for it). */
+export const SPECIAL = ['santa', 'sober_driver', 'jump_start'];
 export const money = (v: string | number | null | undefined) => (v == null ? '—' : `${Math.round(Number(v)).toLocaleString('ru-RU')} сум`);

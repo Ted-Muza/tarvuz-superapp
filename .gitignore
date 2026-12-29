@@ -11,3 +11,4 @@ google-services.json
 # Python of the screen checks (client/tests/screens)
 __pycache__/
 *.pyc
+.web-client/

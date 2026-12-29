@@ -39,7 +39,10 @@ const withNavigatorQueries = (config) =>
     return c;
   });
 
-module.exports = ({ config }) => {
+module.exports = ({ config: given }) => {
+  // A build for looking at the app on a computer can talk to another server (a local stand-in): DEV_API_URL. Store builds
+  // never set it.
+  const config = process.env.DEV_API_URL ? { ...given, extra: { ...given.extra, apiUrl: process.env.DEV_API_URL } } : given;
   if (process.env.APP_VARIANT !== 'pro') return config;
   const ink = '#101814';
   // The taximeter of Tarvuz Pro counts a trip with the screen off: Android allows that to a foreground service with a

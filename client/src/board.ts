@@ -58,7 +58,7 @@ export function categoryName(kind: BoardKind, key: string, ru: boolean): string 
   return c ? c[ru ? 2 : 1] : key;
 }
 
-export const kindTitle = (kind: BoardKind, ru: boolean) => (kind === 'NEWS' ? (ru ? 'Новости' : 'Yangiliklar') : ru ? 'Объявления' : 'E’lonlar');
+export const kindTitle = (kind: BoardKind, ru: boolean) => (kind === 'NEWS' ? (ru ? 'Новости района' : 'Tuman yangiliklari') : ru ? 'Объявления' : 'E’lonlar');
 
 export const kindFromParam = (raw: string | undefined): BoardKind => (raw === 'NEWS' ? 'NEWS' : 'LISTING');
 

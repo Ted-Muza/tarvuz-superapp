@@ -10,11 +10,14 @@ const NAMES: Record<string, [string, string]> = {
   delivery: ['Доставка', 'Yetkazish'],
   places: ['Места', 'Joylar'],
   elonlar: ['Объявления', 'E’lonlar'],
-  yangiliklar: ['Новости', 'Yangiliklar'],
+  yangiliklar: ['Новости района', 'Tuman yangiliklari'],
   usta: ['Мастер', 'Usta'],
   yuk: ['Грузовые', 'Yuk tashish'],
   texnika: ['Спецтехника', 'Maxsus texnika'],
   shaharlararo: ['Межгород', 'Shaharlararo'],
+  qorbobo: ['Дед Мороз (сезонная)', 'Qorbobo (mavsumiy)'],
+  hushyor: ['Трезвый водитель', 'Hushyor haydovchi'],
+  quvvat: ['Прикурить авто', 'Mashinani o‘t oldirish'],
 };
 
 /**

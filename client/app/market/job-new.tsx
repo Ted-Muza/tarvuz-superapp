@@ -7,7 +7,7 @@ import { useCity } from '@/go/lib/city';
 import { useLocale } from '@/go/lib/i18n';
 import { useTheme } from '@/go/lib/theme-context';
 import { font } from '@/go/ui/theme';
-import { cat, CATEGORIES, JobKind, kindName, marketApi, sum } from '@/market';
+import { cat, CATEGORIES, isSpecial, JobKind, kindName, marketApi, MASTER_CATEGORIES, SPECIAL_TEXT, sum } from '@/market';
 import { AddressField, Chips, DayHour, PhotoPicker, Spot } from '@/market-ui';
 import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
 
@@ -15,22 +15,28 @@ import { Body, Button, Card, ErrorText, Field, Label, Screen } from '@/ui';
  * A request: for a master (kind=USTA — masters answer with their price) or for freight (kind=YUK — when both addresses
  * are places on the map and the city has a tariff, the price is known at once and the first free driver takes the job;
  * otherwise drivers offer their price).
+ *
+ * `category` in the address opens the form for one service that is ordered like a master but is not one (Father Frost,
+ * a sober driver, a jump start): its own title and words, nothing to choose among.
  */
 export default function JobNew() {
-  const kind: JobKind = useLocalSearchParams<{ kind?: string }>().kind === 'YUK' ? 'YUK' : 'USTA';
+  const params = useLocalSearchParams<{ kind?: string; category?: string }>();
+  const kind: JobKind = params.kind === 'YUK' ? 'YUK' : 'USTA';
+  const special = kind === 'USTA' && isSpecial(params.category) ? params.category : null;
+  const words = special ? SPECIAL_TEXT[special] : null;
   const { c } = useTheme();
   const { client } = useAuth();
   const { cityId } = useCity();
   const { locale } = useLocale();
   const ru = locale === 'ru';
   const L = (uz: string, r: string) => (ru ? r : uz);
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(special);
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
   const [from, setFrom] = useState<Spot>({ text: '' });
   const [to, setTo] = useState<Spot>({ text: '' });
   const [loaders, setLoaders] = useState(0);
-  const [asap, setAsap] = useState(true);
+  const [asap, setAsap] = useState(!words?.later);
   const [when, setWhen] = useState<Date | null>(null);
   const [price, setPrice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,9 +59,9 @@ export default function JobNew() {
   }, [kind, category, cityId, from.lat, from.lng, to.lat, to.lng, loaders]);
 
   const send = async () => {
-    if (!client) return router.push({ pathname: '/login', params: { next: `/market/job-new?kind=${kind}` } });
+    if (!client) return router.push({ pathname: '/login', params: { next: `/market/job-new?kind=${kind}${special ? `&category=${special}` : ''}` } });
     if (!category) return setError(kind === 'YUK' ? L('Mashina turini tanlang', 'Выберите тип машины') : L('Usta turini tanlang', 'Выберите мастера'));
-    if (description.trim().length < 3) return setError(kind === 'YUK' ? L('Nima tashiladi? Yozing', 'Напишите, что везём') : L('Ishni yozing', 'Опишите задачу'));
+    if (description.trim().length < 3) return setError(kind === 'YUK' ? L('Nima tashiladi? Yozing', 'Напишите, что везём') : words ? L('Bir-ikki og‘iz yozing', 'Напишите пару слов') : L('Ishni yozing', 'Опишите задачу'));
     if (from.text.trim().length < 3) return setError(L('Manzilni kiriting', 'Укажите адрес'));
     if (kind === 'YUK' && category !== 'loaders' && to.text.trim().length < 3) return setError(L('Qayerga? Manzilni kiriting', 'Укажите, куда везти'));
     if (!asap && !when) return setError(L('Vaqtni tanlang', 'Выберите время'));
@@ -84,21 +90,25 @@ export default function JobNew() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: kindName(kind, ru) }} />
-      <Label>{kind === 'YUK' ? L('Mashina turi', 'Тип машины') : L('Qanday usta kerak?', 'Какой мастер нужен?')}</Label>
-      <Chips items={CATEGORIES[kind].map((k): [string, string] => [k, cat(k, ru)])} value={category} onChange={setCategory} />
+      <Stack.Screen options={{ title: words ? words.title[ru ? 1 : 0] : kindName(kind, ru) }} />
+      {!words && (
+        <>
+          <Label>{kind === 'YUK' ? L('Mashina turi', 'Тип машины') : L('Qanday usta kerak?', 'Какой мастер нужен?')}</Label>
+          <Chips items={(kind === 'USTA' ? MASTER_CATEGORIES : CATEGORIES[kind]).map((k): [string, string] => [k, cat(k, ru)])} value={category} onChange={setCategory} />
+        </>
+      )}
 
       <Field
-        placeholder={kind === 'YUK' ? L('Nima tashiladi? Masalan: divan va 6 quti', 'Что везём? Например: диван и 6 коробок') : L('Nima qilish kerak? Masalan: oshxonada kran oqyapti', 'Что нужно сделать? Например: течёт кран на кухне')}
+        placeholder={words ? words.ask[ru ? 1 : 0] : kind === 'YUK' ? L('Nima tashiladi? Masalan: divan va 6 quti', 'Что везём? Например: диван и 6 коробок') : L('Nima qilish kerak? Masalan: oshxonada kran oqyapti', 'Что нужно сделать? Например: течёт кран на кухне')}
         value={description}
         onChangeText={setDescription}
         maxLength={1500}
         multiline
         style={{ height: 110, paddingTop: 14, textAlignVertical: 'top' }}
       />
-      <PhotoPicker photos={photos} onChange={setPhotos} onError={fail} />
+      {!words && <PhotoPicker photos={photos} onChange={setPhotos} onError={fail} />}
 
-      <AddressField label={kind === 'YUK' ? L('Qayerdan', 'Откуда') : L('Manzil', 'Адрес')} value={from} onChange={setFrom} withLocation />
+      <AddressField label={words ? words.where[ru ? 1 : 0] : kind === 'YUK' ? L('Qayerdan', 'Откуда') : L('Manzil', 'Адрес')} value={from} onChange={setFrom} withLocation />
       {kind === 'YUK' && category !== 'loaders' && <AddressField label={L('Qayerga', 'Куда')} value={to} onChange={setTo} />}
 
       {kind === 'YUK' && (
@@ -124,7 +134,8 @@ export default function JobNew() {
           )}
         </Card>
       )}
-      {kind === 'USTA' && <Body muted>{L('Ustalar narx taklif qiladi, siz reyting va narx bo‘yicha tanlaysiz. To‘lov — ish tugagach ustaga.', 'Мастера предложат цену, вы выберете по рейтингу и цене. Оплата — мастеру после работы.')}</Body>}
+      {words && <Body muted>{words.hint[ru ? 1 : 0]}</Body>}
+      {kind === 'USTA' && !words && <Body muted>{L('Ustalar narx taklif qiladi, siz reyting va narx bo‘yicha tanlaysiz. To‘lov — ish tugagach ustaga.', 'Мастера предложат цену, вы выберете по рейтингу и цене. Оплата — мастеру после работы.')}</Body>}
 
       <ErrorText>{error}</ErrorText>
       <Button title={L('Yuborish', 'Отправить')} onPress={send} busy={busy} />

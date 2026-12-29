@@ -2,7 +2,7 @@
  * The services besides taxi and delivery. `live` is the screen that runs the service; the texts describe how it is ordered
  * and priced, and are shown when staff switched the service to "soon" in a city (docs/services.md).
  */
-export type ServiceKind = 'usta' | 'yuk' | 'texnika' | 'shaharlararo' | 'elonlar' | 'yangiliklar';
+export type ServiceKind = 'usta' | 'yuk' | 'texnika' | 'shaharlararo' | 'elonlar' | 'yangiliklar' | 'qorbobo' | 'hushyor' | 'quvvat';
 
 type Two = [uz: string, ru: string];
 
@@ -17,7 +17,54 @@ export type ServiceInfo = {
   steps: Two[];
 };
 
+const special = (kind: ServiceKind, category: string, title: Two, sub: Two, steps: Two[]): ServiceInfo => ({
+  kind,
+  live: { pathname: '/market/job-new', params: { kind: 'USTA', category } },
+  title,
+  sub,
+  price: ['Narxni ijrochi taklif qiladi, siz tanlaysiz', 'Цену предлагает исполнитель, вы выбираете'],
+  categories: [],
+  steps,
+});
+
 export const services: ServiceInfo[] = [
+  // Seasonal: staff switch it on before the New Year and hide it after (admin site → services on the home screen).
+  special(
+    'qorbobo',
+    'santa',
+    ['Qorbobo', 'Дед Мороз'],
+    ['Uyingizga keladi, bolalarni tabriklaydi', 'Придёт домой и поздравит детей'],
+    [
+      ['Manzil, kun va soatni tanlang', 'Укажите адрес, день и час'],
+      ['Qorbobolar narx taklif qiladi', 'Деды Морозы предлагают цену'],
+      ['O‘zingizga ma’qulini tanlang', 'Выберите, кто вам подходит'],
+      ['Tashrifdan keyin naqd to‘lang', 'Оплата после визита, наличными'],
+    ],
+  ),
+  special(
+    'hushyor',
+    'sober_driver',
+    ['Hushyor haydovchi', 'Трезвый водитель'],
+    ['Sizni o‘z mashinangizda uyga olib boradi', 'Отвезёт домой на вашей машине'],
+    [
+      ['Qayerdaligingizni va qayerga borishni yozing', 'Напишите, где вы и куда ехать'],
+      ['Haydovchilar narx taklif qiladi', 'Водители предлагают цену'],
+      ['Haydovchi keladi va mashinangizni haydaydi', 'Водитель приезжает и садится за руль вашей машины'],
+      ['Yetib borgach naqd to‘lang', 'Оплата по приезде, наличными'],
+    ],
+  ),
+  special(
+    'quvvat',
+    'jump_start',
+    ['Mashinani o‘t oldirish', 'Прикурить авто'],
+    ['Akkumulyator o‘tirdimi? Yordam beramiz', 'Сел аккумулятор? Поможем завести'],
+    [
+      ['Mashina qayerda turganini yozing', 'Напишите, где стоит машина'],
+      ['Haydovchilar narx taklif qiladi', 'Водители предлагают цену'],
+      ['Haydovchi simlar bilan keladi', 'Водитель приезжает с проводами'],
+      ['Mashina o‘t olgach naqd to‘lang', 'Оплата после того, как машина завелась'],
+    ],
+  ),
   {
     kind: 'usta',
     live: { pathname: '/market', params: { kind: 'USTA' } },
@@ -114,11 +161,12 @@ export const services: ServiceInfo[] = [
     ],
   },
   {
-    // A moderated town feed, not an open group chat: every post is checked before it is shown (docs/services.md).
+    // The news of the district (roads, light and gas, events, lost and found) — not the company's own news.
+    // A moderated feed, not an open group chat: every post is checked before it is shown (docs/services.md).
     kind: 'yangiliklar',
     live: { pathname: '/board', params: { kind: 'NEWS' } },
-    title: ['Yangiliklar', 'Новости'],
-    sub: ['Shahar yangiliklari va e’lonlar', 'Новости и объявления города'],
+    title: ['Tuman yangiliklari', 'Новости района'],
+    sub: ['Bo‘ka tumanida nima gap', 'Что происходит в Букинском районе'],
     price: ['Xabar yuborish bepul, tekshiruvdan keyin chiqadi', 'Отправить новость бесплатно, она выходит после проверки'],
     categories: [
       ['Yo‘llar', 'Дороги'],
@@ -128,7 +176,7 @@ export const services: ServiceInfo[] = [
       ['Ob-havo', 'Погода'],
     ],
     steps: [
-      ['Shaharda nima bo‘layotganini o‘qing', 'Читайте, что происходит в городе'],
+      ['Tumanda nima bo‘layotganini o‘qing', 'Читайте, что происходит в районе'],
       ['O‘zingiz xabar va rasm yuboring', 'Отправьте свою новость и фото'],
       ['Operator tekshiradi va chiqaradi', 'Оператор проверяет и публикует'],
       ['Noto‘g‘ri xabarga shikoyat qiling', 'На неверную новость можно пожаловаться'],

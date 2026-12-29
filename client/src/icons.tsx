@@ -148,3 +148,41 @@ export function PlacesIcon({ size, primary, accent, detail }: IconProps) {
     </Box>
   );
 }
+
+/** Qorbobo — Father Frost's hat */
+export function SantaIcon({ size, primary, accent, detail }: IconProps) {
+  return (
+    <Box size={size}>
+      <Path d="M6.500 21C7.500 12.500 12 6.500 18.500 6.500c3.800 0 6.800 2.200 8 5.500l-4.500 1.200L24 21z" fill={accent} />
+      <Rect x="3.5" y="19.5" width="23" height="6.5" rx="3.25" fill={primary} />
+      <Circle cx="26.5" cy="12.5" r="3.3" fill={primary} />
+      <Circle cx="26.5" cy="12.5" r="1.3" fill={detail} />
+    </Box>
+  );
+}
+
+/** Hushyor haydovchi — a steering wheel */
+export function WheelIcon({ size, primary, accent, detail }: IconProps) {
+  return (
+    <Box size={size}>
+      <Circle cx="16" cy="16" r="12.5" fill={primary} />
+      <Circle cx="16" cy="16" r="8.3" fill={detail} />
+      <Path d="M4.500 15h23v3.200h-8.200L17.800 27h-3.600l-1.500-8.800H4.500z" fill={primary} />
+      <Circle cx="16" cy="16.5" r="3" fill={accent} />
+    </Box>
+  );
+}
+
+/** Mashinani o‘t oldirish — a battery with a spark */
+export function BatteryIcon({ size, primary, accent, detail }: IconProps) {
+  return (
+    <Box size={size}>
+      <Rect x="7" y="5" width="5" height="4" rx="1.2" fill={primary} />
+      <Rect x="20" y="5" width="5" height="4" rx="1.2" fill={primary} />
+      <Rect x="3" y="8" width="26" height="18" rx="3.5" fill={primary} />
+      <Path d="M17.800 10.500l-5.300 7.300h3.600l-1.600 5.700 5.500-7.600h-3.700z" fill={accent} />
+      <Rect x="6" y="12" width="4" height="1.8" rx="0.9" fill={detail} />
+      <Path d="M22 12.900h4M24 10.900v4" stroke={detail} strokeWidth="1.8" strokeLinecap="round" />
+    </Box>
+  );
+}

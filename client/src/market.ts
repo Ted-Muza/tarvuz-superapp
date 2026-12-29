@@ -20,6 +20,9 @@ export const CATEGORY_NAMES: Record<string, Two> = {
   repair: ['Ta’mirlash', 'Ремонт'],
   cleaning: ['Tozalash', 'Уборка'],
   other: ['Boshqa', 'Другое'],
+  santa: ['Qorbobo', 'Дед Мороз'],
+  sober_driver: ['Hushyor haydovchi', 'Трезвый водитель'],
+  jump_start: ['Mashinani o‘t oldirish', 'Прикурить авто'],
   damas: ['Damas', 'Дамас'],
   labo: ['Labo', 'Лабо'],
   isuzu: ['Isuzu', 'Исузу'],
@@ -33,10 +36,45 @@ export const CATEGORY_NAMES: Record<string, Two> = {
 };
 
 export const CATEGORIES: Record<ExecKind, string[]> = {
-  USTA: ['plumber', 'electrician', 'appliances', 'repair', 'cleaning', 'other'],
+  USTA: ['plumber', 'electrician', 'appliances', 'repair', 'cleaning', 'other', 'santa', 'sober_driver', 'jump_start'],
   YUK: ['damas', 'labo', 'isuzu', 'tow', 'loaders'],
   TEXNIKA: ['excavator', 'crane', 'dump_truck', 'tractor', 'other'],
   TRIP: ['trip'],
+};
+
+/**
+ * Services ordered like a master (the client says where and when, executors name a price, the client picks one) that are
+ * not a master: each has its own tile on the home screen and its own words on the request form, and is not offered among
+ * the masters. An executor picks them in his profile like any other speciality.
+ */
+export const SPECIAL_JOBS = ['santa', 'sober_driver', 'jump_start'] as const;
+export type SpecialJob = (typeof SPECIAL_JOBS)[number];
+export const isSpecial = (key: string | null | undefined): key is SpecialJob => SPECIAL_JOBS.includes(key as SpecialJob);
+/** What the masters' form offers to choose from. */
+export const MASTER_CATEGORIES = CATEGORIES.USTA.filter((k) => !isSpecial(k));
+
+type SpecialText = { title: Two; ask: Two; hint: Two; where: Two; later?: boolean };
+/** The words of the request form for each of them. `later` — the client usually wants a day and an hour, not "now". */
+export const SPECIAL_TEXT: Record<SpecialJob, SpecialText> = {
+  santa: {
+    title: ['Qorboboni chaqirish', 'Вызвать Деда Мороза'],
+    ask: ['Nechta bola, yoshi, ismlari? Sovg‘ani o‘zingiz berasizmi?', 'Сколько детей, возраст, имена? Подарки передадите сами?'],
+    hint: ['Qorbobolar narx taklif qiladi, siz tanlaysiz. To‘lov — tashrifdan keyin, naqd.', 'Деды Морозы предложат цену, вы выберете. Оплата — после визита, наличными.'],
+    where: ['Qayerga kelsin', 'Куда приехать'],
+    later: true,
+  },
+  sober_driver: {
+    title: ['Hushyor haydovchi', 'Трезвый водитель'],
+    ask: ['Qayerga borish kerak? Mashina rusumi, uzatmalar qutisi', 'Куда ехать? Марка машины, коробка передач'],
+    hint: ['Haydovchi sizni o‘z mashinangizda uyingizga olib boradi. Narxni haydovchilar taklif qiladi.', 'Водитель отвезёт вас домой на вашей машине. Цену предложат водители.'],
+    where: ['Siz hozir qayerdasiz', 'Где вы сейчас'],
+  },
+  jump_start: {
+    title: ['Mashinani o‘t oldirish', 'Прикурить авто'],
+    ask: ['Mashina rusumi? Nima bo‘ldi: akkumulyator o‘tirdimi?', 'Марка машины? Что случилось: сел аккумулятор?'],
+    hint: ['Haydovchi simlar bilan keladi va mashinangizni o‘t oldiradi. Narxni haydovchilar taklif qiladi.', 'Водитель приедет с проводами и заведёт вашу машину. Цену предложат водители.'],
+    where: ['Mashina qayerda turibdi', 'Где стоит машина'],
+  },
 };
 
 export const cat = (key: string, ru: boolean) => CATEGORY_NAMES[key]?.[ru ? 1 : 0] ?? key;

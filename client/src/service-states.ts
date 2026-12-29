@@ -16,6 +16,11 @@ const DEFAULTS: Record<string, ServiceState> = {
   yuk: 'LIVE',
   texnika: 'LIVE',
   shaharlararo: 'LIVE',
+  // Services a newer server brought (Father Frost, sober driver, jump start): hidden until the server names them, so a
+  // tile never leads to a request the server would refuse.
+  qorbobo: 'HIDDEN',
+  hushyor: 'HIDDEN',
+  quvvat: 'HIDDEN',
 };
 
 let last: Record<string, ServiceState> | null = null;
