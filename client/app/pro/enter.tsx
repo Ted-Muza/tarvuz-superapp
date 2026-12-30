@@ -225,7 +225,7 @@ export default function Enter() {
           {!client && (
             <Pressable onPress={() => router.push({ pathname: '/pro', params: { exec: '1' } })} accessibilityRole="button" style={({ pressed }) => ({ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, backgroundColor: '#fff', paddingHorizontal: 16, opacity: pressed ? 0.85 : 1 })}>
               <Icon name="truck" size={24} color={G} />
-              <Text style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 15 }}>{L('Yuk tashish, usta, texnika', 'Грузоперевозки, мастера, техника')}</Text>
+              <Text style={{ flex: 1, color: INK, fontFamily: B7, fontSize: 15 }}>{L('Usta, yuk tashish, Qorbobo: SMS orqali kirish', 'Мастера, грузовые, Дед Мороз: вход по СМС')}</Text>
               <Icon name="chev" size={18} color={MUTE} />
             </Pressable>
           )}

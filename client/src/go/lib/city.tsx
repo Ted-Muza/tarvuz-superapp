@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api } from '@/go/lib/api';
+import { api, readSaved, writeSaved } from '@/go/lib/api';
 import { storage } from '@/go/web/storage';
 import { getUserPosition } from './position';
 
@@ -125,8 +125,10 @@ export function useCity() {
  * (see LocationAsk) and the answer is kept so the delivery map can open where the client is.
  */
 export function CityProvider({ children }: { children: ReactNode }) {
-  const [cities, setCities] = useState<City[]>([]);
-  const [ready, setReady] = useState(false);
+  // The list of cities kept from the last start: the restaurants are asked for at once, without waiting for /cities
+  // (on a bad connection that one request used to hold the whole home screen empty for up to a minute).
+  const [cities, setCities] = useState<City[]>(() => readSaved<City[]>('/cities') ?? []);
+  const [ready, setReady] = useState(() => readSaved<City[]>('/cities') !== null);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [locationAsked, setLocationAsked] = useState(true); // true until storage has been read — no flash of the question
   const [lastPosition, setLastPosition] = useState<KnownPosition | null>(null);
@@ -136,11 +138,20 @@ export function CityProvider({ children }: { children: ReactNode }) {
     setChosenId(read(STORAGE_KEY));
     setLocationAsked(read(ASKED_KEY) === '1');
     setLastPosition(readPosition());
+    // a first start with nothing kept: wait for the cities a moment only, then show every restaurant
+    const giveUp = setTimeout(() => setReady(true), 2000);
     api
       .get<City[]>('/cities')
-      .then(setCities)
-      .catch(() => setCities([])) // the app still works, showing every restaurant
-      .finally(() => setReady(true));
+      .then((list) => {
+        setCities(list);
+        writeSaved('/cities', list);
+      })
+      .catch(() => undefined) // the app still works with the list it has (or showing every restaurant)
+      .finally(() => {
+        clearTimeout(giveUp);
+        setReady(true);
+      });
+    return () => clearTimeout(giveUp);
   }, []);
 
   const city = useMemo(() => cities.find((c) => c.id === chosenId) ?? (cities.length === 1 ? cities[0] : null), [cities, chosenId]);

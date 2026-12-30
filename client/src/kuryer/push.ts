@@ -81,7 +81,8 @@ export function listenCourierTaps(): void {
   listening = true;
   Notifications.addNotificationReceivedListener((shown) => {
     const content = shown.request.content;
-    if ((content.data as { type?: string } | null | undefined)?.type !== 'courier') notePush(content.title);
+    const d = content.data as { type?: string; url?: string } | null | undefined;
+    if (d?.type !== 'courier' && d?.url !== '/market') notePush(content.title);
   });
   const open = (response: Notifications.NotificationResponse) => {
     const request = response.notification.request;
@@ -90,6 +91,15 @@ export function listenCourierTaps(): void {
     const fromServer = typeof data?.url === 'string'; // a push of the Tarvuz Go server says where it leads
     if ((!rungByPhone && !fromServer) || request.identifier === handled) return; // a taxi order's notification is not ours
     handled = request.identifier;
+    // a new job for an executor of services (a master, Father Frost): his list of jobs
+    if (data?.url === '/market') {
+      try {
+        router.navigate('/pro');
+      } catch {
+        /* the screens are not ready yet */
+      }
+      return;
+    }
     if (fromServer) notePushTapped();
     try {
       const orderId = typeof data?.orderId === 'string' && data.orderId ? data.orderId : null;

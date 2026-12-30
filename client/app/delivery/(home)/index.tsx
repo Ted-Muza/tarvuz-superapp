@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PartnerCard from '@/go/components/PartnerCard'; import PromoBanners from '@/go/components/PromoBanners';
-import { api, Banner, clearApiCache, Partner, SITE_URL, thumbUrl } from '@/go/lib/api';
+import { api, Banner, clearApiCache, Partner, readSaved, SITE_URL, thumbUrl, writeSaved } from '@/go/lib/api';
 import { useAuth } from '@/go/lib/auth-context';
 import { partnerIsOpen } from '@/go/lib/branch-hours';
 import { cityName, useCity } from '@/go/lib/city';
@@ -126,8 +126,14 @@ export default function HomeScreen() {
     const params: string[] = [];
     if (activeType) params.push(`type=${activeType}`);
     if (cityId) params.push(`cityId=${encodeURIComponent(cityId)}`);
+    const path = `/partners${params.length ? `?${params.join('&')}` : ''}`;
+    // the list from the last visit is shown at once; the fresh one replaces it when it arrives
+    const saved = readSaved<Partner[]>(path);
+    if (saved) setPartners((prev) => prev ?? homeOrder(saved));
     try {
-      setPartners(homeOrder(await api.getCached<Partner[]>(`/partners${params.length ? `?${params.join('&')}` : ''}`, 60_000)));
+      const fresh = await api.getCached<Partner[]>(path, 60_000);
+      setPartners(homeOrder(fresh));
+      writeSaved(path, fresh);
     } catch {
       setPartners((prev) => prev ?? []);
     }

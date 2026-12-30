@@ -67,6 +67,10 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
 }
 
+/** How long each try of a reading request may take, and how long a writing one (an order, a payment: never repeated by itself). */
+const GET_ATTEMPTS_MS = [6000, 8000, 12000];
+const WRITE_TIMEOUT_MS = 30000;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -77,18 +81,33 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, { ...options, headers });
-  } catch {
-    throw new ApiError(0, "Internet aloqasi yo'q · Нет интернета");
+  // A request that hangs on a bad connection is dropped and, when it only reads (GET), asked again at once: without this
+  // the phone waits for the system's own limit (about a minute) and the screen stays empty all that time.
+  const isGet = (options.method ?? 'GET').toUpperCase() === 'GET';
+  const limits = isGet ? GET_ATTEMPTS_MS : [WRITE_TIMEOUT_MS];
+  let res: Response | null = null;
+  let text: string | null = null;
+  for (let attempt = 0; attempt < limits.length; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), limits[attempt]);
+    try {
+      res = await fetch(`${API_URL}${path}`, { ...options, headers, signal: controller.signal });
+      text = res.status === 204 ? '' : await res.text();
+      break;
+    } catch {
+      res = null;
+      if (attempt === limits.length - 1) throw new ApiError(0, "Internet aloqasi yo'q · Нет интернета");
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  if (!res) throw new ApiError(0, "Internet aloqasi yo'q · Нет интернета");
   if (res.status === 401 && token) onUnauthorized?.();
 
   if (!res.ok) {
     let message = res.statusText || `HTTP ${res.status}`;
     try {
-      const body = await res.json();
+      const body = JSON.parse(text ?? '');
       message = body.message ?? message;
     } catch {
       // no JSON body — keep statusText
@@ -97,7 +116,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (res.status === 204) return undefined as T;
-  const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
@@ -120,6 +138,26 @@ function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
     });
   getCache.set(path, { at: hit?.at ?? 0, data: hit?.data, pending });
   return pending;
+}
+
+const SAVED_PREFIX = 'saved_get:';
+
+/** The last good answer to a GET kept on the phone: shown at once on the next start, while the fresh one is on its way. */
+export function readSaved<T>(path: string): T | null {
+  try {
+    const raw = storage.getItem(SAVED_PREFIX + path);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSaved(path: string, data: unknown) {
+  try {
+    storage.setItem(SAVED_PREFIX + path, JSON.stringify(data));
+  } catch {
+    // not kept: the next start just waits for the server
+  }
 }
 
 export function clearApiCache() {

@@ -9,6 +9,7 @@ import { useLocale } from '@/go/lib/i18n';
 import { useL } from '@/l';
 import { BOOKING_STATUS, cat, Job, JOB_STATUS, kindName, ListingKind, marketApi, OwnListing, Profile, sum as sumUz } from '@/market';
 import { dayHourText } from '@/market-ui';
+import { registerExecutorPush, ringNewJob } from '@/executor-push';
 import { Empty, Icon, IconName, Row, TabBar, TabItem, useWorkBack } from '@/pro-kit';
 import { AMBER_BG, AMBER_INK, B5, B6, B7, BG, Box, Btn, G, H, INK, LINE, MUTE, RED, Small, SOFT } from '@/pro-look';
 
@@ -49,10 +50,15 @@ export default function Executor() {
       const p = await marketApi.profile();
       setProfile(p);
       if (p?.status !== 'APPROVED') return setError(null);
+      void registerExecutorPush(); // the server tells this phone about a new job even when the app is closed
       const [f, wk, ls] = await Promise.all([marketApi.feed(), marketApi.work(), marketApi.ownListings()]);
       // a request, or a booking, that was not there at the last look: the phone buzzes (while this screen is open)
       const ids = [...f.map((x) => x.id), ...ls.flatMap((l) => l.bookings.filter((b) => b.status === 'PENDING').map((b) => b.id))];
-      if (known.current && ids.some((id) => !known.current!.has(id))) Vibration.vibrate([0, 400, 200, 400]);
+      if (known.current && ids.some((id) => !known.current!.has(id))) {
+        Vibration.vibrate([0, 400, 200, 400]);
+        const fresh = f.find((x) => !known.current!.has(x.id));
+        void ringNewJob(L('Yangi buyurtma', 'Новая заявка'), fresh ? cat(fresh.category, ru) : L('Tarvuz Pro', 'Tarvuz Pro'));
+      }
       known.current = new Set([...(known.current ?? []), ...ids]);
       setFeed(f);
       setWork(wk);
@@ -204,7 +210,7 @@ export default function Executor() {
         <>
           {title(L('Arizalar', 'Заявки'), feed.length ? <View style={{ backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 }}><Text style={{ color: INK, fontFamily: B7, fontSize: 13.5 }}>{`${L('Yangi', 'Новых')}: ${feed.length}`}</Text></View> : undefined)}
           {err}
-          {!feed.length && <Empty icon="list" title={L('Yangi ariza yo‘q', 'Новых заявок нет')} text={L('Ro‘yxat o‘zi yangilanadi. Ariza kelganini ko‘rish uchun ilova ochiq tursin.', 'Список обновляется сам. Чтобы увидеть заявку сразу, держите приложение открытым.')} />}
+          {!feed.length && <Empty icon="list" title={L('Yangi ariza yo‘q', 'Новых заявок нет')} text={L('Yangi ariza kelsa, telefonga bildirishnoma keladi. Bildirishnomalarga ruxsat bering.', 'О новой заявке придёт уведомление на телефон. Разрешите приложению уведомления.')} />}
           {feed.map((j) => (
             <View key={j.id} style={{ backgroundColor: '#fff', borderRadius: 20, padding: 16, gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -258,6 +264,7 @@ export default function Executor() {
                 {tag(j.kind, j.category)}
                 {chip(j.status === 'ASSIGNED' ? L('Ishda', 'В работе') : JOB_STATUS[j.status][ru ? 1 : 0], j.status === 'ASSIGNED' ? 'wait' : j.status === 'DONE' ? 'ok' : 'off')}
               </View>
+              {!!j.scheduledAt && <Text style={{ color: INK, fontFamily: B7, fontSize: 16 }}>{dayHourText(j.scheduledAt, ru)}</Text>}
               {place(j)}
               {!!j.description && <Text numberOfLines={2} style={{ color: MUTE, fontFamily: B5, fontSize: 14.5 }}>{j.description}</Text>}
               {j.price != null && <Text style={{ color: G, fontFamily: B7, fontSize: 18 }}>{sum(j.price)}</Text>}
